@@ -12,6 +12,8 @@ The samples folder can be placed in the app's working directory or alongside the
 
 Click a plotted point to play its WAV file (click it again to stop). Audio output currently uses Windows WASAPI. Scroll over the plot to zoom toward the pointer, and right-click-drag to pan.
 
+Shift-click a plotted point to open its raw DWT coefficients in a scrollable viewer. This shows the transform output before optional coefficient normalization.
+
 ## Unsere Vision ##
 
 Für **Musikproduzent'innen**, die eine übersichtliche Zusammenfassung über ihre **Sample-Bibliothek** benötigen, liefert die **plattformunabhängige Desktopsoftware** SimpleSampleSeaKing einen eleganten Ansatz, die wichtigsten Eigenschaften ihrer **Sounds** zu erfassen und zu **visualisieren**. Anders als klassische Soundmanagement-Tools erhält der/die Produzent'in eine **inhaltliche Perpektive** auf die Samples und deren **Vergleichbarkeit**.

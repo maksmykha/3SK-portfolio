@@ -1,0 +1,25 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="audioDWTvisualisation.DwtCoefficientsWindow"
+        Title="DWT coefficients"
+        Width="720" Height="620" MinWidth="480" MinHeight="360"
+        WindowStartupLocation="CenterOwner"
+        Background="#F4F6F3">
+    <Grid Margin="20" RowDefinitions="Auto,Auto,*,Auto">
+        <TextBlock x:Name="FileNameText" Grid.Row="0" FontSize="18" FontWeight="SemiBold"
+                   Foreground="#182A2A" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="SummaryText" Grid.Row="1" Margin="0,6,0,12"
+                   FontSize="13" Foreground="#5B6D69" />
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+            <TextBox x:Name="CoefficientsText"
+                     IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                     FontFamily="Consolas" FontSize="13"
+                     Background="#FBFCFA" Foreground="#182A2A"
+                     BorderBrush="#D8E0DB" BorderThickness="1" />
+        </ScrollViewer>
+        <Button Grid.Row="3" HorizontalAlignment="Right" Margin="0,12,0,0"
+                Content="Close" Click="Close_Click" Padding="18,8"
+                Background="#29413D" Foreground="#F4F6F3"
+                BorderBrush="#46635D" BorderThickness="1" />
+    </Grid>
+</Window>

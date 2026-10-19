@@ -248,7 +248,7 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void PlotCanvas_PointerPressed(object? sender, PointerPressedEventArgs e)
+    private async void PlotCanvas_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
         var properties = e.GetCurrentPoint(PlotCanvas).Properties;
         if (properties.IsRightButtonPressed)
@@ -276,6 +276,19 @@ public partial class MainWindow : Window
 
         if (point is null)
             return;
+
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+        {
+            var sample = _samples.FirstOrDefault(candidate => candidate.FilePath == point.FilePath);
+            if (sample is not null)
+            {
+                var dialog = new DwtCoefficientsWindow(sample.Name, sample.Coefficients);
+                await dialog.ShowDialog(this);
+            }
+
+            e.Handled = true;
+            return;
+        }
 
         try
         {
