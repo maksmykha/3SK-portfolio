@@ -15,7 +15,10 @@ namespace audioDWTvisualisation;
 
 public partial class MainWindow : Window
 {
+    private IReadOnlyList<AudioSample> _samples = Array.Empty<AudioSample>();
+    private IReadOnlyList<string> _loadErrors = Array.Empty<string>();
     private IReadOnlyList<PlotPoint> _points = Array.Empty<PlotPoint>();
+    private string? _sampleDirectory;
     private readonly WavPlaybackService _playback = new();
     private double _zoom = 1;
     private Vector _pan;
@@ -47,6 +50,7 @@ public partial class MainWindow : Window
 
         _isLoading = true;
         ReloadButton.IsEnabled = false;
+        NormalizeToggle.IsEnabled = false;
         StatusText.Text = "Reading WAV files and calculating transforms...";
 
         try
@@ -54,6 +58,9 @@ public partial class MainWindow : Window
             var sampleDirectory = FindSamplesDirectory();
             if (sampleDirectory is null)
             {
+                _sampleDirectory = null;
+                _samples = Array.Empty<AudioSample>();
+                _loadErrors = Array.Empty<string>();
                 _points = Array.Empty<PlotPoint>();
                 CountText.Text = "0 FILES";
                 StatusText.Text = "No samples folder found. Create ./samples and add WAV files.";
@@ -62,18 +69,22 @@ public partial class MainWindow : Window
             }
 
             var result = await Task.Run(() => AnalyzeSamples(sampleDirectory));
-            _points = result.Points;
+            _sampleDirectory = sampleDirectory;
+            _samples = result.Samples;
+            _loadErrors = result.Errors;
+            var samples = _samples;
+            var normalize = NormalizeToggle.IsChecked == true;
+            _points = await Task.Run(() => ProjectSamples(samples, normalize));
             _zoom = 1;
             _pan = default;
             CountText.Text = $"{_points.Count} FILE{(_points.Count == 1 ? "" : "S")}";
-            StatusText.Text = result.Errors.Count == 0
-                ? $"{sampleDirectory}  ·  Haar DWT, mono audio, Euclidean coefficient distance"
-                : $"Loaded {_points.Count} file(s); skipped {result.Errors.Count}: {string.Join("; ", result.Errors)}";
+            UpdateAnalysisStatus();
             RenderPlot();
         }
         catch (Exception exception)
         {
             _points = Array.Empty<PlotPoint>();
+            _samples = Array.Empty<AudioSample>();
             CountText.Text = "0 FILES";
             StatusText.Text = $"Could not load samples: {exception.Message}";
             RenderPlot();
@@ -82,7 +93,41 @@ public partial class MainWindow : Window
         {
             _isLoading = false;
             ReloadButton.IsEnabled = true;
+            NormalizeToggle.IsEnabled = _samples.Count > 0;
         }
+    }
+
+    private async void NormalizeCoefficients_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (_isLoading || _samples.Count == 0)
+            return;
+
+        NormalizeToggle.IsEnabled = false;
+        StatusText.Text = "Recalculating coefficient distances...";
+        try
+        {
+            var samples = _samples;
+            var normalize = NormalizeToggle.IsChecked == true;
+            _points = await Task.Run(() => ProjectSamples(samples, normalize));
+            RenderPlot();
+            UpdateAnalysisStatus();
+        }
+        catch (Exception exception)
+        {
+            StatusText.Text = $"Could not update coefficient distances: {exception.Message}";
+        }
+        finally
+        {
+            NormalizeToggle.IsEnabled = _samples.Count > 0;
+        }
+    }
+
+    private void UpdateAnalysisStatus()
+    {
+        var normalization = NormalizeToggle.IsChecked == true ? "unit-L2 coefficients" : "raw coefficients";
+        StatusText.Text = _loadErrors.Count == 0
+            ? $"{_sampleDirectory}  ·  Haar DWT, mono audio, Euclidean distance on {normalization}"
+            : $"Loaded {_points.Count} file(s); skipped {_loadErrors.Count}: {string.Join("; ", _loadErrors)}";
     }
 
     private static string? FindSamplesDirectory()
@@ -103,9 +148,9 @@ public partial class MainWindow : Window
         return candidates.FirstOrDefault(Directory.Exists);
     }
 
-    private static (IReadOnlyList<PlotPoint> Points, IReadOnlyList<string> Errors) AnalyzeSamples(string directory)
+    private static (IReadOnlyList<AudioSample> Samples, IReadOnlyList<string> Errors) AnalyzeSamples(string directory)
     {
-        var coefficients = new List<(string Name, string Path, double[] Values)>();
+        var audioSamples = new List<AudioSample>();
         var errors = new List<string>();
 
         foreach (var path in Directory.EnumerateFiles(directory, "*.wav", SearchOption.TopDirectoryOnly)
@@ -120,7 +165,7 @@ public partial class MainWindow : Window
                     continue;
                 }
 
-                coefficients.Add((Path.GetFileName(path), path, HaarDwt.Transform(samples)));
+                audioSamples.Add(new AudioSample(Path.GetFileName(path), path, HaarDwt.Transform(samples)));
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
             {
@@ -128,10 +173,35 @@ public partial class MainWindow : Window
             }
         }
 
-        var distances = CoefficientDistances(coefficients.Select(item => item.Values).ToArray());
+        return (audioSamples, errors);
+    }
+
+    private static IReadOnlyList<PlotPoint> ProjectSamples(IReadOnlyList<AudioSample> samples, bool normalize)
+    {
+        var vectors = samples
+            .Select(sample => normalize ? NormalizeCoefficients(sample.Coefficients) : sample.Coefficients)
+            .ToArray();
+        var distances = CoefficientDistances(vectors);
         var coordinates = ClassicalMds.Project(distances);
-        var points = coefficients.Select((item, index) => new PlotPoint(item.Name, item.Path, coordinates[index].X, coordinates[index].Y)).ToArray();
-        return (points, errors);
+        return samples
+            .Select((sample, index) => new PlotPoint(sample.Name, sample.FilePath, coordinates[index].X, coordinates[index].Y))
+            .ToArray();
+    }
+
+    private static double[] NormalizeCoefficients(double[] coefficients)
+    {
+        var squaredNorm = 0d;
+        foreach (var coefficient in coefficients)
+            squaredNorm += coefficient * coefficient;
+
+        var norm = Math.Sqrt(squaredNorm);
+        if (norm == 0 || !double.IsFinite(norm))
+            return coefficients;
+
+        var normalized = new double[coefficients.Length];
+        for (var index = 0; index < coefficients.Length; index++)
+            normalized[index] = coefficients[index] / norm;
+        return normalized;
     }
 
     private static double[,] CoefficientDistances(IReadOnlyList<double[]> vectors)
@@ -327,3 +397,4 @@ public partial class MainWindow : Window
 }
 
 internal sealed record PlotPoint(string Name, string FilePath, double X, double Y);
+internal sealed record AudioSample(string Name, string FilePath, double[] Coefficients);
