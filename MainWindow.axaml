@@ -1,0 +1,45 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="650"
+        x:Class="audioDWTvisualisation.MainWindow"
+        Title="Sample Sea King | DWT Map"
+        Width="1100" Height="720" MinWidth="720" MinHeight="480"
+        Background="#F4F6F3">
+    <Grid RowDefinitions="Auto,*">
+        <Border Grid.Row="0" Background="#182A2A" Padding="28,18">
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Spacing="12">
+                    <Border Width="10" Height="10" CornerRadius="5" Background="#B7E4C7" VerticalAlignment="Center" />
+                    <TextBlock Text="SAMPLE SEA KING" Foreground="#F4F6F3" FontSize="16" FontWeight="Bold" />
+                    <TextBlock Text="/" Foreground="#718482" FontSize="16" />
+                    <TextBlock Text="DWT MAP" Foreground="#B7E4C7" FontSize="16" FontWeight="SemiBold" />
+                </StackPanel>
+                <Button x:Name="ReloadButton" Grid.Row="0" Grid.Column="1" Grid.RowSpan="2"
+                        Content="↻   Reload samples" Click="ReloadSamples_Click"
+                        Padding="16,9" Background="#29413D" Foreground="#F4F6F3"
+                        BorderBrush="#46635D" BorderThickness="1" />
+                <TextBlock x:Name="StatusText" Grid.Row="1" Grid.Column="0" Margin="22,8,0,0"
+                           Text="Scanning ./samples for WAV audio" Foreground="#A4B5B1" FontSize="13" />
+            </Grid>
+        </Border>
+        <Grid Grid.Row="1" Margin="24,20,24,24" RowDefinitions="Auto,*">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="4,0,4,12">
+                <StackPanel Spacing="3">
+                    <TextBlock Text="Coefficient similarity" FontSize="20" FontWeight="SemiBold" Foreground="#182A2A" />
+                    <TextBlock Text="Each point is a WAV file; nearby points have more similar Haar-DWT coefficients."
+                               FontSize="13" Foreground="#5B6D69" />
+                </StackPanel>
+                <TextBlock x:Name="CountText" Grid.Column="1" VerticalAlignment="Center"
+                           Text="0 FILES" FontSize="12" FontWeight="Bold" Foreground="#5B6D69" />
+            </Grid>
+            <Border Grid.Row="1" Background="#FBFCFA" BorderBrush="#D8E0DB" BorderThickness="1" CornerRadius="4">
+                <Canvas x:Name="PlotCanvas" ClipToBounds="True" SizeChanged="PlotCanvas_SizeChanged">
+                    <TextBlock x:Name="EmptyText" Text="Add .wav files to ./samples to build the map"
+                               Foreground="#71817C" FontSize="15" />
+                </Canvas>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>
