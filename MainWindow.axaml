@@ -35,7 +35,11 @@
                            Text="0 FILES" FontSize="12" FontWeight="Bold" Foreground="#5B6D69" />
             </Grid>
             <Border Grid.Row="1" Background="#FBFCFA" BorderBrush="#D8E0DB" BorderThickness="1" CornerRadius="4">
-                <Canvas x:Name="PlotCanvas" ClipToBounds="True" SizeChanged="PlotCanvas_SizeChanged">
+                <Canvas x:Name="PlotCanvas" Background="Transparent" ClipToBounds="True" SizeChanged="PlotCanvas_SizeChanged"
+                    PointerPressed="PlotCanvas_PointerPressed"
+                    PointerMoved="PlotCanvas_PointerMoved"
+                    PointerReleased="PlotCanvas_PointerReleased"
+                    PointerWheelChanged="PlotCanvas_PointerWheelChanged">
                     <TextBlock x:Name="EmptyText" Text="Add .wav files to ./samples to build the map"
                                Foreground="#71817C" FontSize="15" />
                 </Canvas>

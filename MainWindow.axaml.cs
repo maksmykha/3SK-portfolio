@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
 using audioDWTvisualisation.Audio;
 using audioDWTvisualisation.Dwt;
@@ -15,12 +16,23 @@ namespace audioDWTvisualisation;
 public partial class MainWindow : Window
 {
     private IReadOnlyList<PlotPoint> _points = Array.Empty<PlotPoint>();
+    private readonly WavPlaybackService _playback = new();
+    private double _zoom = 1;
+    private Vector _pan;
+    private Point _panStartPointer;
+    private Vector _panStartOffset;
+    private bool _isPanning;
     private bool _isLoading;
+
+    // parameter
+    private const double ZOOM_IN_LIMIT = 10000.0;
+    private const double ZOOM_OUT_LIMIT = 0.2;
 
     public MainWindow()
     {
         InitializeComponent();
         Loaded += async (_, _) => await LoadSamplesAsync();
+        Closed += (_, _) => _playback.Dispose();
     }
 
     private async void ReloadSamples_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -51,6 +63,8 @@ public partial class MainWindow : Window
 
             var result = await Task.Run(() => AnalyzeSamples(sampleDirectory));
             _points = result.Points;
+            _zoom = 1;
+            _pan = default;
             CountText.Text = $"{_points.Count} FILE{(_points.Count == 1 ? "" : "S")}";
             StatusText.Text = result.Errors.Count == 0
                 ? $"{sampleDirectory}  ·  Haar DWT, mono audio, Euclidean coefficient distance"
@@ -91,7 +105,7 @@ public partial class MainWindow : Window
 
     private static (IReadOnlyList<PlotPoint> Points, IReadOnlyList<string> Errors) AnalyzeSamples(string directory)
     {
-        var coefficients = new List<(string Name, double[] Values)>();
+        var coefficients = new List<(string Name, string Path, double[] Values)>();
         var errors = new List<string>();
 
         foreach (var path in Directory.EnumerateFiles(directory, "*.wav", SearchOption.TopDirectoryOnly)
@@ -106,7 +120,7 @@ public partial class MainWindow : Window
                     continue;
                 }
 
-                coefficients.Add((Path.GetFileName(path), HaarDwt.Transform(samples)));
+                coefficients.Add((Path.GetFileName(path), path, HaarDwt.Transform(samples)));
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
             {
@@ -116,7 +130,7 @@ public partial class MainWindow : Window
 
         var distances = CoefficientDistances(coefficients.Select(item => item.Values).ToArray());
         var coordinates = ClassicalMds.Project(distances);
-        var points = coefficients.Select((item, index) => new PlotPoint(item.Name, coordinates[index].X, coordinates[index].Y)).ToArray();
+        var points = coefficients.Select((item, index) => new PlotPoint(item.Name, item.Path, coordinates[index].X, coordinates[index].Y)).ToArray();
         return (points, errors);
     }
 
@@ -145,6 +159,88 @@ public partial class MainWindow : Window
     }
 
     private void PlotCanvas_SizeChanged(object? sender, SizeChangedEventArgs e) => RenderPlot();
+
+    private void PlotCanvas_PointerWheelChanged(object? sender, PointerWheelEventArgs e)
+    {
+        if (_points.Count == 0 || e.Delta.Y == 0)
+            return;
+
+        var oldZoom = _zoom;
+        _zoom = Math.Clamp(_zoom * Math.Pow(1.2, e.Delta.Y), ZOOM_OUT_LIMIT, ZOOM_IN_LIMIT);
+        var ratio = _zoom / oldZoom;
+        var pointer = e.GetPosition(PlotCanvas);
+        var centerX = PlotCanvas.Bounds.Width / 2;
+        var centerY = PlotCanvas.Bounds.Height / 2;
+        _pan = new Vector(
+            pointer.X - centerX - (pointer.X - centerX - _pan.X) * ratio,
+            pointer.Y - centerY - (pointer.Y - centerY - _pan.Y) * ratio);
+        RenderPlot();
+        e.Handled = true;
+    }
+
+    private void PlotCanvas_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        var properties = e.GetCurrentPoint(PlotCanvas).Properties;
+        if (properties.IsRightButtonPressed)
+        {
+            _isPanning = true;
+            _panStartPointer = e.GetPosition(PlotCanvas);
+            _panStartOffset = _pan;
+            e.Pointer.Capture(PlotCanvas);
+            e.Handled = true;
+            return;
+        }
+
+        if (!properties.IsLeftButtonPressed || _points.Count == 0)
+            return;
+
+        var pointer = e.GetPosition(PlotCanvas);
+        var point = _points
+            .Select(candidate => (Point: candidate, Position: GetScreenPosition(candidate)))
+            .Select(candidate => (candidate.Point, Distance: Math.Sqrt(
+                Math.Pow(candidate.Position.X - pointer.X, 2) + Math.Pow(candidate.Position.Y - pointer.Y, 2))))
+            .Where(candidate => candidate.Distance <= 18)
+            .OrderBy(candidate => candidate.Distance)
+            .Select(candidate => candidate.Point)
+            .FirstOrDefault();
+
+        if (point is null)
+            return;
+
+        try
+        {
+            var playing = _playback.Toggle(point.FilePath);
+            StatusText.Text = playing is null ? "Playback stopped" : $"Playing: {point.Name}";
+        }
+        catch (Exception exception)
+        {
+            StatusText.Text = $"Could not play {point.Name}: {exception.Message}";
+        }
+
+        e.Handled = true;
+    }
+
+    private void PlotCanvas_PointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!_isPanning)
+            return;
+
+        var pointer = e.GetPosition(PlotCanvas);
+        var delta = pointer - _panStartPointer;
+        _pan = _panStartOffset + new Vector(delta.X, delta.Y);
+        RenderPlot();
+        e.Handled = true;
+    }
+
+    private void PlotCanvas_PointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_isPanning)
+            return;
+
+        _isPanning = false;
+        e.Pointer.Capture(null);
+        e.Handled = true;
+    }
 
     private void RenderPlot()
     {
@@ -178,8 +274,7 @@ public partial class MainWindow : Window
 
         foreach (var point in _points)
         {
-            var x = centerX + (point.X - dataCenterX) * scale;
-            var y = centerY - (point.Y - dataCenterY) * scale;
+            var (x, y) = GetScreenPosition(point, scale, dataCenterX, dataCenterY, centerX, centerY);
             var marker = new Avalonia.Controls.Shapes.Ellipse
             {
                 Width = 12,
@@ -206,6 +301,29 @@ public partial class MainWindow : Window
             PlotCanvas.Children.Add(label);
         }
     }
+
+    private Point GetScreenPosition(PlotPoint point)
+    {
+        var width = PlotCanvas.Bounds.Width;
+        var height = PlotCanvas.Bounds.Height;
+        const double margin = 72;
+        var minX = _points.Min(candidate => candidate.X);
+        var maxX = _points.Max(candidate => candidate.X);
+        var minY = _points.Min(candidate => candidate.Y);
+        var maxY = _points.Max(candidate => candidate.Y);
+        var scale = Math.Min(
+            (width - 2 * margin) / Math.Max(maxX - minX, 1e-9),
+            (height - 2 * margin) / Math.Max(maxY - minY, 1e-9));
+        return GetScreenPosition(point, scale, (minX + maxX) / 2, (minY + maxY) / 2, width / 2, height / 2);
+    }
+
+    private Point GetScreenPosition(PlotPoint point, double fitScale, double dataCenterX, double dataCenterY, double centerX, double centerY)
+    {
+        var scale = fitScale * _zoom;
+        return new Point(
+            centerX + (point.X - dataCenterX) * scale + _pan.X,
+            centerY - (point.Y - dataCenterY) * scale + _pan.Y);
+    }
 }
 
-internal sealed record PlotPoint(string Name, double X, double Y);
+internal sealed record PlotPoint(string Name, string FilePath, double X, double Y);
