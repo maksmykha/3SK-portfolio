@@ -47,7 +47,15 @@ print(coordinates.shape)
 
 # Visualisierung mit UMAP
 plt.figure(figsize=(10, 7))
-plt.scatter(coordinates[:, 0], coordinates[:, 1], s=25, alpha=0.7)
+plt.scatter(
+    coordinates[:, 0],
+    coordinates[:, 1],
+    c=combined_df["90_120Hz"],
+    cmap="viridis",
+    s=25,
+    alpha=0.7
+)
+plt.colorbar(label="90_120Hz")
 
 plt.title("SimpleSampleSeaKing – UMAP(Test)")
 plt.xlabel("UMAP 1")
