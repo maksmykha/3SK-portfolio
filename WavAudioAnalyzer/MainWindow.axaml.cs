@@ -77,13 +77,17 @@ public sealed partial class MainWindow : Window
         try
         {
             var method = GetSelectedMethod();
-            StatusText.Text = "Analyse läuft …";
             var parameters = GetParameters(method);
             var (results, points) = await Task.Run(() =>
             {
-                var analyzed = files
-                    .Select(file => _analysisService.Analyze(file, method, parameters))
-                    .ToArray();
+                var analyzed = new IAnalysisResult[files.Length]; 
+
+                for(int i = 0; i < files.Length; i++)
+                {
+                    Dispatcher.Invoke(() => {StatusText.Text = $"Analysiere Datei {i+1}/{files.Length}";});
+                    analyzed[i] = _analysisService.Analyze(files[i], method, parameters);
+                }
+
                 var similarityParameters = new SimilarityParameters(method, parameters);
                 var distances = _similarityService.CreateDistanceMatrix(files, similarityParameters);
                 var positions = AudioSimilarityService.CalculatePositions(distances);
