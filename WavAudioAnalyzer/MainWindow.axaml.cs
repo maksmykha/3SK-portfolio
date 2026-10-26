@@ -88,11 +88,17 @@ public sealed partial class MainWindow : Window
                     analyzed[i] = _analysisService.Analyze(files[i], method, parameters);
                 }
 
+
+                Dispatcher.Invoke(() => {StatusText.Text = $"Schritt (1/5)";});
                 var similarityParameters = new SimilarityParameters(method, parameters);
-                var distances = _similarityService.CreateDistanceMatrix(files, similarityParameters);
+                Dispatcher.Invoke(() => {StatusText.Text = $"Schritt (2/5)";});
+                var distances = _similarityService.CreateDistanceMatrix(files, similarityParameters, this);
+                Dispatcher.Invoke(() => {StatusText.Text = $"Schritt (3/5)";});
                 var positions = AudioSimilarityService.CalculatePositions(distances);
+                Dispatcher.Invoke(() => {StatusText.Text = $"Schritt (4/5)";});
                 var mapPoints = positions.Select((position, index) =>
                     new SimilarityPlotPoint(files[index], position.X, position.Y)).ToArray();
+                Dispatcher.Invoke(() => {StatusText.Text = $"Schritt (5/5)";});
                 return (analyzed, mapPoints);
             });
 

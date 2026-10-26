@@ -1,3 +1,4 @@
+using Avalonia.Threading;
 using WavAudioAnalyzer.Audio;
 
 namespace WavAudioAnalyzer.Analysis;
@@ -32,20 +33,29 @@ public sealed class AudioSimilarityService(AudioAnalysisService analysisService)
 
     public double[][] CreateDistanceMatrix(
         IReadOnlyList<AudioFile> audioFiles,
-        SimilarityParameters parameters)
+        SimilarityParameters parameters,
+        MainWindow loggingWindow)
     {
+        Dispatcher.UIThread.Invoke(() => {loggingWindow.StatusText.Text = $"Schritt (2/5) Erzeuge Distanzmatrix (0/2)";});
+
         var matrix = Enumerable.Range(0, audioFiles.Count)
             .Select(_ => new double[audioFiles.Count])
             .ToArray();
-        for (var row = 0; row < audioFiles.Count; row++)
+        Dispatcher.UIThread.Invoke(() => {loggingWindow.StatusText.Text = $"Schritt (2/5) Erzeuge Distanzmatrix (1/2)";});
+
+        Parallel.For(0, audioFiles.Count, (row) =>
         {
+            Dispatcher.UIThread.Invoke(() => {loggingWindow.StatusText.Text = $"Schritt (2/5) Erzeuge Distanzmatrix (1/2) Parallele Iteration {row} gestartet";});
             for (var column = row + 1; column < audioFiles.Count; column++)
             {
                 var distance = Compare(audioFiles[row], audioFiles[column], parameters);
                 matrix[row][column] = distance;
                 matrix[column][row] = distance;
             }
-        }
+            Dispatcher.UIThread.Invoke(() => {loggingWindow.StatusText.Text = $"Schritt (2/5) Erzeuge Distanzmatrix (1/2) Parallele Iteration {row} beendet";});
+        } );
+
+        Dispatcher.UIThread.Invoke(() => {loggingWindow.StatusText.Text = $"Schritt (2/5) Erzeuge Distanzmatrix (2/2)";});
 
         return matrix;
     }
