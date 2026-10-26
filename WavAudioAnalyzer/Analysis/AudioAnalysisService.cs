@@ -103,8 +103,7 @@ public sealed class AudioAnalysisService
                 }
 
                 var count = binEnd - binStart;
-                values[time * parameters.FrequencyResolution + frequency] =
-                    count == 0 ? 0 : (float)(sum / count);
+                values[time * parameters.FrequencyResolution + frequency] = (float)sum;
             }
         }
 
