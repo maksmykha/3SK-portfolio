@@ -7,3 +7,24 @@ Für **Musikproduzent'innen**, die eine übersichtliche Zusammenfassung über ih
 ## Dokumentation ##
 
 Die Dokumentation und zusätzliche Dateien befinden sich im [Doku Repository](https://github.com/Advanced-Software-Engineering-WiSe-2026/3SK-docu/) dieses Projekts.
+
+---
+
+## Prototypen ##
+
+Im Rahmen der Machbarkeitsanalyse wurden zwei Prototypen entwickelt, um zentrale technische Aspekte der geplanten Anwendung zu untersuchen und deren Umsetzbarkeit zu überprüfen.
+
+## 1. Analyse von Audiosamples
+
+**Branch:** `prototype_analyzing`
+
+Der erste Prototyp dient dazu, zu untersuchen, wie sich relevante Eigenschaften eines Audiosamples auslesen und analysieren lassen.
+Ziel ist es, die technischen Möglichkeiten zur Extraktion und Verarbeitung von Audioinformationen zu überprüfen und festzustellen, inwieweit diese für die geplante Anwendung genutzt werden können.
+
+## 2. Zweidimensionale Visualisierung von Musikdateien
+
+**Branch:** `prototype_visualisation_in_2_dimensions`
+
+Der zweite Prototyp untersucht, wie Musikdateien zweidimensional visualisiert werden können.
+Im Mittelpunkt steht die Frage, wie sich die aus Musikdateien gewonnenen Informationen übersichtlich und verständlich darstellen lassen, sodass eine intuitive Interpretation der Daten ermöglicht wird.
+
