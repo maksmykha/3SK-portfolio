@@ -2,11 +2,11 @@
 
 ## Projektbeschreibung
 
-Dieser Prototyp wurde im Rahmen eines Universitätsprojekts entwickelt und dient der Untersuchung verschiedener Verfahren zur zweidimensionalen Visualisierung von Audio-Features.
+Dieser Prototyp wurde im Rahmen der Machbarkeitsanalyse von 3SK entwickelt und dient der Untersuchung verschiedener Verfahren zur zweidimensionalen Visualisierung von Audio-Features.
 
-Als Grundlage wird ein Datensatz mit **600 Audio-Samples und jeweils 26 akustischen Merkmalen** verwendet.
+Als Grundlage werden zwei Demo-Datensätze mit **600 Audio-Samples und jeweils 26 bzw. 31 akustischen Merkmalen** verwendet, welche auf Wunsch des Nutzers ausgewählt werden können.
 
-Ziel ist es, die hochdimensionalen Audio-Features in einem zweidimensionalen Raum darzustellen, um Ähnlichkeiten und Unterschiede zwischen den Samples visuell untersuchen zu können.
+Ziel ist es, die hochdimensionalen Audio-Features in einem zweidimensionalen Raum darzustellen, um Ähnlichkeiten und Unterschiede zwischen den Samples für den Nutzer zu visualisieren.
 
 ## Analyse und Auswahl der Visualisierungsverfahren
 
@@ -36,13 +36,11 @@ Die Einschätzung von PCA und t-SNE als weniger geeignet bezieht sich auf die Zi
 
 ## Verwendete Daten
 
-**Datei:** `audio_features.csv`
+**Dateien:** `Data/audio_features.csv` und `Data/sprectrum_bins.csv`
 
-Der Datensatz enthält 600 Audio-Samples mit jeweils 26 numerischen Audio-Features, darunter MFCCs, RMS, Spectral Centroid und weitere akustische Merkmale.
+Der Datensatz enthält 600 Audio-Samples mit jeweils 26 und 31 numerischen Audio-Features, darunter z.B. MFCCs, RMS, Spectral Centroid und weitere akustische Merkmale.
 
-Die Feature-Werte werden vor der Dimensionsreduktion standardisiert.
-
-Die zusätzlichen Spektrumdaten aus `spectrum_bins.csv` werden in diesem Prototyp auch verwendet.
+Die Feature-Werte werden vor der Dimensionsreduktion standardisiert
 
 ## Implementierte Verfahren
 
