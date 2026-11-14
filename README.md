@@ -28,3 +28,6 @@ Ziel ist es, die technischen Möglichkeiten zur Extraktion und Verarbeitung von 
 Der zweite Prototyp untersucht, wie Musikdateien zweidimensional visualisiert werden können.
 Im Mittelpunkt steht die Frage, wie sich die aus Musikdateien gewonnenen Informationen übersichtlich und verständlich darstellen lassen, sodass eine intuitive Interpretation der Daten ermöglicht wird.
 
+## Tests
+
+Die Tests liegen unter `test/` in derselben Ordnerstruktur wie der zugehörige Code unter `src/`. Sie verwenden xUnit v3 und Avalonia Headless.
