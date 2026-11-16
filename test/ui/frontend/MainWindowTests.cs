@@ -2,7 +2,7 @@ using Avalonia.Controls;
 using _3SK.UI;
 using Xunit;
 
-namespace _3SK.Tests.UI.Frontend;
+namespace TESTS._3SK.UI.FRONTEND;
 
 [Collection("Avalonia UI")]
 public sealed class MainWindowTests

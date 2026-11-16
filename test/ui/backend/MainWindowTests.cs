@@ -1,7 +1,7 @@
 using _3SK.UI;
 using Xunit;
 
-namespace _3SK.Tests.UI.Backend;
+namespace TESTS._3SK.UI.BACKEND;
 
 [Collection("Avalonia UI")]
 public sealed class MainWindowTests

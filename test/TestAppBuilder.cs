@@ -2,9 +2,9 @@ using Avalonia;
 using Avalonia.Headless;
 using _3SK;
 
-[assembly: AvaloniaTestApplication(typeof(_3SK.Tests.TestAppBuilder))]
+[assembly: AvaloniaTestApplication(typeof(TESTS._3SK.TestAppBuilder))]
 
-namespace _3SK.Tests;
+namespace TESTS._3SK;
 
 public static class TestAppBuilder
 {
