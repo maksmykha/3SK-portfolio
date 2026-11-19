@@ -1,0 +1,53 @@
+namespace _3SK.ANALYSIS;
+
+public class FeatureTemplate
+{
+    // in here, the features to analyze are defined in the order they are to be analyzed
+    // right now there is only one parameter object per feature so this must be changed later to support multiple presets
+    public static readonly (IAudioFeature.Enum, IFeatureParameter)[] AnalysisQueue = [
+
+        (IAudioFeature.Enum.ShortTimeFourierTransform, 
+         new ShortTimeFourierTransform.Parameter(){
+             DummyParamSTFT = 42
+         }),
+
+        (IAudioFeature.Enum.DiscreteWaveletTransform,
+         new DiscreteWaveletTransform.Parameter(){
+             DummyParamDWT = 42
+         }),
+
+        (IAudioFeature.Enum.AmplitudeProfileDiscretization,
+         new AmplitudeProfileDiscretization.Parameter(){
+             DummyParamAPD = 42
+         }),
+
+        (IAudioFeature.Enum.DominantPitchDetection,
+         new DominantPitchDetection.Parameter{
+             DummyParamDPD = 42
+         }),
+
+        (IAudioFeature.Enum.NumericTransientAssessment,
+         new NumericTransientAssessment.Parameter{
+             DummyParamNTA = 42
+         }),
+
+    ];
+
+    // stores the result of all features analysisis during the analysis the file
+    public Dictionary<IAudioFeature.Enum, FeatureResult> TemporaryResults = [];
+
+    // stores the result for the file after the analysis is complete
+    public Dictionary<IAudioFeature.Enum, double[]> Result = [];
+
+    public void BuildResult()
+    {
+        TemporaryResults.Remove(IAudioFeature.Enum.RawAudioData);
+
+        foreach (var (feature_enum, feature_result) in TemporaryResults)
+        {
+            Result.Add(feature_enum, feature_result.ResultValues);
+        }
+
+        TemporaryResults.Clear();
+    }
+}
