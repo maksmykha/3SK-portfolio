@@ -10,7 +10,7 @@ public interface IAudioFeature
     // every feature must specify its identity
     public static abstract IAudioFeature.Enum GetIdentity();
 
-    // every feature must provide a static method to execute it
+    // every feature must provide a static method executing it
     public static abstract FeatureResult Analyze(FeatureResult input, IFeatureParameter parameter);
 
     // enum to specify a feature
@@ -27,7 +27,7 @@ public interface IAudioFeature
     }
 
     // returns the 'Analyze' method of the feature specified by the enum
-    public static Func<FeatureResult, IFeatureParameter, FeatureResult> GetImplementation(IAudioFeature.Enum enum_value) => enum_value switch
+    public static Func<FeatureResult, IFeatureParameter, FeatureResult> GetImplementationOf(IAudioFeature.Enum enum_value) => enum_value switch
     {
 
         Enum.ShortTimeFourierTransform       => ShortTimeFourierTransform.Analyze,
@@ -40,9 +40,8 @@ public interface IAudioFeature
         _ => throw new ArgumentOutOfRangeException(nameof(enum_value))
     };
 
-    // returns the feature (that returns the result (the feature (specified by the enum) requires))
-    // identifies which feature result is needed in order for the specified feature to work
-    public static IAudioFeature.Enum GetInput(IAudioFeature.Enum enum_value) => enum_value switch
+    // returns the feature that returns the result the feature specified by the enum requires
+    public static IAudioFeature.Enum GetInputOf(IAudioFeature.Enum enum_value) => enum_value switch
     {
 
         Enum.ShortTimeFourierTransform       => ShortTimeFourierTransform.GetInput(),
