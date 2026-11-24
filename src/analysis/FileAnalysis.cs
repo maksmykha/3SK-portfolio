@@ -36,7 +36,6 @@ public static class FileAnalysis
             IAudioFeature.Enum feature_input_enum = IAudioFeature.GetInput(feature_enum);
 
             // step 4.2 - try get the input values from the dictionary
-
             if(template.TemporaryResults.TryGetValue(feature_input_enum, out FeatureResult? feature_input))
             {
                 // step 4.3 - run the analysis of that feature

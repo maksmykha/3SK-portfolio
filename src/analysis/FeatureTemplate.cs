@@ -33,7 +33,7 @@ public class FeatureTemplate
 
     ];
 
-    // stores the result of all features analysisis during the analysis the file
+    // stores the result of all feature analysises during the analysis of the sample
     public Dictionary<IAudioFeature.Enum, FeatureResult> TemporaryResults = [];
 
     // stores the result for the file after the analysis is complete
