@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Layout;
 
 namespace _3SK.UI;
 
@@ -6,22 +7,10 @@ public partial class MainWindow
 {
     private void InitializeFrontend()
     {
-        Content = new StackPanel
-        {
-            Margin = new Avalonia.Thickness(24),
-            Spacing = 12,
-            Children =
-            {
-                new TextBlock
-                {
-                    Text = "SimpleSampleSeaKing",
-                    FontSize = 24
-                },
-                new TextBlock
-                {
-                    Text = "simply seek in the sea of samples like a king"
-                }
-            }
-        };
+        // Content = new StartScreen();
+        var startScreen = new StartScreen();
+        startScreen.OpenMainWinRequested += (_, value) => Content = new MainScreen(value);
+
+        Content = startScreen;
     }
 }
