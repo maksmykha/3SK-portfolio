@@ -40,19 +40,19 @@ public class StartScreen : UserControl
         var pathTextBox = new TextBox
         {
             Width = 350,
-            Watermark = "Ordnerpfad eingeben"
+            PlaceholderText = "Enter folder path"
         };
-        var browseButton = new Button { Content = "Durchsuchen..." };
+        var browseButton = new Button { Content = "Browse..." };
 
         browseButton.Click += async (_, _) =>
         {
             var topLevel = TopLevel.GetTopLevel(this)
-                ?? throw new InvalidOperationException("Der Startscreen ist keinem Fenster zugeordnet.");
+                ?? throw new InvalidOperationException("The start screen is not attached to a window.");
 
             var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(
                 new FolderPickerOpenOptions
                 {
-                    Title = "Sample-Ordner auswählen",
+                    Title = "Select a sample folder",
                     AllowMultiple = false
                 });
 
