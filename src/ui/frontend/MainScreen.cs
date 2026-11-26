@@ -7,10 +7,6 @@ namespace _3SK.UI;
 
 public class MainScreen : UserControl
 {
-    private const string TopBarColor = "#333333";
-    private const string SidebarColor = "#252526";
-    private const string ContentColor = "#1e1e1e";
-
     public MainScreen(int val)
     {
         Content = CreateLayout();
@@ -19,27 +15,12 @@ public class MainScreen : UserControl
     private static DockPanel CreateLayout()
     {
         var rootDock = new DockPanel();
-        var topBar = CreateTopBar();
+        var topBar = new TopBar();
         DockPanel.SetDock(topBar, Dock.Top);
         rootDock.Children.Add(topBar);
         rootDock.Children.Add(CreateMainArea());
 
         return rootDock;
-    }
-
-    private static Border CreateTopBar()
-    {
-        return new Border
-        {
-            Background = Brush.Parse(TopBarColor),
-            Height = 40,
-            Child = new TextBlock
-            {
-                Text = "  Top toolbar / menu",
-                Foreground = Brushes.White,
-                VerticalAlignment = VerticalAlignment.Center
-            }
-        };
     }
 
     private static Grid CreateMainArea()
@@ -49,7 +30,7 @@ public class MainScreen : UserControl
             ColumnDefinitions = new ColumnDefinitions("250, 4, *, 4, 200")
         };
 
-        AddToColumn(mainGrid, CreateSidebar("Left"), 0);
+        AddToColumn(mainGrid, CreateLeftSidebar("Left"), 0);
         AddToColumn(mainGrid, CreateSplitter(), 1);
         AddToColumn(mainGrid, CreateCenterArea(), 2);
         AddToColumn(mainGrid, CreateSplitter(), 3);
@@ -64,38 +45,78 @@ public class MainScreen : UserControl
         grid.Children.Add(control);
     }
 
+    private static Border CreateLeftSidebar(string label)
+    {
+        var content = new StackPanel
+        {
+            Children = 
+            {
+                new TextBlock{
+                Text = label,
+                Margin = new Thickness(10)
+                },
+                new FeatureControl("Fourier Analysis"),
+                new FeatureControl("Length"),
+            }
+        };
+        return CreateSidebarBorder(content);
+    }
+
     private static Border CreateSidebar(string label)
+    {
+        var content = new StackPanel
+        {
+            Children = 
+            {
+                new TextBlock{
+                Text = label,
+                Margin = new Thickness(10)
+                },
+            }
+        };
+        return CreateSidebarBorder(content);
+    }
+
+    private static Border CreateSidebarBorder(StackPanel content)
     {
         return new Border
         {
-            Background = Brush.Parse(SidebarColor),
-            Child = new TextBlock
-            {
-                Text = label,
-                Foreground = Brushes.White,
-                Margin = new Thickness(10)
-            }
+            Background = ThemeResources.GetBrush("SystemControlBackgroundAltMediumBrush"),
+            BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Child = content
         };
     }
 
+
+    /*
+        zum verschieben der sidebars
+        und damit beim drüber hovern der rand hervorgehoben wird
+    */
     private static GridSplitter CreateSplitter()
     {
-        return new GridSplitter
+        var splitter = new GridSplitter
         {
-            Background = Brush.Parse(ContentColor),
+            Background = Brushes.Transparent,
             ResizeDirection = GridResizeDirection.Columns
         };
+
+        var normalBackground = splitter.Background;
+        var hoverBackground = ThemeResources.GetBrush("SystemControlForegroundAccentBrush");
+        splitter.PointerEntered += (_, _) => splitter.Background = hoverBackground;
+        splitter.PointerExited += (_, _) => splitter.Background = normalBackground;
+
+        return splitter;
     }
 
     private static Border CreateCenterArea()
     {
         return new Border
         {
-            Background = Brush.Parse(ContentColor),
             Child = new TextBlock
             {
                 Text = "Main window (Editor)",
-                Foreground = Brushes.White,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             }
