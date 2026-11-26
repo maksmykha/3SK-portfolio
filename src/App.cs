@@ -1,6 +1,7 @@
 using _3SK.UI;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 
 namespace _3SK;
@@ -9,6 +10,7 @@ public sealed class App : Application
 {
     public override void Initialize()
     {
+        RequestedThemeVariant = ThemeVariant.Default;
         Styles.Add(new FluentTheme());
     }
 
