@@ -23,7 +23,11 @@ public partial class MainWindow : Window
         Title = "SimpleSampleSeaKing";
         Width = 900;
         Height = 600;
-        InitializeFrontend();
+
+        var startScreen = CreateStartScreen();
+        Content = startScreen;
+        startScreen.OpenMainWinRequested += (_, _) 
+            => Content = CreateMainScreen();
     }
 
     public async Task ReactToCommunicationFromDataControl(CancellationToken cancellationToken)

@@ -7,7 +7,7 @@ namespace _3SK.UI;
 
 public class MainScreen : UserControl
 {
-    public MainScreen(int val)
+    public MainScreen()
     {
         Content = CreateLayout();
     }

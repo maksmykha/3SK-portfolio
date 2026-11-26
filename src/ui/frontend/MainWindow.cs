@@ -5,12 +5,13 @@ namespace _3SK.UI;
 
 public partial class MainWindow
 {
-    private void InitializeFrontend()
+    private static StartScreen CreateStartScreen()
     {
-        // Content = new StartScreen();
-        var startScreen = new StartScreen();
-        startScreen.OpenMainWinRequested += (_, value) => Content = new MainScreen(value);
+        return new StartScreen();
+    }
 
-        Content = startScreen;
+    private static MainScreen CreateMainScreen()
+    {
+        return new MainScreen();
     }
 }
