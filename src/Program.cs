@@ -15,7 +15,7 @@ internal static class Program
 
         Task processing = dataControl.RunAsync(CancellationToken.None);
 
-        await channel.Writer.WriteAsync(new UpdateSampleRoot("/Users/TestSampleRoot"));
+        await channel.Writer.WriteAsync(new UpdateSampleRoot("/Users/maksmykha/Downloads/cbbk - 2 - Witches Drumkit"));
         channel.Writer.Complete();
 
         await processing;

@@ -19,8 +19,30 @@ public class DataControl
         {
             if (message is UpdateSampleRoot update)
             {
-                Console.WriteLine($"Neuer Sample-Ordner: {update.SampleRootPath}");
+                ScanSampleFolder(update.SampleRootPath);
             }
+        }
+    }
+
+
+
+    private static void ScanSampleFolder(string SampleRootPath)
+    {
+        if (!Directory.Exists(SampleRootPath))
+        {
+            Console.WriteLine($"Ordner nicht gefunden: {SampleRootPath}");
+            return;
+        }
+
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            MatchCasing = MatchCasing.CaseInsensitive
+        };
+
+        foreach (var filePath in Directory.EnumerateFiles(SampleRootPath, "*.wav", options))
+        {
+            Console.WriteLine($"WAV gefunden: {filePath}");
         }
     }
 }
