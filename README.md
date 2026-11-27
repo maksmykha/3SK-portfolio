@@ -1,10 +1,10 @@
 # SimpleSampleSeaKing #
 
-SimpleSampleSeaKing (3SK) ist eine plattformunabhängige Desktopanwendung zur Analyse, Visualisierung und Exploration von Audiosamples. Die Anwendung ermöglicht es Musikproduzent*innen, ihre Sample-Bibliotheken anhand akustischer und musikalischer Eigenschaften zu untersuchen und ähnliche Sounds zu entdecken.
+SimpleSampleSeaKing (3SK) ist eine plattformunabhängige Desktopanwendung zur Analyse, Visualisierung und Exploration von Audiosamples. Die Anwendung ermöglicht es Musikproduzenten, ihre Sample-Bibliotheken anhand akustischer und musikalischer Eigenschaften zu untersuchen und ähnliche Sounds zu entdecken.
 
 ## Unsere Vision ##
 
-Für **Musikproduzent'innen**, die eine übersichtliche Zusammenfassung über ihre **Sample-Bibliothek** benötigen, liefert die **plattformunabhängige Desktopsoftware** SimpleSampleSeaKing einen eleganten Ansatz, die wichtigsten Eigenschaften ihrer **Sounds** zu erfassen und zu **visualisieren**. Anders als klassische Soundmanagement-Tools erhält der/die Produzent'in eine **inhaltliche Perpektive** auf die Samples und deren **Vergleichbarkeit**.
+Für **Musikproduzenten**, die eine übersichtliche Zusammenfassung über ihre **Sample-Bibliothek** benötigen, liefert die **plattformunabhängige Desktopsoftware** SimpleSampleSeaKing einen eleganten Ansatz, die wichtigsten Eigenschaften ihrer **Sounds** zu erfassen und zu **visualisieren**. Anders als klassische Soundmanagement-Tools erhält der/die Produzent'in eine **inhaltliche Perpektive** auf die Samples und deren **Vergleichbarkeit**.
 
 ## Funktionen ##
 
