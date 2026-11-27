@@ -111,16 +111,8 @@ public class MainScreen : UserControl
         return splitter;
     }
 
-    private static Border CreateCenterArea()
+    private static CenterArea2DPlot CreateCenterArea()
     {
-        return new Border
-        {
-            Child = new TextBlock
-            {
-                Text = "Main window (Editor)",
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            }
-        };
+        return new CenterArea2DPlot();
     }
 }
