@@ -1,8 +1,38 @@
 # SimpleSampleSeaKing #
 
+SimpleSampleSeaKing (3SK) ist eine plattformunabhängige Desktopanwendung zur Analyse, Visualisierung und Exploration von Audiosamples. Die Anwendung ermöglicht es Musikproduzent*innen, ihre Sample-Bibliotheken anhand akustischer und musikalischer Eigenschaften zu untersuchen und ähnliche Sounds zu entdecken.
+
 ## Unsere Vision ##
 
 Für **Musikproduzent'innen**, die eine übersichtliche Zusammenfassung über ihre **Sample-Bibliothek** benötigen, liefert die **plattformunabhängige Desktopsoftware** SimpleSampleSeaKing einen eleganten Ansatz, die wichtigsten Eigenschaften ihrer **Sounds** zu erfassen und zu **visualisieren**. Anders als klassische Soundmanagement-Tools erhält der/die Produzent'in eine **inhaltliche Perpektive** auf die Samples und deren **Vergleichbarkeit**.
+
+## Funktionen ##
+
+Zu den zentralen vorgesehenen Funktionen der Anwendung gehören:
+
+-  Import einzelner Audiodateien und vollständiger Sample-Ordner
+-  Automatisierte Analyse akustischer und musikalischer Eigenschaften
+-  Berechnung von Ähnlichkeiten zwischen Audiosamples
+-  Zweidimensionale Visualisierung der Sample-Bibliothek
+-  Individuelle Gewichtung der analysierten Eigenschaften
+-  Interaktive Exploration und Wiedergabe einzelner Samples
+-  Persistente Speicherung von Analyseergebnissen
+
+
+## Technologien
+
+| Technologie       | Einsatzbereich                          |
+| ----------------- | --------------------------------------- |
+| C#                | Programmiersprache                      |
+| .NET              | Entwicklungsplattform                   |
+| Avalonia UI       | Plattformunabhängige Benutzeroberfläche |
+| ScottPlot         | Visualisierung der Audiosamples         |
+| UMAP              | Dimensionsreduktion                     |
+| xUnit v3          | Automatisierte Tests                    |
+| Avalonia Headless | Tests der Benutzeroberfläche            |
+  
+
+
 
 ## Dokumentation ##
 
