@@ -18,8 +18,15 @@ Zu den zentralen vorgesehenen Funktionen der Anwendung gehören:
 -  Interaktive Exploration und Wiedergabe einzelner Samples
 -  Persistente Speicherung von Analyseergebnissen
 
+## Visualisierung ##
 
-## Technologien
+Die analysierten Audiosamples werden in einer zweidimensionalen Darstellung visualisiert. Dabei entspricht jeder Punkt einem Audiosample.
+
+Mithilfe einer Dimensionsreduktion sollen ähnliche Samples möglichst nah beieinander dargestellt werden. Durch die individuelle Gewichtung der analysierten Eigenschaften können Nutzer die Visualisierung an ihre persönlichen Bedürfnisse anpassen.
+
+
+
+## Technologien ##
 
 | Technologie       | Einsatzbereich                          |
 | ----------------- | --------------------------------------- |
