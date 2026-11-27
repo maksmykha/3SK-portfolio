@@ -42,7 +42,8 @@ public class DataControl
 
         foreach (var filePath in Directory.EnumerateFiles(SampleRootPath, "*.wav", options))
         {
-            Console.WriteLine($"WAV gefunden: {filePath}");
+            var request = new AnalyseFileRequest(filePath);
+            Console.WriteLine($"Analyseauftrag erstellt: {request.SampleRootPath}");
         }
     }
 }
