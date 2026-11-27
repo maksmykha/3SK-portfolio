@@ -37,6 +37,15 @@ Mithilfe einer Dimensionsreduktion sollen ähnliche Samples möglichst nah beiei
 | UMAP              | Dimensionsreduktion                     |
 | xUnit v3          | Automatisierte Tests                    |
 | Avalonia Headless | Tests der Benutzeroberfläche            |
+
+
+
+## Projektstruktur
+
+- `src/` – Quellcode der Anwendung
+- `test/` – Automatisierte Tests
+
+Die Teststruktur orientiert sich an der Ordnerstruktur des Quellcodes.
   
 
 
