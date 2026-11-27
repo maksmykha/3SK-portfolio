@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using System.Threading.Tasks;
 using _3SK.CONTRACTS;
 
 namespace _3SK.DATA_CONTROL;
@@ -6,10 +7,12 @@ namespace _3SK.DATA_CONTROL;
 public class DataControl
 {
     private readonly ChannelReader<IDataControlMessage> _inbox;
+    private readonly ChannelWriter<AnalyseFileRequest> _toAnalysis;
 
-    public DataControl(ChannelReader<IDataControlMessage> inbox)
+    public DataControl(ChannelReader<IDataControlMessage> inbox, ChannelWriter<AnalyseFileRequest> toAnalysis)
     {
         _inbox = inbox;
+        _toAnalysis = toAnalysis;
     }
 
 
@@ -19,14 +22,14 @@ public class DataControl
         {
             if (message is UpdateSampleRoot update)
             {
-                ScanSampleFolder(update.SampleRootPath);
+                await ScanSampleFolder(update.SampleRootPath, cancellationToken);
             }
         }
     }
 
 
 
-    private static void ScanSampleFolder(string SampleRootPath)
+    private async Task ScanSampleFolder(string SampleRootPath, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(SampleRootPath))
         {
@@ -43,6 +46,7 @@ public class DataControl
         foreach (var filePath in Directory.EnumerateFiles(SampleRootPath, "*.wav", options))
         {
             var request = new AnalyseFileRequest(filePath);
+            await _toAnalysis.WriteAsync(request, cancellationToken);
             Console.WriteLine($"Analyseauftrag erstellt: {request.SampleRootPath}");
         }
     }

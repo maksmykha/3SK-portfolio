@@ -11,7 +11,9 @@ internal static class Program
     public static async Task Main(string[] args)
     {
         var channel = Channel.CreateUnbounded<IDataControlMessage>();
-        var dataControl = new DataControl(channel.Reader);
+        var toAnalysis = Channel.CreateUnbounded<AnalyseFileRequest>();
+        var dataControl = new DataControl(channel.Reader, toAnalysis.Writer);
+        
 
         Task processing = dataControl.RunAsync(CancellationToken.None);
 
@@ -19,6 +21,12 @@ internal static class Program
         channel.Writer.Complete();
 
         await processing;
+        toAnalysis.Writer.Complete();
+
+        await foreach (var request in toAnalysis.Reader.ReadAllAsync())
+        {
+            Console.WriteLine($"Analyseauftrag empfangen: {request.SampleRootPath}");
+        }
     }
 
     public static AppBuilder BuildAvaloniaApp() =>
