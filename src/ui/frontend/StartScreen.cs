@@ -35,41 +35,9 @@ public class StartScreen : UserControl
         };
     }
 
-    private StackPanel addPathInputField()
+    private PathInputField addPathInputField()
     {
-        var pathTextBox = new TextBox
-        {
-            Width = 350,
-            PlaceholderText = "Enter folder path"
-        };
-        var browseButton = new Button { Content = "Browse..." };
-
-        browseButton.Click += async (_, _) =>
-        {
-            var topLevel = TopLevel.GetTopLevel(this)
-                ?? throw new InvalidOperationException("The start screen is not attached to a window.");
-
-            var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(
-                new FolderPickerOpenOptions
-                {
-                    Title = "Select a sample folder",
-                    AllowMultiple = false
-                });
-
-            if (folders.Count > 0)
-                pathTextBox.Text = folders[0].Path.LocalPath;
-        };
-
-        return new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            Children =
-            {
-                pathTextBox,
-                browseButton
-            }
-        };
+       return new PathInputField { Width = 350 };
     }
 
     private Button addButton()

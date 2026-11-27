@@ -55,6 +55,7 @@ public class MainScreen : UserControl
                 Text = label,
                 Margin = new Thickness(10)
                 },
+                new PathInputField(),
                 new FeatureControl("Fourier Analysis"),
                 new FeatureControl("Length"),
             }
