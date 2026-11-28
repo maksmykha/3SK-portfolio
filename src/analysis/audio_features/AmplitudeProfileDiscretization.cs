@@ -37,5 +37,10 @@ public class AmplitudeProfileDiscretization : IAudioFeature
         // parameters this feature needs can be defined here and like this:
 
         public required int DummyParamAPD {get; init;}
+
+        public uint GetResultDimension()
+        {
+            throw new NotImplementedException();
+        }
     }
 }

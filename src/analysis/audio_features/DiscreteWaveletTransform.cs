@@ -35,5 +35,10 @@ public class DiscreteWaveletTransform : IAudioFeature
         // parameters this feature needs can be defined here and like this:
 
         public required int DummyParamDWT {get; init;}
+
+        public uint GetResultDimension()
+        {
+            throw new NotImplementedException();
+        }
     }
 }
