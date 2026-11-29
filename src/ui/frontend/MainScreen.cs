@@ -30,11 +30,11 @@ public class MainScreen : UserControl
             ColumnDefinitions = new ColumnDefinitions("250, 4, *, 4, 200")
         };
 
-        AddToColumn(mainGrid, CreateLeftSidebar("Left"), 0);
+        AddToColumn(mainGrid, CreateLeftSidebar(), 0);
         AddToColumn(mainGrid, CreateSplitter(), 1);
         AddToColumn(mainGrid, CreateCenterArea(), 2);
         AddToColumn(mainGrid, CreateSplitter(), 3);
-        AddToColumn(mainGrid, CreateSidebar("Right"), 4);
+        AddToColumn(mainGrid, CreateRightSidebar(), 4);
 
         return mainGrid;
     }
@@ -45,14 +45,30 @@ public class MainScreen : UserControl
         grid.Children.Add(control);
     }
 
-    private static Border CreateLeftSidebar(string label)
+    private static Border CreateLeftSidebar()
+    {
+        return new LeftSidebar();
+        // var content = new StackPanel
+        // {
+        //     Children = 
+        //     {
+        //         new TextBlock{
+        //         Margin = new Thickness(10)
+        //         },
+        //         new PathInputField(),
+        //         new FeatureControl("Fourier Analysis"),
+        //         new FeatureControl("Length"),
+        //     }
+        // };
+        // return CreateSidebarBorder(content);
+    }
+    private static Border CreateRightSidebar()
     {
         var content = new StackPanel
         {
             Children = 
             {
                 new TextBlock{
-                Text = label,
                 Margin = new Thickness(10)
                 },
                 new PathInputField(),
@@ -63,20 +79,6 @@ public class MainScreen : UserControl
         return CreateSidebarBorder(content);
     }
 
-    private static Border CreateSidebar(string label)
-    {
-        var content = new StackPanel
-        {
-            Children = 
-            {
-                new TextBlock{
-                Text = label,
-                Margin = new Thickness(10)
-                },
-            }
-        };
-        return CreateSidebarBorder(content);
-    }
 
     private static Border CreateSidebarBorder(StackPanel content)
     {
