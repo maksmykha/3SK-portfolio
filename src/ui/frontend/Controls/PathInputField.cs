@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia;
 using Avalonia.Platform.Storage;
+using Avalonia.Data;
 
 namespace _3SK.UI;
 public class PathInputField : UserControl
@@ -13,6 +14,14 @@ public class PathInputField : UserControl
             HorizontalAlignment = HorizontalAlignment.Stretch,
             PlaceholderText = "Enter folder path"
         };
+        pathTextBox.Bind(
+            TextBox.TextProperty,
+            new Binding(nameof(FolderPath.CurrentPath))
+            {
+                Source = FolderPath.Instance,
+                Mode = BindingMode.TwoWay
+            });
+
         var browseButton = new Button
         {
             Content = "Browse...",
@@ -32,7 +41,7 @@ public class PathInputField : UserControl
                 });
 
             if (folders.Count > 0)
-                pathTextBox.Text = folders[0].Path.LocalPath;
+                FolderPath.Instance.CurrentPath = folders[0].Path.LocalPath;
         };
 
         var layout = new Grid
