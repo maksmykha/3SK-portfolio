@@ -4,17 +4,18 @@ using Avalonia;
 using Avalonia.Media;
 
 namespace _3SK.UI;
-public class RightSidebar : Border
+public class RightSidebar : Sidebar
 {
     public RightSidebar()
     {
         Child = new StackPanel
         {
-            Children = 
+            Children =
             {
-                new TextBlock{
-                Text = "RightSidebar",
-                Margin = new Thickness(10)
+                new TextBlock
+                {
+                    Text = "RightSidebar",
+                    Margin = new Thickness(10)
                 },
             }
         };
