@@ -4,13 +4,13 @@ using Avalonia;
 using Avalonia.Media;
 
 namespace _3SK.UI;
-public class LeftSidebar : Border
+public class LeftSidebar : Sidebar
 {
     public LeftSidebar()
     {
         Child = new StackPanel
         {
-            Children = 
+            Children =
             {
                 new PathInputField(),
                 new FeatureControl("Fourier Analysis"),
@@ -18,5 +18,4 @@ public class LeftSidebar : Border
             }
         };
     }
-
 }

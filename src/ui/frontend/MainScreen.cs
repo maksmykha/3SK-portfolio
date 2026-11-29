@@ -48,50 +48,11 @@ public class MainScreen : UserControl
     private static Border CreateLeftSidebar()
     {
         return new LeftSidebar();
-        // var content = new StackPanel
-        // {
-        //     Children = 
-        //     {
-        //         new TextBlock{
-        //         Margin = new Thickness(10)
-        //         },
-        //         new PathInputField(),
-        //         new FeatureControl("Fourier Analysis"),
-        //         new FeatureControl("Length"),
-        //     }
-        // };
-        // return CreateSidebarBorder(content);
     }
     private static Border CreateRightSidebar()
     {
-        var content = new StackPanel
-        {
-            Children = 
-            {
-                new TextBlock{
-                Margin = new Thickness(10)
-                },
-                new PathInputField(),
-                new FeatureControl("Fourier Analysis"),
-                new FeatureControl("Length"),
-            }
-        };
-        return CreateSidebarBorder(content);
+        return new RightSidebar();
     }
-
-
-    private static Border CreateSidebarBorder(StackPanel content)
-    {
-        return new Border
-        {
-            Background = ThemeResources.GetBrush("SystemControlBackgroundAltMediumBrush"),
-            BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
-            Child = content
-        };
-    }
-
 
     /*
         zum verschieben der sidebars
