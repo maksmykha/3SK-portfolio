@@ -7,37 +7,23 @@ namespace _3SK;
 
 internal static class Program
 {
-    private static Channel<IUI2DataControl> ui2datacontrol = Channel.CreateUnbounded<IUI2DataControl>();
-    private static Channel<AnalyseFileRequest> datacontrol2ui = Channel.CreateUnbounded<AnalyseFileRequest>();
+    internal static readonly Channel<IUI2DataControl> ui2datacontrol = Channel.CreateUnbounded<IUI2DataControl>();
+    internal static readonly Channel<IDataControl2UI> datacontrol2ui = Channel.CreateUnbounded<IDataControl2UI>();
 
 
     [STAThread]
-    public static async Task Main(string[] args)
+    public static void Main(string[] args)
     {
-        BuildAvaloniaApp();
+        // build and start components
 
-        // build components
-        
         var dataControl = new DataControl(ui2datacontrol.Reader, datacontrol2ui.Writer);
+        var dataControlTask = Task.Run(() => dataControl.Run());
 
-        // start components
+        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
 
-
-
-        // Debug Code:
-        
-        Task processing = dataControl.RunAsync(CancellationToken.None);
-
-        await ui2datacontrol.Writer.WriteAsync(new UpdateSampleRoot("/Users/maksmykha/Downloads/cbbk - 2 - Witches Drumkit"));
-        ui2datacontrol.Writer.Complete();
-
-        await processing;
-        datacontrol2ui.Writer.Complete();
-
-        await foreach (var request in datacontrol2ui.Reader.ReadAllAsync())
-        {
-            Console.WriteLine($"Analyseauftrag empfangen: {request.SampleRootPath}");
-        }
+        // UI wurde geschlossen: DataControl speichert und beendet sich
+        ui2datacontrol.Writer.TryComplete();
+        dataControlTask.Wait();
     }
 
     public static AppBuilder BuildAvaloniaApp() =>

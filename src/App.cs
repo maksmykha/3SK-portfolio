@@ -16,7 +16,7 @@ public sealed class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow();
+            desktop.MainWindow = new MainWindow(Program.datacontrol2ui.Reader, Program.ui2datacontrol.Writer);
         }
 
         base.OnFrameworkInitializationCompleted();
