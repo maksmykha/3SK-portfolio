@@ -1,53 +1,64 @@
 using System.Threading.Channels;
-using System.Threading.Tasks;
 using _3SK.CONTRACTS;
 
 namespace _3SK.DATA_CONTROL;
 
-public class DataControl
+public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol, 
+                         ChannelWriter<IDataControl2UI>  datacontrol2ui)
 {
-    private readonly ChannelReader<IDataControlMessage> _inbox;
-    private readonly ChannelWriter<AnalyseFileRequest> _toAnalysis;
 
-    public DataControl(ChannelReader<IDataControlMessage> inbox, ChannelWriter<AnalyseFileRequest> toAnalysis)
+    // other variables
+
+    public async Task Run()
     {
-        _inbox = inbox;
-        _toAnalysis = toAnalysis;
+        // ...
+
+        var cancellationToken = new CancellationToken();
+
+        // ...
+
+        // start thread that reacts to ui
+        var uiReactor = Task.Run(() => ReactToCommunicationFromUI(cancellationToken));
     }
 
-
-    public async Task RunAsync(CancellationToken cancellationToken)
+    public async Task ReactToCommunicationFromUI(CancellationToken cancellationToken)
     {
-        await foreach (var message in _inbox.ReadAllAsync(cancellationToken))
+        await foreach (var message in ui2datacontrol.ReadAllAsync(cancellationToken))
         {
-            if (message is UpdateSampleRoot update)
+            switch (message)
             {
-                await ScanSampleFolder(update.SampleRootPath, cancellationToken);
+                case UpdateSampleRoot updateSampleRootMsg:
+
+                    Console.WriteLine(updateSampleRootMsg.SampleRootPath); 
+
+                    // do something 
+
+                    break;
+                
+                case RequestSampleRoot requestSampleRootMsg:
+
+                    var sampleRoot = /* get sample Root from somewhere*/ new FolderPath();
+
+                    if(!datacontrol2ui.TryWrite(new SendSampleRoot(sampleRoot)))
+                    {
+                        // if writing did not work, trying again or something else can behandled here
+                    }
+
+                    break;
+
+                case SaveUIState saveUIStateMsg:
+
+                    break;
+
+                case RequestUIState requestUIStateMsg:
+
+                    break;
+
+                case RequestPlotUpdate requestPlotUpdateMsg:
+
+                    break;
+
             }
-        }
-    }
-
-
-
-    private async Task ScanSampleFolder(string SampleRootPath, CancellationToken cancellationToken)
-    {
-        if (!Directory.Exists(SampleRootPath))
-        {
-            Console.WriteLine($"Ordner nicht gefunden: {SampleRootPath}");
-            return;
-        }
-
-        var options = new EnumerationOptions
-        {
-            RecurseSubdirectories = true,
-            MatchCasing = MatchCasing.CaseInsensitive
-        };
-
-        foreach (var filePath in Directory.EnumerateFiles(SampleRootPath, "*.wav", options))
-        {
-            var request = new AnalyseFileRequest(filePath);
-            await _toAnalysis.WriteAsync(request, cancellationToken);
-            Console.WriteLine($"Analyseauftrag erstellt: {request.SampleRootPath}");
         }
     }
 }
