@@ -80,13 +80,61 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         }
     }
 
+    /// <summary>
+    /// Gleicht den Sample-Root mit den bekannten Samples ab: neue und geänderte Dateien werden eingetragen,
+    /// gelöschte entfernt.
+    /// </summary>
     private Task RescanSampleRoot(CancellationToken cancellationToken)
     {
-        // TODO:
-        // 1. Alle Sample-Dateien im Sample-Root (rekursiv) auflisten
-        // 2. Neue / geänderte Dateien erkennen, Duplikate über einen Inhalts-Hash erkennen
-        // 3. Gelöschte Dateien und deren Ergebnisse entfernen
-        // 4. Für jede Datei ohne aktuelles Ergebnis einen Analyseauftrag an die Analyse schicken
+        var sampleRoot = persistentData.SampleRoot;
+        if (sampleRoot is null || !sampleRoot.Exists)
+        {
+            Console.WriteLine($"Sample-Ordner nicht gefunden: {sampleRoot}");
+            return Task.CompletedTask;
+        }
+
+        var enumerationOptions = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            MatchCasing = MatchCasing.CaseInsensitive,
+        };
+
+        var existingFiles = new HashSet<string>();
+        foreach (var path in Directory.EnumerateFiles(sampleRoot.Path, "*.wav", enumerationOptions))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var file = new FileInfo(path);
+            existingFiles.Add(file.FullName);
+
+            var isUnchanged = persistentData.Samples.TryGetValue(file.FullName, out var known)
+                              && known.Length == file.Length
+                              && known.LastWriteTimeUtc == file.LastWriteTimeUtc;
+            if (isUnchanged)
+            {
+                continue;
+            }
+
+            persistentData.Samples[file.FullName] = new SampleRecord
+            {
+                Length = file.Length,
+                LastWriteTimeUtc = file.LastWriteTimeUtc,
+            };
+
+            // TODO: Analyseauftrag für diese Datei an die Analyse schicken, sobald der Channel dafür existiert
+            Console.WriteLine($"Neues oder geändertes Sample: {file.FullName}");
+        }
+
+        // Gelöschte Dateien entfernen (auch alle, die nicht mehr im gewählten Sample-Root liegen)
+        foreach (var path in persistentData.Samples.Keys.Where(path => !existingFiles.Contains(path)).ToList())
+        {
+            persistentData.Samples.Remove(path);
+            Console.WriteLine($"Sample entfernt: {path}");
+        }
+
+        // TODO: Duplikate erkennen (Feature 3), z. B. über einen Inhalts-Hash
+        // TODO: Regelmäßig wiederholen, nicht nur bei UpdateSampleRoot
         return Task.CompletedTask;
     }
 

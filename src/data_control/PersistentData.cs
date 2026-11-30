@@ -17,6 +17,9 @@ public class PersistentData
 
     public UIState? UIState { get; set; }
 
+    /// <summary>Bekannte Sample-Dateien. Schlüssel: absoluter Pfad.</summary>
+    public Dictionary<string, SampleRecord> Samples { get; set; } = new();
+
     // TODO: Analyseergebnisse pro Sample (ausgefüllte FeatureTemplates), sobald die Analyse das Template festlegt
 
     public static PersistentData LoadOrCreate()
@@ -51,4 +54,17 @@ public class PersistentData
             Console.WriteLine($"3SK-Datei konnte nicht gespeichert werden: {e.Message}");
         }
     }
+}
+
+/// <summary>
+/// Stand einer Sample-Datei beim letzten Scan. Ändern sich Größe oder Änderungsdatum,
+/// muss die Datei neu analysiert werden.
+/// </summary>
+public class SampleRecord
+{
+    public long Length { get; set; }
+
+    public DateTime LastWriteTimeUtc { get; set; }
+
+    // TODO: Inhalts-Hash für die Duplikaterkennung (Feature 3)
 }
