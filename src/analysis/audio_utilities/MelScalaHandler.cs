@@ -6,6 +6,10 @@ namespace _3SK.ANALYSIS;
 
 public static class MelScaleHandler
 {
+    public static readonly double MinAudibleMel = HzToMel(20.0);
+    public static readonly double MaxAudibleMel = HzToMel(20_000.0);
+    public static readonly double SizeAudibleMelSpectrum = MaxAudibleMel - MinAudibleMel;
+
     public static double HzToMel(double hz)
     {
         return 1127 + Math.Log( 1 + hz / 700 );

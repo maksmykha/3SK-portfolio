@@ -43,13 +43,20 @@ public class ShortTimeFourierTransform : IAudioFeature
             Fourier.Forward(complex_frequencies, FourierOptions.AsymmetricScaling);
 
             // cut the first 20 inaudible frequencies
-            complex_frequencies = complex_frequencies.AsSpan(20,complex_frequencies.Length-1 - 20).ToArray();
+            if(complex_frequencies.Length > 20)
+            {
+                complex_frequencies = complex_frequencies.AsSpan(20,complex_frequencies.Length-1 - 20).ToArray();
+            }
+            else
+            {
+                complex_frequencies = [];
+            }
 
             // add each frequency produced by the fft to its bin and normalize
             (uint idx, uint size) current_bin = (0,0);
             for (uint freq = 0; freq < complex_frequencies.Length; freq++)
             {
-                if(current_bin.idx < (uint)Math.Floor(MelScaleHandler.HzToMel(20 + freq)))
+                if(current_bin.idx < MelToFrequencyBinIdx((uint)bins.Length, 20 + freq))
                 {
                     if(current_bin.size != 0)
                     {
@@ -79,6 +86,15 @@ public class ShortTimeFourierTransform : IAudioFeature
         };
     }
 
+    private static uint MelToFrequencyBinIdx(uint binCount, double mel)
+    {
+        // clamp the input mel to the audible spectrum
+        mel = double.Clamp(mel, MelScaleHandler.MinAudibleMel, MelScaleHandler.MaxAudibleMel);
+
+        // calculate the index by scaling by the binCount and dividing by the size of the audible mel spectrum
+        return (uint)Math.Floor(binCount * mel / MelScaleHandler.SizeAudibleMelSpectrum);
+    }
+
     public static IAudioFeature.Enum GetIdentity() => IAudioFeature.Enum.ShortTimeFourierTransform;
 
     public static IAudioFeature.Enum GetInput() => IAudioFeature.Enum.RawAudioData;
@@ -88,10 +104,26 @@ public class ShortTimeFourierTransform : IAudioFeature
         // parameters this feature needs can be defined here and like this:
 
         // specifies the amount of parts the sample will be divided into
-        public required uint TemporalResolution {get; init;}
+        public required uint TemporalResolution
+        {
+            get;
+            init
+            {
+                ArgumentOutOfRangeException.ThrowIfZero(value);
+                field = value;
+            }
+        }
 
         // specifies the amount of frequency intervals the fft results for each part will be grouped into
-        public required uint FrequencyResolution {get; init;}
+        public required uint FrequencyResolution
+        {
+            get;
+            init
+            {
+                ArgumentOutOfRangeException.ThrowIfZero(value);
+                field = value;
+            }
+        }
 
         public uint GetResultDimension()
         {
