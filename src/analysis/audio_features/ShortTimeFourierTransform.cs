@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Numerics;
 using MathNet.Numerics.IntegralTransforms;
 namespace _3SK.ANALYSIS;
@@ -27,20 +26,24 @@ public class ShortTimeFourierTransform : IAudioFeature
         var bins_per_segment = new double[myParameter.TemporalResolution][];
 
         // split rawData into TemporalResolution snippets of equal length (dividing issues may be ignored)
-        for (int time_interval = 0; time_interval < myParameter.TemporalResolution; time_interval++)
+        for (int timeSegmentIdx = 0; timeSegmentIdx < myParameter.TemporalResolution; timeSegmentIdx++)
         {
-            // casting to an int is fine here because overflow would occur at audio length ~12h+
-            int start = (int)(time_interval * rawData.Length / myParameter.TemporalResolution);
-            int end = (int)((time_interval + 1) * rawData.Length / myParameter.TemporalResolution);
-            var segment = rawData.AsSpan(start, end-start).ToArray();
+            // casting to an int is fine here because overflow would occur at audio length ~24h+
+            uint idxSegmentStart = (uint)( timeSegmentIdx * rawData.Length / myParameter.TemporalResolution);
+            uint idxSegmentEnd   = (uint)((timeSegmentIdx + 1) * rawData.Length / myParameter.TemporalResolution);
+            double[] segment = rawData.AsSpan(new Range((int)idxSegmentStart, (int)idxSegmentEnd)).ToArray();
 
-            // holds temporal length of the segment in s
-            float segmentLength = segment.Length / sampleRate;
+            // skip the segment if it is empty
+            if(segment.Length <= 0)
+            {
+                bins_per_segment[timeSegmentIdx] = new double[myParameter.FrequencyResolution];
+                break;
+            }
 
-            // setup frequency bins according to the frequency resolution
-            var bins = new double[myParameter.FrequencyResolution];
+            // length of the segment in seconds
+            double segmentLengthSec = segment.Length / (double)sampleRate;
 
-            // calculate fft for each snippet
+            // calculate the fft for each snippet
                         
             // convert the samples to complex values
             Complex[] complex_frequencies = Array.ConvertAll(segment, x => new Complex(x, 0));
@@ -48,42 +51,52 @@ public class ShortTimeFourierTransform : IAudioFeature
             // convert the samples to frequencies in magnitude and phase
             Fourier.Forward(complex_frequencies, FourierOptions.AsymmetricScaling);
 
-            // cut alld inaudible freqzencies (<20hz)
-            // TODO: this must be based on the raw audio datas sampleRate, it is already declared and initialized
-            // longer segment-> lower frequency at complex_frequencies[x]
+            // cut all frequencies outside the audible spectrum
 
-            int startOfAudible = (int)Math.Floor( 20 * segmentLength);
+            // calculate the indices for the audible segment in the frequency array
+            uint idxMinAudibleFreq = HzToFrequencyIdx(segmentLengthSec, AudioKnowledge.MinAudibleHz);
+            uint idxMaxAudibleFreq = uint.Min( HzToFrequencyIdx(segmentLengthSec, AudioKnowledge.MaxAudibleHz), (uint)complex_frequencies.Length  );
 
-            if(complex_frequencies.Length > startOfAudible)
+            // trim the frequency array to its audible part
+            complex_frequencies = complex_frequencies.AsSpan(new Range((int)idxMinAudibleFreq, (int)idxMaxAudibleFreq)).ToArray();
+
+            // skip the rest if no audible frequecies are contained
+            if(complex_frequencies.Length <= 0)
             {
-                complex_frequencies = complex_frequencies.AsSpan(startOfAudible,complex_frequencies.Length-1 - startOfAudible).ToArray();
-            }
-            else
-            {
-                complex_frequencies = [];
-            }
-
-            // add each frequency produced by the fft to its bin and normalize
-            (uint idx, uint size) current_bin = (0,0);
-            for (uint freq = 0; freq < complex_frequencies.Length; freq++)
-            {
-                // why did this take a frequency when the function said mel?
-                if(current_bin.idx < MelToFrequencyBinIdx((uint)bins.Length, MelScaleHandler.HzToMel((startOfAudible + freq)/segmentLength)))
-                {
-                    if(current_bin.size != 0)
-                    {
-                        bins[current_bin.idx] /= current_bin.size;
-                        current_bin.size = 0;
-                    }
-
-                    current_bin.idx++;
-                }
-
-                bins[current_bin.idx] += complex_frequencies[freq].Magnitude;
-                current_bin.size++;
+                bins_per_segment[timeSegmentIdx] = new double[myParameter.FrequencyResolution];
+                break;
             }
 
-            bins_per_segment[time_interval] = bins;
+            // add each audible frequency produced by the fft to its bin and normalize
+
+            // setup the frequency bins according to the frequency resolution
+            var bins = new double[myParameter.FrequencyResolution];
+
+            for (uint binIdx = 0; binIdx < bins.Length; binIdx++)
+            { 
+                // calculate the highest and lowest mel for the current bin
+                double melLow  = MelScaleHandler.MinAudibleMel + binIdx * MelScaleHandler.SizeAudibleMelSpectrum / bins.Length;
+                double melHigh = MelScaleHandler.MinAudibleMel + (binIdx + 1) * MelScaleHandler.SizeAudibleMelSpectrum / bins.Length;
+
+                // convert the bounds in mel to hz and from there to indices in the frequency array
+                uint freqIdxStart = HzToFrequencyIdx(segmentLengthSec, MelScaleHandler.MelToHz(melLow));
+                uint freqIdxEnd   = uint.Min( HzToFrequencyIdx(segmentLengthSec, MelScaleHandler.MelToHz(melHigh)), 
+                                              (uint)complex_frequencies.Length);
+
+                // sum up all the frequencies for the current bin
+                bins[binIdx] = complex_frequencies
+                                    // create a subsegment array via the calculated indices
+                                    .AsSpan(new Range((int)freqIdxStart, (int)freqIdxEnd)).ToArray()
+                                    // transform every complex number to a real number via the magnitude
+                                    .Select(x => x.Magnitude)
+                                    // sum all the magnitudes
+                                    .Aggregate((aggregated, next) => aggregated + next);
+
+                // normalize the value by dividing with the bins size
+                bins[binIdx] /= freqIdxEnd - freqIdxStart;
+            }
+
+            bins_per_segment[timeSegmentIdx] = bins;
         }
 
         // build the result
@@ -98,13 +111,16 @@ public class ShortTimeFourierTransform : IAudioFeature
         };
     }
 
-    private static uint MelToFrequencyBinIdx(uint binCount, double mel)
+    // a segment of 1 sec length means that a frequency of x Hz is at complex_frequencies[x-1]
+    // if the segment gets longer but the amount of sampled amplitudes is fix, frequencies of x Hz are located later in the array
+    // e.g. if the length is doubled, complex_frequencies will mean 0.5Hz, 1Hz, 1.5Hz, ... instead of 1Hz, 2Hz, 3Hz, etc.
+    // to account for this, we have to scale the Hz by the segment length to get the indices
+    private static uint HzToFrequencyIdx(double segmentLengthSec, double hz)
     {
-        // clamp the input mel to the audible spectrum
-        mel = double.Clamp(mel, MelScaleHandler.MinAudibleMel, MelScaleHandler.MaxAudibleMel);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(segmentLengthSec);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(hz);
 
-        // calculate the index by scaling by the binCount and dividing by the size of the audible mel spectrum
-        return (uint)Math.Floor(binCount * mel / MelScaleHandler.SizeAudibleMelSpectrum);
+        return (uint)Math.Ceiling( hz * segmentLengthSec - 1);
     }
 
     public static IAudioFeature.Enum GetIdentity() => IAudioFeature.Enum.ShortTimeFourierTransform;
