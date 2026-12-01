@@ -71,16 +71,15 @@ public class ShortTimeFourierTransform : IAudioFeature
             bins_per_segment[time_interval] = bins;
         }
 
-        // combine the results from each time step and flatten them into the output array
-        
-
+        // build the result
         return new FeatureResult()
         {
             ResultOfFeature = IAudioFeature.Enum.ShortTimeFourierTransform,
 
             CreatedWithParameters = parameter,
 
-            ResultValues = /*calculated result values*/[],
+            // combine the bin arrays into one and do nothing else
+            ResultValues = bins_per_segment.SelectMany(array => array).ToArray(),
         };
     }
 
