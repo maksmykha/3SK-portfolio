@@ -43,7 +43,7 @@ public class ShortTimeFourierTransform : IAudioFeature
             Fourier.Forward(complex_frequencies, FourierOptions.AsymmetricScaling);
 
             // cut the first 20 inaudible frequencies
-            complex_frequencies = complex_frequencies.AsSpan(20,complex_frequencies.Length).ToArray();
+            complex_frequencies = complex_frequencies.AsSpan(20,complex_frequencies.Length-1 - 20).ToArray();
 
             // add each frequency produced by the fft to its bin and normalize
             (uint idx, uint size) current_bin = (0,0);
