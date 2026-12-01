@@ -8,7 +8,8 @@ public class FeatureTemplate
 
         (IAudioFeature.Enum.ShortTimeFourierTransform, 
          new ShortTimeFourierTransform.Parameter(){
-             DummyParamSTFT = 42
+            TemporalResolution = 5,
+            FrequencyResolution = 30
          }),
 
         (IAudioFeature.Enum.DiscreteWaveletTransform,
