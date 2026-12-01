@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using MathNet.Numerics.IntegralTransforms;
 namespace _3SK.ANALYSIS;
@@ -32,7 +33,10 @@ public class ShortTimeFourierTransform : IAudioFeature
             int start = (int)(time_interval * rawData.Length / myParameter.TemporalResolution);
             int end = (int)((time_interval + 1) * rawData.Length / myParameter.TemporalResolution);
             var segment = rawData.AsSpan(start, end-start).ToArray();
-            
+
+            // holds temporal length of the segment in s
+            float segmentLength = segment.Length / sampleRate;
+
             // setup frequency bins according to the frequency resolution
             var bins = new double[myParameter.FrequencyResolution];
 
@@ -44,11 +48,15 @@ public class ShortTimeFourierTransform : IAudioFeature
             // convert the samples to frequencies in magnitude and phase
             Fourier.Forward(complex_frequencies, FourierOptions.AsymmetricScaling);
 
-            // cut the first 20 inaudible frequencies
-            // TODO: this must be based on the raw audio datas sampleRate, it is allready declared and initialized
-            if(complex_frequencies.Length > 20)
+            // cut alld inaudible freqzencies (<20hz)
+            // TODO: this must be based on the raw audio datas sampleRate, it is already declared and initialized
+            // longer segment-> lower frequency at complex_frequencies[x]
+
+            int startOfAudible = (int)Math.Floor( 20 * segmentLength);
+
+            if(complex_frequencies.Length > startOfAudible)
             {
-                complex_frequencies = complex_frequencies.AsSpan(20,complex_frequencies.Length-1 - 20).ToArray();
+                complex_frequencies = complex_frequencies.AsSpan(startOfAudible,complex_frequencies.Length-1 - startOfAudible).ToArray();
             }
             else
             {
@@ -59,7 +67,8 @@ public class ShortTimeFourierTransform : IAudioFeature
             (uint idx, uint size) current_bin = (0,0);
             for (uint freq = 0; freq < complex_frequencies.Length; freq++)
             {
-                if(current_bin.idx < MelToFrequencyBinIdx((uint)bins.Length, 20 + freq))
+                // why did this take a frequency when the function said mel?
+                if(current_bin.idx < MelToFrequencyBinIdx((uint)bins.Length, MelScaleHandler.HzToMel((startOfAudible + freq)/segmentLength)))
                 {
                     if(current_bin.size != 0)
                     {
