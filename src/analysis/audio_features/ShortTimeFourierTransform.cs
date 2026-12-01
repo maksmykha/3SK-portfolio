@@ -1,4 +1,7 @@
+using System.Numerics;
+using MathNet.Numerics.IntegralTransforms;
 namespace _3SK.ANALYSIS;
+
 
 public class ShortTimeFourierTransform : IAudioFeature
 {
@@ -29,7 +32,13 @@ public class ShortTimeFourierTransform : IAudioFeature
             // setup frequency bins according to the mel scala
 
             // calculate fft for each snippet
+                        
+            Complex[] spectrum = Array.ConvertAll(segment, x => new Complex(x, 0));
 
+            Fourier.Forward(spectrum, FourierOptions.AsymmetricScaling);
+
+            var cut_segment = segment.AsSpan(20,segment.Length);
+            
             // add each frequency produced by the fft to its bin
 
             // normalize the value of each bin by the amount of frequencies included
