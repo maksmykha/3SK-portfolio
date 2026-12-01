@@ -14,13 +14,13 @@ public class PathInputField : UserControl
             HorizontalAlignment = HorizontalAlignment.Stretch,
             PlaceholderText = "Enter folder path"
         };
-        pathTextBox.Bind(
-            TextBox.TextProperty,
-            new Binding(nameof(FolderPath.CurrentPath))
-            {
-                Source = FolderPath.Instance,
-                Mode = BindingMode.TwoWay
-            });
+        // pathTextBox.Bind(
+        //     TextBox.TextProperty,
+        //     new Binding(nameof(FolderPath.CurrentPath))
+        //     {
+        //         Source = FolderPath.Instance,
+        //         Mode = BindingMode.TwoWay
+        //     });
 
         var browseButton = new Button
         {
@@ -40,8 +40,8 @@ public class PathInputField : UserControl
                     AllowMultiple = false
                 });
 
-            if (folders.Count > 0)
-                FolderPath.Instance.CurrentPath = folders[0].Path.LocalPath;
+            // if (folders.Count > 0)
+            //     FolderPath.Instance.CurrentPath = folders[0].Path.LocalPath;
         };
 
         var layout = new Grid
