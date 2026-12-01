@@ -45,7 +45,7 @@ public class ShortTimeFourierTransform : IAudioFeature
             // cut the first 20 inaudible frequencies
             complex_frequencies = complex_frequencies.AsSpan(20,complex_frequencies.Length).ToArray();
 
-            // add each frequency produced by the fft to its bin
+            // add each frequency produced by the fft to its bin and normalize
             int j = 0;
             int current_bin = 0;
             for (int i = 0; i < complex_frequencies.Length; i++)
@@ -64,10 +64,7 @@ public class ShortTimeFourierTransform : IAudioFeature
                 bins[current_bin] += complex_frequencies[i].Magnitude;
                 j++;
             }
-            
-            // normalize the value of each bin by the amount of frequencies included
 
-            // 
             bins_per_segment[time_interval] = bins;
         }
 
