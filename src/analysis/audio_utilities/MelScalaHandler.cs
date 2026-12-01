@@ -4,7 +4,7 @@ namespace _3SK.ANALYSIS;
 // formulas usede to covert between mel and hz are from
 // https://en.wikipedia.org/wiki/Mel_scale
 
-public static class MelScalaHandler
+public static class MelScaleHandler
 {
     public static double HzToMel(double hz)
     {
