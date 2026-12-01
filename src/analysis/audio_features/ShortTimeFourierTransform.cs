@@ -29,7 +29,8 @@ public class ShortTimeFourierTransform : IAudioFeature
             int end = (int)((time + 1) * rawData.Length / myParameter.TemporalResolution);
             var segment = rawData.AsSpan(start, end-start).ToArray();
             
-            // setup frequency bins according to the mel scala
+            // setup frequency bins according to the frequency resolution
+            var bins = new double[myParameter.FrequencyResolution];
 
             // calculate fft for each snippet
                         

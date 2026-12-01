@@ -1,5 +1,3 @@
-using System.IO.Pipelines;
-
 namespace _3SK.ANALYSIS;
 
 public class AmplitudeProfileDiscretization : IAudioFeature
