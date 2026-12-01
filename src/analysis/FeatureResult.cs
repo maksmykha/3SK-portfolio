@@ -8,8 +8,8 @@ public class FeatureResult
         get; 
         init
         {
-            AssertFieldConsistencyIfAllInitialized();
             field = value;
+            AssertFieldConsistencyIfAllInitialized();
         }
     }
 
@@ -18,8 +18,8 @@ public class FeatureResult
         get; 
         init
         {
-            AssertFieldConsistencyIfAllInitialized();
             field = value;
+            AssertFieldConsistencyIfAllInitialized();
         }
     }
 
@@ -34,7 +34,8 @@ public class FeatureResult
         {
             if(CreatedWithParameters.GetFeature() != ResultOfFeature)
             {
-                throw new InvalidOperationException("The Feature indicated by ResultOfFeature and CreatedWithParameters must be the same!");
+                throw new InvalidOperationException("The Feature indicated by ResultOfFeature and CreatedWithParameters must be the same!" +
+                                                    $"ResultOfFeature indicates {ResultOfFeature}, CreatedWithParameters indicates {CreatedWithParameters.GetFeature()}");
             }  
         }
     }

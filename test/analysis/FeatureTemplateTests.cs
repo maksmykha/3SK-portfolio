@@ -32,7 +32,7 @@ public class FeatureTemplateTests
             {
                 TemporaryResults = new Dictionary<IAudioFeature.Enum, FeatureResult>
                 {
-                    [IAudioFeature.Enum.RawAudioData] = new FeatureResult()
+                    {IAudioFeature.Enum.RawAudioData, new FeatureResult()
                     {
                         ResultOfFeature = IAudioFeature.Enum.RawAudioData,
                         
@@ -42,7 +42,7 @@ public class FeatureTemplateTests
                         },
                         
                         ResultValues = [42.67]
-                    },
+                    }},
                 }
 
             },
@@ -70,9 +70,10 @@ public class FeatureTemplateTests
                     {
                         ResultOfFeature = IAudioFeature.Enum.ShortTimeFourierTransform,
                         
-                        CreatedWithParameters = new RawAudioMetaDataParameters()
+                        CreatedWithParameters = new ShortTimeFourierTransform.Parameter()
                         {
-                            SampleRate = 44100 // typical 44.1 kHz
+                            TemporalResolution = 1,
+                            FrequencyResolution = 1,
                         },
                         
                         ResultValues = [1.0]
@@ -81,9 +82,9 @@ public class FeatureTemplateTests
                     {
                         ResultOfFeature = IAudioFeature.Enum.DiscreteWaveletTransform,
                         
-                        CreatedWithParameters = new RawAudioMetaDataParameters()
+                        CreatedWithParameters = new DiscreteWaveletTransform.Parameter()
                         {
-                            SampleRate = 44100 // typical 44.1 kHz
+                            DummyParamDWT = 0
                         },
                         
                         ResultValues = [2.0]
@@ -92,9 +93,9 @@ public class FeatureTemplateTests
                     {
                         ResultOfFeature = IAudioFeature.Enum.DominantPitchDetection,
                         
-                        CreatedWithParameters = new RawAudioMetaDataParameters()
+                        CreatedWithParameters = new DominantPitchDetection.Parameter()
                         {
-                            SampleRate = 44100 // typical 44.1 kHz
+                            DummyParamDPD = 0
                         },
                         
                         ResultValues = [5.0]
@@ -103,9 +104,9 @@ public class FeatureTemplateTests
                     {
                         ResultOfFeature = IAudioFeature.Enum.AmplitudeProfileDiscretization,
                         
-                        CreatedWithParameters = new RawAudioMetaDataParameters()
+                        CreatedWithParameters = new AmplitudeProfileDiscretization.Parameter()
                         {
-                            SampleRate = 44100 // typical 44.1 kHz
+                            DummyParamAPD = 0
                         },
                         
                         ResultValues = [3.14158]
