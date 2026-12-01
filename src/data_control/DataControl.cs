@@ -33,6 +33,11 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
         try
         {
+            if (persistentData.SampleRoot is { } sampleRoot)
+            {
+                await RescanSampleRoot(sampleRoot, cancellationToken);
+            }
+
             await ReactToCommunicationFromUI(cancellationToken);
         }
         finally
@@ -51,6 +56,11 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                 case UpdateSampleRoot updateSampleRootMsg:
                     await RescanSampleRoot(
                         updateSampleRootMsg.SampleRootPath, cancellationToken);
+                    break;
+
+                case RequestSampleRescan:
+                    await RescanSampleRoot(
+                        persistentData.SampleRoot, cancellationToken);
                     break;
 
                 case RequestSampleRoot:

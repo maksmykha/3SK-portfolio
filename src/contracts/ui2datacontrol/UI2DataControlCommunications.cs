@@ -12,3 +12,6 @@ public sealed record SaveUIState(UIState UIState) : IUI2DataControl;
 public sealed record RequestUIState() : IUI2DataControl;
 
 public sealed record RequestPlotUpdate(VisualisationWeights Weights, uint NearestNeighboursCount) : IUI2DataControl;
+
+
+public sealed record RequestSampleRescan() : IUI2DataControl;

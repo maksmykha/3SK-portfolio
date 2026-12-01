@@ -44,4 +44,41 @@ public sealed class DataControlTests
             folder.Delete(recursive: true);
         }
     }
+
+
+
+    [Fact]
+    public async Task MissingFolderDoesNotReplaceCurrentSampleRoot()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("3sk-root-");
+
+        try
+        {
+            var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+            var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var dataControl = new DataControl(fromUi.Reader, toUi.Writer);
+
+            var validRoot = new FolderPath { Path = folder.FullName };
+            var missingRoot = new FolderPath
+            {
+                Path = Path.Combine(folder.FullName, "missing")
+            };
+
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(validRoot), token);
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(missingRoot), token);
+            await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
+            fromUi.Writer.Complete();
+
+            await dataControl.ReactToCommunicationFromUI(token);
+
+            Assert.True(toUi.Reader.TryRead(out var response));
+            var sampleRoot = Assert.IsType<SendSampleRoot>(response);
+            Assert.Equal(validRoot.Path, sampleRoot.SampleRootPath.Path);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
 }
