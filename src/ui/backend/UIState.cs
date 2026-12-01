@@ -1,8 +1,14 @@
 namespace _3SK.UI;
 
-public class UIState
+public sealed class UIState
 {
-    public VisualisationWeights VisualisationWeights;
+    public VisualisationWeights VisualisationWeights { get; set; } = new();
 
-    public uint NearestNeighboursCount;
+    public uint NearestNeighboursCount { get; set; } = 5;
+
+    public Dictionary<string, List<string>> FavoriteGroups { get; set; } = new(StringComparer.Ordinal);
+
+    public double LeftSidebarWidth { get; set; } = 260;
+
+    public double RightSidebarWidth { get; set; } = 280;
 }

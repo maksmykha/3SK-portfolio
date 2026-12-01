@@ -1,4 +1,9 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Layout;
+using Avalonia;
+using System.Threading.Channels;
+using _3SK.CONTRACTS;
 using _3SK.UI;
 using Xunit;
 
@@ -7,20 +12,49 @@ namespace TESTS._3SK.UI.FRONTEND;
 [Collection("Avalonia UI")]
 public sealed class MainWindowTests
 {
-    // Only as example - checks for hardcoded temporary stuff
-    // has to be removed when ui development starts
     [Fact]
     public Task ConstructorCreatesExpectedFrontendContent() =>
         AvaloniaTestSession.Dispatch(() =>
     {
-        var window = new MainWindow();
-
-        var content = Assert.IsType<StackPanel>(window.Content);
-        Assert.Equal(2, content.Children.Count);
-        Assert.Equal(
-            ["SimpleSampleSeaKing", "simply seek in the sea of samples like a king"],
-            content.Children
-                .OfType<TextBlock>()
-                .Select(textBlock => textBlock.Text));
+        var uiToDataControl = Channel.CreateUnbounded<IUI2DataControl>();
+        var dataControlToUi = Channel.CreateUnbounded<IDataControl2UI>();
+        var window = new MainWindow(dataControlToUi.Reader, uiToDataControl.Writer);
+        try
+        {
+            Assert.IsType<MainScreen>(window.Content);
+            Assert.Equal(WindowState.Maximized, window.WindowState);
+        }
+        finally
+        {
+            uiToDataControl.Writer.TryComplete();
+            dataControlToUi.Writer.TryComplete();
+        }
     });
+
+    [Fact]
+    public Task FavoriteGroupsExpanderSharesTheSearchRow() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var topBar = new TopBar(new Dictionary<string, List<string>>(), _ => { });
+            var layout = Assert.IsType<Grid>(topBar.Child);
+
+            Assert.IsType<Button>(layout.Children[2]);
+            Assert.Equal(Grid.GetRow(layout.Children[0]), Grid.GetRow(layout.Children[2]));
+            Assert.Equal("★ Favorites", Assert.IsType<Button>(layout.Children[2]).Content);
+            Assert.False(Assert.IsType<Popup>(layout.Children[3]).IsOpen);
+        });
+
+    [Fact]
+    public Task PlaybackIsOneCenteredIconToggle() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var sidebar = new RightSidebar();
+            var scrollViewer = Assert.IsType<ScrollViewer>(sidebar.Child);
+            var content = Assert.IsType<StackPanel>(scrollViewer.Content);
+            var playbackRow = Assert.IsType<Grid>(content.Children[3]);
+            var playbackButton = Assert.IsType<ToggleButton>(Assert.Single(playbackRow.Children));
+
+            Assert.Equal(HorizontalAlignment.Center, playbackButton.HorizontalAlignment);
+            Assert.False(playbackButton.IsEnabled);
+        });
 }

@@ -14,16 +14,33 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        // build and start components
+        using var singleInstance = new Mutex(
+            initiallyOwned: true,
+            name: "3SK.SimpleSampleSeaKing",
+            createdNew: out var isFirstInstance);
+
+        if (!isFirstInstance)
+        {
+            return;
+        }
 
         var dataControl = new DataControl(ui2datacontrol.Reader, datacontrol2ui.Writer);
         var dataControlTask = Task.Run(() => dataControl.Run());
 
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        try
+        {
+            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        }
+        finally
+        {
+            ui2datacontrol.Writer.TryComplete();
+            dataControlTask.GetAwaiter().GetResult();
 
-        // UI wurde geschlossen: DataControl speichert und beendet sich
-        ui2datacontrol.Writer.TryComplete();
-        dataControlTask.Wait();
+            if (isFirstInstance)
+            {
+                singleInstance.ReleaseMutex();
+            }
+        }
     }
 
     public static AppBuilder BuildAvaloniaApp() =>

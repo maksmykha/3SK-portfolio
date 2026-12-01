@@ -2,29 +2,33 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia;
 using Avalonia.Platform.Storage;
-using Avalonia.Data;
 
 namespace _3SK.UI;
 public class PathInputField : UserControl
 {
-    public PathInputField()
+    private readonly TextBox pathTextBox;
+    private readonly Action<string>? pathChanged;
+
+    public PathInputField(Action<string>? pathChanged = null)
     {
-        var pathTextBox = new TextBox
+        this.pathChanged = pathChanged;
+        pathTextBox = new TextBox
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
             PlaceholderText = "Enter folder path"
         };
-        // pathTextBox.Bind(
-        //     TextBox.TextProperty,
-        //     new Binding(nameof(FolderPath.CurrentPath))
-        //     {
-        //         Source = FolderPath.Instance,
-        //         Mode = BindingMode.TwoWay
-        //     });
+        pathTextBox.LostFocus += (_, _) => CommitPath();
+        pathTextBox.KeyDown += (_, args) =>
+        {
+            if (args.Key == Avalonia.Input.Key.Enter)
+            {
+                CommitPath();
+            }
+        };
 
         var browseButton = new Button
         {
-            Content = "Browse...",
+            Content = "Browse",
             HorizontalAlignment = HorizontalAlignment.Right
         };
 
@@ -40,8 +44,11 @@ public class PathInputField : UserControl
                     AllowMultiple = false
                 });
 
-            // if (folders.Count > 0)
-            //     FolderPath.Instance.CurrentPath = folders[0].Path.LocalPath;
+            if (folders.Count > 0)
+            {
+                SetPath(folders[0].Path.LocalPath);
+                CommitPath();
+            }
         };
 
         var layout = new Grid
@@ -56,5 +63,16 @@ public class PathInputField : UserControl
         Grid.SetColumn(pathTextBox, 0);
         Grid.SetColumn(browseButton, 2);
         Content = layout;
+    }
+
+    public void SetPath(string path) => pathTextBox.Text = path;
+
+    private void CommitPath()
+    {
+        var path = pathTextBox.Text?.Trim();
+        if (!string.IsNullOrEmpty(path))
+        {
+            pathChanged?.Invoke(path);
+        }
     }
 }

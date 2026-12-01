@@ -1,3 +1,6 @@
 namespace _3SK.UI;
 
-public class VisualisationWeights{}
+public sealed class VisualisationWeights
+{
+    public Dictionary<string, double> Values { get; set; } = new(StringComparer.Ordinal);
+}

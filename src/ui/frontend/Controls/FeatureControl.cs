@@ -5,11 +5,15 @@ using Avalonia;
 namespace _3SK.UI;
 public class FeatureControl : UserControl
 {
-    private string featureName = "";
-    // one Feature with Featue Name and slider 
-    public FeatureControl(string name)
+    private Slider slider = new();
+
+    public string FeatureName { get; }
+    public double Weight => slider.Value;
+    public event EventHandler<double>? WeightChanged;
+
+    public FeatureControl(string name, double weight = 50)
     {
-        featureName = name;
+        FeatureName = name;
         var featureBorder = new Border
         {
             BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
@@ -17,39 +21,37 @@ public class FeatureControl : UserControl
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(8),
             Margin = new Thickness(8),
-            Child = createGrid()
+            Child = CreateGrid(weight)
         };
         Content = featureBorder;
     }
 
-    private Grid createGrid()
+    private Grid CreateGrid(double weight)
     {
         var featureGrid = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("Auto, *")
+            RowDefinitions = new RowDefinitions("Auto, Auto")
         };
 
         var featureNameBlock = new TextBlock
         {
-            Width = 120,
-            Text = featureName,
-            // Foreground = Brushes.White,
-            VerticalAlignment = VerticalAlignment.Center,
-            // Margin = new Thickness(0, 0, 8, 0)
+            Text = FeatureName,
+            VerticalAlignment = VerticalAlignment.Center
         };
-        Grid.SetColumn(featureNameBlock, 0);
+        Grid.SetRow(featureNameBlock, 0);
         featureGrid.Children.Add(featureNameBlock);
 
-        var slider = new Slider
+        slider = new Slider
         {
             Minimum = 0,
             Maximum = 100,
-            Value = 50,          // Startwert
+            Value = Math.Clamp(weight, 0, 100),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(8, 0, 0, 0)
+            Margin = new Thickness(0, 6, 0, 0)
         };
-        Grid.SetColumn(slider, 1);
+        slider.ValueChanged += (_, _) => WeightChanged?.Invoke(this, slider.Value);
+        Grid.SetRow(slider, 1);
         featureGrid.Children.Add(slider);
 
         return featureGrid;
