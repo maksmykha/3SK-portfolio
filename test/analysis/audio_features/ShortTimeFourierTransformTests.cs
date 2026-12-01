@@ -81,7 +81,30 @@ public class ShortTimeFourierTransformTests
             [0.0]
         },
 
-        // length 1 value case
+        // length 1 zero case  - high resolutions
+        {
+            new()
+            {
+                TemporalResolution = 64,
+                FrequencyResolution = 1234
+            },
+
+            new FeatureResult()
+            {
+                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
+
+                CreatedWithParameters = new RawAudioMetaDataParameters()
+                {
+                    SampleRate = 44100 // typical 44.1 kHz
+                },
+
+                ResultValues = [0.0]
+            },
+
+            new double[64*1234]
+        },
+
+        // length 1 value case - normal sample rate
         {
             new()
             {
@@ -104,7 +127,7 @@ public class ShortTimeFourierTransformTests
             [0.0] // only not 4.0 because frequencies below 20Hz are ignored
         },
 
-        // length 1 value case low sample rate to get value over midpass filter
+        // length 1 value case - sample rate 20 to get value as deepest frequency
         {
             new()
             {
@@ -118,13 +141,36 @@ public class ShortTimeFourierTransformTests
 
                 CreatedWithParameters = new RawAudioMetaDataParameters()
                 {
-                    SampleRate = 20 // typical 44.1 kHz
+                    SampleRate = 20
                 },
 
                 ResultValues = [4.0]
             },
 
-            [4.0] // only not 4.0 because frequencies below 20Hz are ignored
+            [4.0]
+        },
+
+        // length 4 sin case - sample rate 20 to get values as deepest frequencies
+        {
+            new()
+            {
+                TemporalResolution = 1,
+                FrequencyResolution = 4
+            },
+
+            new FeatureResult()
+            {
+                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
+
+                CreatedWithParameters = new RawAudioMetaDataParameters()
+                {
+                    SampleRate = // idk
+                },
+
+                ResultValues = [0.0,3.0,0.0,-3.0]
+            },
+
+            [1.0,0.0,0.0,0.0] // idk
         },
 
     };
