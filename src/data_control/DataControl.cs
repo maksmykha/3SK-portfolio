@@ -49,10 +49,8 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             switch (message)
             {
                 case UpdateSampleRoot updateSampleRootMsg:
-
-                    persistentData.SampleRoot = updateSampleRootMsg.SampleRootPath;
-                    await RescanSampleRoot(cancellationToken);
-
+                    await RescanSampleRoot(
+                        updateSampleRootMsg.SampleRootPath, cancellationToken);
                     break;
 
                 case RequestSampleRoot:
@@ -88,14 +86,16 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     /// Gleicht den Sample-Root mit den bekannten Samples ab: neue und geänderte Dateien werden eingetragen,
     /// gelöschte entfernt.
     /// </summary>
-    private async Task RescanSampleRoot(CancellationToken cancellationToken)
+    private async Task RescanSampleRoot(
+    FolderPath? sampleRoot, CancellationToken cancellationToken)
     {
-        var sampleRoot = persistentData.SampleRoot;
         if (sampleRoot is null || !sampleRoot.Exists)
         {
             Console.WriteLine($"Sample-Ordner nicht gefunden: {sampleRoot}");
             return;
         }
+
+        persistentData.SampleRoot = sampleRoot;
 
         var enumerationOptions = new EnumerationOptions
         {
