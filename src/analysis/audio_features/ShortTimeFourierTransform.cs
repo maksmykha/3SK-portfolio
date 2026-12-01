@@ -34,11 +34,14 @@ public class ShortTimeFourierTransform : IAudioFeature
 
             // calculate fft for each snippet
                         
-            Complex[] segment_complex = Array.ConvertAll(segment, x => new Complex(x, 0));
+            // convert the samples to complex values
+            Complex[] complex_frequencies = Array.ConvertAll(segment, x => new Complex(x, 0));
 
-            Fourier.Forward(segment_complex, FourierOptions.AsymmetricScaling);
+            // convert the samples to frequencies in magnitude and phase
+            Fourier.Forward(complex_frequencies, FourierOptions.AsymmetricScaling);
 
-            segment_complex = segment_complex.AsSpan(20,segment_complex.Length).ToArray();
+            // cut the first 20 inaudible frequencies
+            complex_frequencies = complex_frequencies.AsSpan(20,complex_frequencies.Length).ToArray();
 
             // add each frequency produced by the fft to its bin
 
