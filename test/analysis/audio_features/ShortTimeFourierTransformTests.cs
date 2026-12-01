@@ -35,6 +35,29 @@ public class ShortTimeFourierTransformTests
             [0.0]
         },
 
+        // empty case - high resolutions
+        {
+            new ShortTimeFourierTransform.Parameter()
+            {
+                TemporalResolution = 100,
+                FrequencyResolution = 100
+            },
+
+            new FeatureResult()
+            {
+                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
+
+                CreatedWithParameters = new RawAudioMetaDataParameters()
+                {
+                    SampleRate = 44100 // typical 44.1 kHz
+                },
+
+                ResultValues = []
+            },
+
+            new double[100*100]
+        },
+
         // length 1 zero case
         {
             new()

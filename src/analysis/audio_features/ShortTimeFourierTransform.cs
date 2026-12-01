@@ -37,7 +37,7 @@ public class ShortTimeFourierTransform : IAudioFeature
             if(segment.Length <= 0)
             {
                 bins_per_segment[timeSegmentIdx] = new double[myParameter.FrequencyResolution];
-                break;
+                continue;
             }
 
             // length of the segment in seconds
@@ -64,7 +64,7 @@ public class ShortTimeFourierTransform : IAudioFeature
             if(complex_frequencies.Length <= 0)
             {
                 bins_per_segment[timeSegmentIdx] = new double[myParameter.FrequencyResolution];
-                break;
+                continue;
             }
 
             // add each audible frequency produced by the fft to its bin and normalize
