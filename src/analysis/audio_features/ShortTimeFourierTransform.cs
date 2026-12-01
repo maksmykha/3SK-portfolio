@@ -21,12 +21,14 @@ public class ShortTimeFourierTransform : IAudioFeature
 
         var myParameter = (Parameter)parameter;
 
+        var bins_per_segment = new double[myParameter.TemporalResolution][];
+
         // split rawData into TemporalResolution snippets of equal length (dividing issues may be ignored)
-        for (int time = 0; time < myParameter.TemporalResolution; time++)
+        for (int time_interval = 0; time_interval < myParameter.TemporalResolution; time_interval++)
         {
             // casting to an int is fine here because overflow would occur at audio length ~12h+
-            int start = (int)(time * rawData.Length / myParameter.TemporalResolution);
-            int end = (int)((time + 1) * rawData.Length / myParameter.TemporalResolution);
+            int start = (int)(time_interval * rawData.Length / myParameter.TemporalResolution);
+            int end = (int)((time_interval + 1) * rawData.Length / myParameter.TemporalResolution);
             var segment = rawData.AsSpan(start, end-start).ToArray();
             
             // setup frequency bins according to the frequency resolution
@@ -47,9 +49,12 @@ public class ShortTimeFourierTransform : IAudioFeature
 
             // normalize the value of each bin by the amount of frequencies included
 
-            // combine the results from each time step and flatten them into the output array
+            // 
+            bins_per_segment[time_interval] = bins;
         }
 
+        // combine the results from each time step and flatten them into the output array
+        
 
         return new FeatureResult()
         {
