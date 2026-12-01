@@ -17,6 +17,8 @@ public class PersistentData
 
     public UIState? UIState { get; set; }
 
+
+
     /// <summary>Bekannte Sample-Dateien. Schlüssel: absoluter Pfad.</summary>
     public Dictionary<string, SampleRecord> Samples { get; set; } = new();
 
@@ -65,6 +67,8 @@ public class SampleRecord
     public long Length { get; set; }
 
     public DateTime LastWriteTimeUtc { get; set; }
+
+    public string? ContentHash { get; set; }
 
     // TODO: Inhalts-Hash für die Duplikaterkennung (Feature 3)
 }

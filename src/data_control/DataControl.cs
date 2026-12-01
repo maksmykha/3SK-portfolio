@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using _3SK.CONTRACTS;
+using System.Security.Cryptography;
 
 namespace _3SK.DATA_CONTROL;
 
@@ -131,22 +132,22 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                 }
             }
 
-            var isUnchanged = persistentData.Samples.TryGetValue(file.FullName, out var known)
-                              && known.Length == file.Length
-                              && known.LastWriteTimeUtc == file.LastWriteTimeUtc;
-            if (isUnchanged)
+            if (!persistentData.Samples.TryGetValue(file.FullName, out var known)
+                || known.Length != file.Length
+                || known.LastWriteTimeUtc != file.LastWriteTimeUtc)
             {
-                continue;
+                known = new SampleRecord
+                {
+                    Length = file.Length,
+                    LastWriteTimeUtc = file.LastWriteTimeUtc,
+                };
+
+                persistentData.Samples[file.FullName] = known;
+                Console.WriteLine($"Neues oder geändertes Sample: {file.FullName}");
             }
 
-            persistentData.Samples[file.FullName] = new SampleRecord
-            {
-                Length = file.Length,
-                LastWriteTimeUtc = file.LastWriteTimeUtc,
-            };
-
-            // TODO: Analyseauftrag für diese Datei an die Analyse schicken, sobald der Channel dafür existiert
-            Console.WriteLine($"Neues oder geändertes Sample: {file.FullName}");
+            known.ContentHash ??= await TryComputeContentHashAsync(
+                file.FullName, cancellationToken);
         }
 
         // Gelöschte Dateien entfernen (auch alle, die nicht mehr im gewählten Sample-Root liegen)
@@ -157,7 +158,16 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             Console.WriteLine($"Sample entfernt: {path}");
         }
 
-        // TODO: Duplikate erkennen (Feature 3), z. B. über einen Inhalts-Hash
+        var duplicates = persistentData.Samples
+            .Where(sample => sample.Value.ContentHash is not null)
+            .GroupBy(sample => sample.Value.ContentHash)
+            .Where(group => group.Count() > 1);
+
+        foreach (var group in duplicates)
+        {
+            var paths = group.Select(sample => sample.Key);
+            Console.WriteLine($"Identische Samples: {string.Join(", ", paths)}");
+        }
         // TODO: Regelmäßig wiederholen, nicht nur bei UpdateSampleRoot
         // return Task.CompletedTask;
     }
@@ -179,6 +189,23 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         {
             // if writing did not work, trying again or something else can be handled here
             Console.WriteLine($"Nachricht an die UI konnte nicht gesendet werden: {message.GetType().Name}");
+        }
+    }
+
+
+    private static async Task<string?> TryComputeContentHashAsync(
+        string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            var hash = await SHA256.HashDataAsync(stream, cancellationToken);
+            return Convert.ToHexString(hash);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"Datei konnte nicht gelesen werden: {path} ({exception.Message})");
+            return null;
         }
     }
 }

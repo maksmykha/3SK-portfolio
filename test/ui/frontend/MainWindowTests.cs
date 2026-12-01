@@ -1,6 +1,8 @@
 using Avalonia.Controls;
 using _3SK.UI;
 using Xunit;
+using System.Threading.Channels;
+using _3SK.CONTRACTS;
 
 namespace TESTS._3SK.UI.FRONTEND;
 
@@ -13,7 +15,11 @@ public sealed class MainWindowTests
     public Task ConstructorCreatesExpectedFrontendContent() =>
         AvaloniaTestSession.Dispatch(() =>
     {
-        var window = new MainWindow();
+        var dataControlToUi = Channel.CreateUnbounded<IDataControl2UI>();
+        var uiToDataControl = Channel.CreateUnbounded<IUI2DataControl>();
+
+        dataControlToUi.Writer.Complete();
+        var window = new MainWindow(dataControlToUi.Reader, uiToDataControl.Writer);
 
         var content = Assert.IsType<StackPanel>(window.Content);
         Assert.Equal(2, content.Children.Count);

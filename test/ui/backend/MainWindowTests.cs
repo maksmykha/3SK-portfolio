@@ -1,5 +1,7 @@
 using _3SK.UI;
 using Xunit;
+using System.Threading.Channels;
+using _3SK.CONTRACTS;
 
 namespace TESTS._3SK.UI.BACKEND;
 
@@ -13,7 +15,11 @@ public sealed class MainWindowTests
     public Task ConstructorSetsWindowTitleAndSize() =>
         AvaloniaTestSession.Dispatch(() =>
     {
-        var window = new MainWindow();
+        var dataControlToUi = Channel.CreateUnbounded<IDataControl2UI>();
+        var uiToDataControl = Channel.CreateUnbounded<IUI2DataControl>();
+
+        dataControlToUi.Writer.Complete();
+        var window = new MainWindow(dataControlToUi.Reader, uiToDataControl.Writer);
 
         Assert.Equal("SimpleSampleSeaKing", window.Title);
         Assert.Equal(900, window.Width);
