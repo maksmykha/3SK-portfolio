@@ -11,7 +11,7 @@ public class FeatureTemplateTests
 
     // test BuildResult
 
-    public static TheoryData<FeatureTemplate, Dictionary<IAudioFeature.Enum, double[]>> Data => new()
+    public static TheoryData<FeatureTemplate, Dictionary<IAudioFeature.Enum, double[]>> BuildResultData => new()
     {
         // test data
         
@@ -106,7 +106,7 @@ public class FeatureTemplateTests
 
 
     [Theory]
-    [MemberData(nameof(Data))]
+    [MemberData(nameof(BuildResultData))]
     public void TestBuildResult(FeatureTemplate tmpResultTemplate, 
                                 Dictionary<IAudioFeature.Enum, double[]> expectedResultDict)
     {
