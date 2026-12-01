@@ -36,6 +36,8 @@ public class DiscreteWaveletTransform : IAudioFeature
 
         public required int DummyParamDWT {get; init;}
 
+        public IAudioFeature.Enum GetFeature() => GetIdentity();
+
         public uint GetResultDimension()
         {
             throw new NotImplementedException();

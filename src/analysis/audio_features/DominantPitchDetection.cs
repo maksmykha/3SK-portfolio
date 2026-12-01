@@ -36,6 +36,9 @@ public class DominantPitchDetection : IAudioFeature
 
         public required int DummyParamDPD {get; init;}
 
+        public IAudioFeature.Enum GetFeature() => GetIdentity();
+
+
         public uint GetResultDimension()
         {
             throw new NotImplementedException();

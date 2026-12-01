@@ -125,6 +125,8 @@ public class ShortTimeFourierTransform : IAudioFeature
             }
         }
 
+        public IAudioFeature.Enum GetFeature() => GetIdentity();
+
         public uint GetResultDimension()
         {
             return TemporalResolution * FrequencyResolution;

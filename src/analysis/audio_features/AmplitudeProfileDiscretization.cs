@@ -36,6 +36,9 @@ public class AmplitudeProfileDiscretization : IAudioFeature
 
         public required int DummyParamAPD {get; init;}
 
+        public IAudioFeature.Enum GetFeature() => GetIdentity();
+
+
         public uint GetResultDimension()
         {
             throw new NotImplementedException();
