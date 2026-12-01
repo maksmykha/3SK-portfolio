@@ -30,11 +30,11 @@ public class MainScreen : UserControl
             ColumnDefinitions = new ColumnDefinitions("250, 4, *, 4, 200")
         };
 
-        AddToColumn(mainGrid, CreateLeftSidebar(), 0);
+        AddToColumn(mainGrid, new LeftSidebar(), 0);
         AddToColumn(mainGrid, CreateSplitter(), 1);
-        AddToColumn(mainGrid, CreateCenterArea(), 2);
+        AddToColumn(mainGrid, new CenterArea2DPlot(), 2);
         AddToColumn(mainGrid, CreateSplitter(), 3);
-        AddToColumn(mainGrid, CreateRightSidebar(), 4);
+        AddToColumn(mainGrid, new RightSidebar(), 4);
 
         return mainGrid;
     }
@@ -43,15 +43,6 @@ public class MainScreen : UserControl
     {
         Grid.SetColumn(control, column);
         grid.Children.Add(control);
-    }
-
-    private static Border CreateLeftSidebar()
-    {
-        return new LeftSidebar();
-    }
-    private static Border CreateRightSidebar()
-    {
-        return new RightSidebar();
     }
 
     /*
@@ -72,10 +63,5 @@ public class MainScreen : UserControl
         splitter.PointerExited += (_, _) => splitter.Background = normalBackground;
 
         return splitter;
-    }
-
-    private static CenterArea2DPlot CreateCenterArea()
-    {
-        return new CenterArea2DPlot();
     }
 }
