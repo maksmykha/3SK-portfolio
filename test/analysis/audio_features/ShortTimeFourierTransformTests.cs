@@ -14,7 +14,7 @@ public class ShortTimeFourierTransformTests
 
         // empty case
         {
-            new()
+            new ShortTimeFourierTransform.Parameter()
             {
                 TemporalResolution = 1,
                 FrequencyResolution = 1
@@ -78,7 +78,30 @@ public class ShortTimeFourierTransformTests
                 ResultValues = [4.0]
             },
 
-            [0.0] // not 4.0 because frequencies below 20Hz are ignored
+            [0.0] // only not 4.0 because frequencies below 20Hz are ignored
+        },
+
+        // length 1 value case low sample rate to get value over midpass filter
+        {
+            new()
+            {
+                TemporalResolution = 1,
+                FrequencyResolution = 1
+            },
+
+            new FeatureResult()
+            {
+                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
+
+                CreatedWithParameters = new RawAudioMetaDataParameters()
+                {
+                    SampleRate = 20 // typical 44.1 kHz
+                },
+
+                ResultValues = [4.0]
+            },
+
+            [4.0] // only not 4.0 because frequencies below 20Hz are ignored
         },
 
     };

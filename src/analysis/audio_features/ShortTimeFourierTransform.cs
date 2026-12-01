@@ -19,6 +19,8 @@ public class ShortTimeFourierTransform : IAudioFeature
 
         var rawData = input.ResultValues;
 
+        uint sampleRate = ((RawAudioMetaDataParameters)input.CreatedWithParameters).SampleRate;
+
         var myParameter = (Parameter)parameter;
 
         var bins_per_segment = new double[myParameter.TemporalResolution][];
@@ -43,6 +45,7 @@ public class ShortTimeFourierTransform : IAudioFeature
             Fourier.Forward(complex_frequencies, FourierOptions.AsymmetricScaling);
 
             // cut the first 20 inaudible frequencies
+            // TODO: this must be based on the raw audio datas sampleRate, it is allready declared and initialized
             if(complex_frequencies.Length > 20)
             {
                 complex_frequencies = complex_frequencies.AsSpan(20,complex_frequencies.Length-1 - 20).ToArray();
