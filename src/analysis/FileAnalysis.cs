@@ -12,7 +12,7 @@ public static class FileAnalysis
 
         // step 2 - read in raw audio data
 
-        double[] rawAudioData = /* ReadRawAudioData(file) */ [0,1,2];
+        (double[]  rawAudioData, uint sampleRate) = /* ReadRawAudioData(file) */ ([0,1,2], 0);
 
         // step 3 - create a FeatureResult from the data and add it to the template
         
@@ -20,7 +20,10 @@ public static class FileAnalysis
         {
             ResultOfFeature = IAudioFeature.Enum.RawAudioData,
             
-            CreatedWithParameters = new DummyFeatureParameters(),
+            CreatedWithParameters = new RawAudioMetaDataParameters()
+            {
+                SampleRate = sampleRate
+            },
             
             ResultValues = rawAudioData
         };

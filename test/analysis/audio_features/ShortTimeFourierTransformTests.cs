@@ -8,7 +8,7 @@ namespace TESTS._3SK.ANALYSIS;
 public class ShortTimeFourierTransformTests
 {
 
-    public static readonly TheoryData<ShortTimeFourierTransform.Parameter, double[], double[]> AnalyzeTestData = new()
+    public static readonly TheoryData<ShortTimeFourierTransform.Parameter, FeatureResult, double[]> AnalyzeTestData = new()
     {
         // test data
 
@@ -20,7 +20,17 @@ public class ShortTimeFourierTransformTests
                 FrequencyResolution = 1
             },
 
-            [],
+            new FeatureResult()
+            {
+                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
+
+                CreatedWithParameters = new RawAudioMetaDataParameters()
+                {
+                    SampleRate = 44100 // typical 44.1 kHz
+                },
+
+                ResultValues = []
+            },
 
             [0.0]
         },
@@ -33,7 +43,17 @@ public class ShortTimeFourierTransformTests
                 FrequencyResolution = 1
             },
 
-            [0.0],
+            new FeatureResult()
+            {
+                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
+
+                CreatedWithParameters = new RawAudioMetaDataParameters()
+                {
+                    SampleRate = 44100 // typical 44.1 kHz
+                },
+
+                ResultValues = [0.0]
+            },
 
             [0.0]
         },
@@ -46,7 +66,17 @@ public class ShortTimeFourierTransformTests
                 FrequencyResolution = 1
             },
 
-            [4.0],
+            new FeatureResult()
+            {
+                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
+
+                CreatedWithParameters = new RawAudioMetaDataParameters()
+                {
+                    SampleRate = 44100 // typical 44.1 kHz
+                },
+
+                ResultValues = [4.0]
+            },
 
             [0.0] // not 4.0 because frequencies below 20Hz are ignored
         },
@@ -55,22 +85,11 @@ public class ShortTimeFourierTransformTests
 
     [Theory]
     [MemberData(nameof(AnalyzeTestData))]
-    public void TestSTFTAnalyze(ShortTimeFourierTransform.Parameter inputParams, double[] inputValues, double[] expectedResultValues)
+    public void TestSTFTAnalyze(ShortTimeFourierTransform.Parameter inputParams, FeatureResult input, double[] expectedResultValues)
     {
-        // build input
-    
-        var raw_data = new FeatureResult()
-        {
-            ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-
-            CreatedWithParameters = new DummyFeatureParameters(),
-
-            ResultValues = inputValues
-        };
-
         // run feature
 
-        var result = ShortTimeFourierTransform.Analyze(raw_data, inputParams);
+        var result = ShortTimeFourierTransform.Analyze(input, inputParams);
 
         // check result
 
