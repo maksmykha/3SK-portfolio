@@ -15,9 +15,12 @@ namespace _3SK.DATA_CONTROL;
     - Plot-Berechnung (standardisieren, wichten, UMAP, nächste Nachbarn)
 */
 public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
-                         ChannelWriter<IDataControl2UI>  datacontrol2ui)
+                         ChannelWriter<IDataControl2UI>  datacontrol2ui,
+                         ChannelWriter<AnalyseFileRequest>? toAnalysis = null)
 {
     private PersistentData persistentData = new();
+    private readonly Dictionary<string, AnalyseFileRequest> _sentRequests = new();
+
 
     /// <summary>
     /// Läuft, bis die UI ihren Sender mit Complete() schließt oder abgebrochen wird.
@@ -84,13 +87,13 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     /// Gleicht den Sample-Root mit den bekannten Samples ab: neue und geänderte Dateien werden eingetragen,
     /// gelöschte entfernt.
     /// </summary>
-    private Task RescanSampleRoot(CancellationToken cancellationToken)
+    private async Task RescanSampleRoot(CancellationToken cancellationToken)
     {
         var sampleRoot = persistentData.SampleRoot;
         if (sampleRoot is null || !sampleRoot.Exists)
         {
             Console.WriteLine($"Sample-Ordner nicht gefunden: {sampleRoot}");
-            return Task.CompletedTask;
+            return;
         }
 
         var enumerationOptions = new EnumerationOptions
@@ -107,6 +110,26 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
             var file = new FileInfo(path);
             existingFiles.Add(file.FullName);
+
+            // TODO: Analyseauftrag an die Analyse schicken, sobald der Channel dafür existiert
+            if (toAnalysis is not null)
+            {
+                var alreadySent = _sentRequests.TryGetValue(file.FullName, out var previous)
+                    && previous.Length == file.Length
+                    && previous.LastWriteTimeUtc == file.LastWriteTimeUtc;
+
+                if (!alreadySent)
+                {
+                    var request = new AnalyseFileRequest(
+                        Guid.NewGuid(),
+                        file.FullName,
+                        file.Length,
+                        file.LastWriteTimeUtc);
+
+                    await toAnalysis.WriteAsync(request, cancellationToken);
+                    _sentRequests[file.FullName] = request;
+                }
+            }
 
             var isUnchanged = persistentData.Samples.TryGetValue(file.FullName, out var known)
                               && known.Length == file.Length
@@ -130,12 +153,13 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         foreach (var path in persistentData.Samples.Keys.Where(path => !existingFiles.Contains(path)).ToList())
         {
             persistentData.Samples.Remove(path);
+            _sentRequests.Remove(path);
             Console.WriteLine($"Sample entfernt: {path}");
         }
 
         // TODO: Duplikate erkennen (Feature 3), z. B. über einen Inhalts-Hash
         // TODO: Regelmäßig wiederholen, nicht nur bei UpdateSampleRoot
-        return Task.CompletedTask;
+        // return Task.CompletedTask;
     }
 
     private Task SendPlotUpdate(RequestPlotUpdate request, CancellationToken cancellationToken)
