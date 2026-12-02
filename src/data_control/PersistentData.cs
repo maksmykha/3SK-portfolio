@@ -3,9 +3,7 @@ using _3SK.UI;
 
 namespace _3SK.DATA_CONTROL;
 
-/// <summary>
-/// Alles, was zwischen zwei Sitzungen erhalten bleibt. Wird als 3SK-Datei (JSON) gespeichert.
-/// </summary>
+// Alles, was zwischen zwei Sitzungen erhalten bleibt. Wird als 3SK-Datei (JSON) gespeichert.
 public class PersistentData
 {
     private static readonly string File3SK = Path.Combine(
@@ -19,7 +17,7 @@ public class PersistentData
 
 
 
-    /// <summary>Bekannte Sample-Dateien. Schlüssel: absoluter Pfad.</summary>
+    // Bekannte Sample-Dateien. Schlüssel: absoluter Pfad.
     public Dictionary<string, SampleRecord> Samples { get; set; } = new();
 
     // TODO: Analyseergebnisse pro Sample (ausgefüllte FeatureTemplates), sobald die Analyse das Template festlegt
@@ -58,10 +56,8 @@ public class PersistentData
     }
 }
 
-/// <summary>
-/// Stand einer Sample-Datei beim letzten Scan. Ändern sich Größe oder Änderungsdatum,
-/// muss die Datei neu analysiert werden.
-/// </summary>
+// Stand einer Sample-Datei beim letzten Scan. Ändern sich Größe oder Änderungsdatum,
+// muss die Datei neu analysiert werden.
 public class SampleRecord
 {
     public long Length { get; set; }

@@ -1,10 +1,8 @@
 namespace _3SK.DATA_CONTROL;
 
-/// <summary>
-/// Identifiziert eine Sample-Datei über ihren absoluten Pfad.
-/// Wird z. B. als Schlüssel in UpdatePlotVariables verwendet.
-/// Unter Windows und macOS wird Groß-/Kleinschreibung ignoriert, unter Linux nicht.
-/// </summary>
+// Identifiziert eine Sample-Datei über ihren absoluten Pfad.
+// Wird z. B. als Schlüssel in UpdatePlotVariables verwendet.
+// Unter Windows und macOS wird Groß-/Kleinschreibung ignoriert, unter Linux nicht.
 public class FileIdentifier : IComparable<FileIdentifier>, IEquatable<FileIdentifier>
 {
     private static readonly StringComparer PathComparer =

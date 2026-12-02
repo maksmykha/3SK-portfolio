@@ -1,19 +1,15 @@
 namespace _3SK.DATA_CONTROL;
 
-/// <summary>
-/// Berechnungen für RequestPlotUpdate (siehe Softwarearchitektur, "Speicherverwaltung zu UI").
-/// Arbeitet immer auf einer Kopie, die gespeicherten Analyseergebnisse bleiben unverändert.
-///
-/// Ein Analyseergebnis ist hier ein Dictionary Feature-Name → Werte. Das entspricht dem Result
-/// des FeatureTemplates der Analyse, mit dem Enum-Wert des Verfahrens als String.
-/// </summary>
+// Berechnungen für RequestPlotUpdate (siehe Softwarearchitektur, "Speicherverwaltung zu UI").
+// Arbeitet immer auf einer Kopie, die gespeicherten Analyseergebnisse bleiben unverändert.
+//
+// Ein Analyseergebnis ist hier ein Dictionary Feature-Name → Werte. Das entspricht dem Result
+// des FeatureTemplates der Analyse, mit dem Enum-Wert des Verfahrens als String.
 public static class PlotCalculation
 {
-    /// <summary>
-    /// Legt die Ergebnisse aller Samples als Matrix ab: eine Zeile pro Sample, die Features nach Namen
-    /// sortiert hintereinander. Fehlt ein Feature oder ist es kürzer als bei anderen Samples, wird mit 0 aufgefüllt.
-    /// </summary>
-    /// <param name="featureWeights">Wichtung pro Feature-Name. Fehlende Features haben die Wichtung 1.</param>
+    // Legt die Ergebnisse aller Samples als Matrix ab: eine Zeile pro Sample, die Features nach Namen
+    // sortiert hintereinander. Fehlt ein Feature oder ist es kürzer als bei anderen Samples, wird mit 0 aufgefüllt.
+    // featureWeights: Wichtung pro Feature-Name. Fehlende Features haben die Wichtung 1.
     public static (double[][] Rows, double[] ColumnWeights) BuildFeatureMatrix(
         IReadOnlyList<IReadOnlyDictionary<string, double[]>> results,
         IReadOnlyDictionary<string, double>? featureWeights = null)
@@ -54,7 +50,7 @@ public static class PlotCalculation
         return (rows, columnWeights);
     }
 
-    /// <summary>Bringt jede Spalte auf Mittelwert 0 und Varianz 1. Konstante Spalten werden zu 0.</summary>
+    // Bringt jede Spalte auf Mittelwert 0 und Varianz 1. Konstante Spalten werden zu 0.
     public static void Standardize(double[][] rows)
     {
         if (rows.Length == 0)
@@ -74,7 +70,7 @@ public static class PlotCalculation
         }
     }
 
-    /// <summary>Multipliziert jede Spalte mit ihrer Wichtung.</summary>
+    // Multipliziert jede Spalte mit ihrer Wichtung.
     public static void ApplyWeights(double[][] rows, double[] columnWeights)
     {
         foreach (var row in rows)
@@ -86,11 +82,9 @@ public static class PlotCalculation
         }
     }
 
-    /// <summary>
-    /// Für jedes Sample die k nächsten anderen Samples (euklidischer Abstand), aufsteigend sortiert.
-    /// Statt einer vollen Distanzmatrix werden nur die Nachbarn behalten, damit der Speicherbedarf
-    /// bei vielen Samples nicht quadratisch wächst.
-    /// </summary>
+    // Für jedes Sample die k nächsten anderen Samples (euklidischer Abstand), aufsteigend sortiert.
+    // Statt einer vollen Distanzmatrix werden nur die Nachbarn behalten, damit der Speicherbedarf
+    // bei vielen Samples nicht quadratisch wächst.
     public static (int Index, double Distance)[][] NearestNeighbours(double[][] rows, int k)
     {
         var n = rows.Length;
@@ -110,9 +104,7 @@ public static class PlotCalculation
         return result;
     }
 
-    /// <summary>
-    /// Platzhalter bis UMAP angebunden ist: verwendet die ersten beiden Spalten als 2D-Koordinaten.
-    /// </summary>
+    // Platzhalter bis UMAP angebunden ist: verwendet die ersten beiden Spalten als 2D-Koordinaten.
     public static (double x, double y)[] ReduceTo2D(double[][] rows) =>
         rows.Select(row => (row.Length > 0 ? row[0] : 0.0, row.Length > 1 ? row[1] : 0.0)).ToArray();
 

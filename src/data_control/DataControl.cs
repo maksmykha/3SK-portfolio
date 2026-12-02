@@ -23,10 +23,8 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     private readonly Dictionary<string, AnalyseFileRequest> _sentRequests = new();
 
 
-    /// <summary>
-    /// Läuft, bis die UI ihren Sender mit Complete() schließt oder abgebrochen wird.
-    /// Speichert beim Beenden und schließt danach den Sender zur UI.
-    /// </summary>
+    // Läuft, bis die UI ihren Sender mit Complete() schließt oder abgebrochen wird.
+    // Speichert beim Beenden und schließt danach den Sender zur UI.
     public async Task Run(CancellationToken cancellationToken = default)
     {
         persistentData = PersistentData.LoadOrCreate();
@@ -99,10 +97,8 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         }
     }
 
-    /// <summary>
-    /// Gleicht den Sample-Root mit den bekannten Samples ab: neue und geänderte Dateien werden eingetragen,
-    /// gelöschte entfernt.
-    /// </summary>
+    // Gleicht den Sample-Root mit den bekannten Samples ab: neue und geänderte Dateien werden eingetragen,
+    // gelöschte entfernt.
     private async Task RescanSampleRoot(
     FolderPath? sampleRoot, CancellationToken cancellationToken)
     {
