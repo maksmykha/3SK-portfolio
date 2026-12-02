@@ -81,4 +81,64 @@ public sealed class DataControlTests
             folder.Delete(recursive: true);
         }
     }
+
+    [Fact]
+    public async Task OnlyNewestOfWaitingPlotRequestsIsCalculated()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+        var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+        var dataControl = new DataControl(fromUi.Reader, toUi.Writer);
+
+        await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1), token);
+        await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 2), token);
+        await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 3), token);
+        fromUi.Writer.Complete();
+
+        await dataControl.ReactToCommunicationFromUI(token);
+
+        Assert.True(toUi.Reader.TryRead(out var response));
+        Assert.IsType<UpdatePlotVariables>(response);
+        Assert.False(toUi.Reader.TryRead(out _));
+    }
+
+    [Fact]
+    public async Task PlotRequestIsNotSkippedWhenOtherMessageFollows()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+        var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+        var dataControl = new DataControl(fromUi.Reader, toUi.Writer);
+
+        await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1), token);
+        await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
+        fromUi.Writer.Complete();
+
+        await dataControl.ReactToCommunicationFromUI(token);
+
+        Assert.True(toUi.Reader.TryRead(out var first));
+        Assert.IsType<UpdatePlotVariables>(first);
+        Assert.True(toUi.Reader.TryRead(out var second));
+        Assert.IsType<SendSampleRoot>(second);
+    }
+
+    [Fact]
+    public void FileIdentifiersWithSamePathAreEqual()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "kick.wav");
+        var a = new FileIdentifier { FullPath = path };
+        var b = new FileIdentifier { FullPath = path };
+        var other = new FileIdentifier { FullPath = Path.Combine(Path.GetTempPath(), "snare.wav") };
+
+        Assert.Equal(a, b);
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        Assert.Equal(0, a.CompareTo(b));
+        Assert.NotEqual(a, other);
+        Assert.True(a.CompareTo(other) < 0);
+        Assert.Equal("kick.wav", a.FileName);
+
+        // Als Dictionary-Schlüssel (wie in UpdatePlotVariables) wird dieselbe Datei wiedergefunden
+        var coordinates = new Dictionary<FileIdentifier, (double x, double y)> { [a] = (1, 2) };
+        Assert.Equal((1, 2), coordinates[b]);
+    }
 }

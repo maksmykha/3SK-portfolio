@@ -85,6 +85,13 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
                 case RequestPlotUpdate requestPlotUpdateMsg:
 
+                    // Wartet schon die nächste Plot-Anfrage (z. B. beim Ziehen eines Wichtungsreglers),
+                    // wird nur die neueste berechnet, damit UMAP nicht für veraltete Wichtungen läuft.
+                    if (ui2datacontrol.TryPeek(out var nextMessage) && nextMessage is RequestPlotUpdate)
+                    {
+                        break;
+                    }
+
                     await SendPlotUpdate(requestPlotUpdateMsg, cancellationToken);
 
                     break;
