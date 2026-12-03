@@ -32,287 +32,224 @@ public class ShortTimeFourierTransformTests
         return result;
     }
 
-    public static readonly TheoryData<ShortTimeFourierTransform.Parameter, FeatureResult, double[]> AnalyzeTestData = new()
-    {
+    public static readonly TheoryDataRow<uint, uint, uint, double[], double[]>[] AnalyzeTestData =
+    [
         // test data
 
         // empty case
-        {
-            // parameter
-            new ShortTimeFourierTransform.Parameter()
-            {
-                TemporalResolution = 1, FrequencyResolution = 1
-            },
+        new(
+            1, // temporal resolution
+            1, // frequency resolution
 
-            // input
-            new FeatureResult()
-            {
-                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-                CreatedWithParameters = new RawAudioMetaDataParameters()
-                {
-                    SampleRate = 44100 // typical 44.1 kHz
-                },
-                ResultValues = []
-            },
+            // sample rate
+            44100, // typical 44.1 kHz
+
+            // input values
+            [],
 
             // expected result
             [0.0]
+        )
+        {
+            TestDisplayName = "empty input"
         },
 
         // empty case - high resolutions
-        {
-            // parameter
-            new ShortTimeFourierTransform.Parameter()
-            {
-                TemporalResolution = 100, FrequencyResolution = 100
-            },
+        new(
+            100, // temporal resolution
+            100, // frequency resolution
 
-            // input
-            new FeatureResult()
-            {
-                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-                CreatedWithParameters = new RawAudioMetaDataParameters()
-                {
-                    SampleRate = 44100 // typical 44.1 kHz
-                },
-                ResultValues = []
-            },
+            // sample rate
+            44100, // typical 44.1 kHz
+
+            // input values
+            [],
 
             // expected result
             new double[100*100]
+        )
+        {
+            TestDisplayName = "empty input, high resolutions"
         },
 
         // length 1 zero case
-        {
-            // parameter
-            new ShortTimeFourierTransform.Parameter()
-            {
-                TemporalResolution = 1, FrequencyResolution = 1
-            },
+        new(
+            1, // temporal resolution
+            1, // frequency resolution
 
-            // input
-            new FeatureResult()
-            {
-                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-                CreatedWithParameters = new RawAudioMetaDataParameters()
-                {
-                    SampleRate = 44100 // typical 44.1 kHz
-                },
-                ResultValues = [0.0]
-            },
+            // sample rate
+            44100, // typical 44.1 kHz
+
+            // input values
+            [0.0],
 
             // expected result
             [0.0]
+        )
+        {
+            TestDisplayName = "single zero sample"
         },
 
         // length 1 zero case  - high resolutions
-        {
-            // parameter
-            new ShortTimeFourierTransform.Parameter()
-            {
-                TemporalResolution = 64, FrequencyResolution = 1234
-            },
+        new(
+            64, // temporal resolution
+            1234, // frequency resolution
 
-            // input
-            new FeatureResult()
-            {
-                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-                CreatedWithParameters = new RawAudioMetaDataParameters()
-                {
-                    SampleRate = 44100 // typical 44.1 kHz
-                },
-                ResultValues = [0.0]
-            },
+            // sample rate
+            44100, // typical 44.1 kHz
+
+            // input values
+            [0.0],
 
             // expected result
             new double[64*1234]
+        )
+        {
+            TestDisplayName = "single zero sample, high resolutions"
         },
 
         // length 1 value case - ignore to high inaudible
-        {
-            // parameter
-            new ShortTimeFourierTransform.Parameter()
-            {
-                TemporalResolution = 1, FrequencyResolution = 1
-            },
+        new(
+            1, // temporal resolution
+            1, // frequency resolution
 
-            // input
-            new FeatureResult()
-            {
-                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-                CreatedWithParameters = new RawAudioMetaDataParameters()
-                {
-                    SampleRate = 44100 // typical 44.1 kHz
-                },
-                ResultValues = [4.0] // given the sample rate this as length of 1/44100 sec
-            },
+            // sample rate
+            44100, // typical 44.1 kHz
+
+            // input values
+            [4.0], // given the sample rate this as length of 1/44100 sec
 
             // expected result
             [0.0] // 0.0 because frequencies above AudioKnowledge.MaxAudibleHz are ignored
+        )
+        {
+            TestDisplayName = "single sample above audible range"
         },
 
         // length 1 value case - ignore to low inaudible
-        {
-            // parameter
-            new ShortTimeFourierTransform.Parameter()
-            {
-                TemporalResolution = 1, FrequencyResolution = 1
-            },
+        new(
+            1, // temporal resolution
+            1, // frequency resolution
 
-            // input
-            new FeatureResult()
-            {
-                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-                CreatedWithParameters = new RawAudioMetaDataParameters()
-                {
-                    SampleRate = (uint)AudioKnowledge.MinAudibleHz - 1
-                },
-                ResultValues = [4.0]
-            },
+            // sample rate
+            (uint)AudioKnowledge.MinAudibleHz - 1,
+
+            // input values
+            [4.0],
 
             // expected result
             [0.0] // 0.0 because frequencies below AudioKnowledge.MinAudibleHz are ignored
+        )
+        {
+            TestDisplayName = "single sample below audible range"
         },
 
         // length 1 const freq binning one bin case low audible edge
-        {
-            // parameter
-            new ShortTimeFourierTransform.Parameter()
-            {
-                TemporalResolution = 1, FrequencyResolution = 1
-            },
+        new(
+            1, // temporal resolution
+            1, // frequency resolution
 
-            // input
-            new FeatureResult()
-            {
-                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-                CreatedWithParameters = new RawAudioMetaDataParameters()
-                {
-                    SampleRate = (uint)AudioKnowledge.MinAudibleHz
-                },
-                ResultValues = [4.0] // given the sample rate this as length of ~1/20 sec -> deepest audible frequency
-            },
+            // sample rate
+            (uint)AudioKnowledge.MinAudibleHz,
+
+            // input values
+            [4.0], // given the sample rate this as length of ~1/20 sec -> deepest audible frequency
 
             // expected result
             [4.0/MelScaleHandler.HzSizeOfMelBin(0,1)]
+        )
+        {
+            TestDisplayName = "single sample at minimum audible frequency"
         },
 
         // length 1 const freq binning one bin case high audible edge
-        {
-            // parameter
-            new ShortTimeFourierTransform.Parameter()
-            {
-                TemporalResolution = 1, FrequencyResolution = 1
-            },
+        new(
+            1, // temporal resolution
+            1, // frequency resolution
 
-            // input
-            new FeatureResult()
-            {
-                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-                CreatedWithParameters = new RawAudioMetaDataParameters()
-                {
-                    SampleRate = (uint)AudioKnowledge.MaxAudibleHz
-                },
-                ResultValues = [4.0] // given the sample rate this as length of ~1/20000 sec -> highest audible frequency
-            },
+            // sample rate
+            (uint)AudioKnowledge.MaxAudibleHz,
+
+            // input values
+            [4.0], // given the sample rate this as length of ~1/20000 sec -> highest audible frequency
 
             // expected result
             [4.0/MelScaleHandler.HzSizeOfMelBin(0,1)]
+        )
+        {
+            TestDisplayName = "single sample at maximum audible frequency"
         },
 
         // length 1 const freq binning one bin case mid audible spectrum
-        {
-            // parameter
-            new ShortTimeFourierTransform.Parameter()
-            {
-                TemporalResolution = 1, FrequencyResolution = 1
-            },
+        new(
+            1, // temporal resolution
+            1, // frequency resolution
 
-            // input
-            new FeatureResult()
-            {
-                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-                CreatedWithParameters = new RawAudioMetaDataParameters()
-                {
-                    // makes constant component to be of a frequency in the middle of whats audible 
-                    SampleRate = (uint)MelScaleHandler.MelToHz((MelScaleHandler.MaxAudibleMel-MelScaleHandler.MinAudibleMel)/2)
-                },
-                ResultValues = [4.0] // given the sample rate this as length of ~1/3053 sec -> in the perceived middle of audible frequencies
-            },
+            // sample rate
+            // makes constant component to be of a frequency in the middle of whats audible 
+            (uint)MelScaleHandler.MelToHz((MelScaleHandler.MaxAudibleMel-MelScaleHandler.MinAudibleMel)/2),
+
+            // input values
+            [4.0], // given the sample rate this as length of ~1/3053 sec -> in the perceived middle of audible frequencies
 
             // expected result
             [4.0/MelScaleHandler.HzSizeOfMelBin(0,1)]
+        )
+        {
+            TestDisplayName = "single sample at mid audible frequency"
         },
 
         // length 3 cos freq binning one bin case
-        {
-            // parameter
-            new ShortTimeFourierTransform.Parameter()
-            {
-                TemporalResolution = 1, FrequencyResolution = 1
-            },
+        new(
+            1, // temporal resolution
+            1, // frequency resolution
 
-            // input
-            new FeatureResult()
-            {
-                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-                CreatedWithParameters = new RawAudioMetaDataParameters()
-                {
-                    SampleRate = (uint)AudioKnowledge.MinAudibleHz*3 // makes constant component deepest audible frequency
-                },
-                // f(x) = 5*cos(x) for 0°,120°,240°
-                ResultValues = [5,-2.5,-2.5]
-            },
+            // sample rate
+            (uint)AudioKnowledge.MinAudibleHz*3, // makes constant component deepest audible frequency
+
+            // input values
+            // f(x) = 5*cos(x) for 0°,120°,240°
+            [5,-2.5,-2.5],
 
             // expected result
             // 0 const + 5 cos + 0 sin 
             [5.0/MelScaleHandler.HzSizeOfMelBin(0,1)]
+        )
+        {
+            TestDisplayName = "3-sample cosine, 1 frequency bin"
         },
 
         // length 4 const + sin freq binning 1 bin case
-        {
-            // parameter
-            new ShortTimeFourierTransform.Parameter()
-            {
-                TemporalResolution = 1, FrequencyResolution = 1
-            },
+        new(
+            1, // temporal resolution
+            1, // frequency resolution
 
-            // input
-            new FeatureResult()
-            {
-                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-                CreatedWithParameters = new RawAudioMetaDataParameters()
-                {
-                    SampleRate = (uint)AudioKnowledge.MinAudibleHz*4 // makes constant component deepest audible frequency
-                },
-                // f(x) = 17 + 3*sin(x) for 0°,90°,180°,270°
-                ResultValues = [17,20,17,14]
-            },
+            // sample rate
+            (uint)AudioKnowledge.MinAudibleHz*4, // makes constant component deepest audible frequency
+
+            // input values
+            // f(x) = 17 + 3*sin(x) for 0°,90°,180°,270°
+            [17,20,17,14],
 
             // expected result
             // 17 const + 0 cos + 3 sin
             [20.0/MelScaleHandler.HzSizeOfMelBin(0,1)]
+        )
+        {
+            TestDisplayName = "4-sample constant and sine, 1 frequency bin"
         },
 
         // length 4 const + sin freq binning 2 bin case
-        {
-            // parameter
-            new ShortTimeFourierTransform.Parameter()
-            {
-                TemporalResolution = 1, FrequencyResolution = 2
-            },
+        new(
+            1, // temporal resolution
+            2, // frequency resolution
 
-            // input
-            new FeatureResult()
-            {
-                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-                CreatedWithParameters = new RawAudioMetaDataParameters()
-                {
-                    SampleRate = (uint)AudioKnowledge.MinAudibleHz*4 // makes constant component deepest audible frequency
-                },
-                // f(x) = 17 + 3*sin(x) for 0°,90°,180°,270°
-                ResultValues = [17,20,17,14]
-            },
+            // sample rate
+            (uint)AudioKnowledge.MinAudibleHz*4, // makes constant component deepest audible frequency
+
+            // input values
+            // f(x) = 17 + 3*sin(x) for 0°,90°,180°,270°
+            [17,20,17,14],
 
             // expected result
 
@@ -322,6 +259,9 @@ public class ShortTimeFourierTransformTests
             // the audible mel spectrum goes from ~31 to ~3817 mel
             // the highest freq in this test is cos2 which at this sample rate corresponds to ~60hz or ~92 mel
             [20.0/MelScaleHandler.HzSizeOfMelBin(0,2), 0.0]
+        )
+        {
+            TestDisplayName = "4-sample constant and sine, 2 frequency bins"
         },
 
         // length 4 const + sin freq binning 42 bin case
@@ -334,27 +274,19 @@ public class ShortTimeFourierTransformTests
         // 60Hz in is ~92.6 mel
         // the size of the audible mel spectrum divided by 42 is ~90.1 mel
         // if we divide the frequency spectrum in 42 bins, c_3 must thus go to 2nd bin
-        {
-            // parameter
-            new ShortTimeFourierTransform.Parameter()
-            {
-                TemporalResolution = 1, FrequencyResolution = 42
-            },
+        new(
+            1, // temporal resolution
+            42, // frequency resolution
 
-            // input
-            new FeatureResult()
-            {
-                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-                CreatedWithParameters = new RawAudioMetaDataParameters()
-                {
-                    SampleRate = (uint)AudioKnowledge.MinAudibleHz*4 // makes constant component deepest audible frequency
-                },
-                // f(x) = 17 + 3*sin(x) + 2*cos(2x) for 0°,90°,180°,270°
-                ResultValues = [17 + 0 + 2,
-                                17 + 3 - 2,
-                                17 + 0 + 2,
-                                17 - 3 - 2]
-            },
+            // sample rate
+            (uint)AudioKnowledge.MinAudibleHz*4, // makes constant component deepest audible frequency
+
+            // input values
+            // f(x) = 17 + 3*sin(x) + 2*cos(2x) for 0°,90°,180°,270°
+            [17 + 0 + 2,
+             17 + 3 - 2,
+             17 + 0 + 2,
+             17 - 3 - 2],
 
             // expected result
 
@@ -373,6 +305,9 @@ public class ShortTimeFourierTransformTests
                 return expectedFrequencyBins;
             }).Invoke()
             
+        )
+        {
+            TestDisplayName = "4-sample constant, sine, and second harmonic, 42 frequency bins"
         },
 
         // freq binning to catch coefficients in 8 different bins
@@ -394,37 +329,29 @@ public class ShortTimeFourierTransformTests
         // this means cos(n*x) will oscillate at n Hz
         // to get split into the bins the function is defined like this:
         // f(x) = cos(100*x) + cos(600*x) + cos(1500*x) + cos(2500*x) + cos(4000*x) + cos(7000*x) + cos(11000*x) + cos(15000*x)
-        {
-            // parameter
-            new ShortTimeFourierTransform.Parameter()
+        new(
+            1, // temporal resolution
+            8, // frequency resolution
+
+            // sample rate
+            30000,
+
+            // input values
+            new Func<double[]>(() =>
             {
-                TemporalResolution = 1, FrequencyResolution = 8
-            },
+                var coeffs = new double[30000];
 
-            // input
-            new FeatureResult()
-            {
-                ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-                CreatedWithParameters = new RawAudioMetaDataParameters()
-                {
-                    SampleRate = 30000
-                },
-                ResultValues = new Func<double[]>(() =>
-                {
-                    var coeffs = new double[30000];
+                coeffs[  100] = 1.0; 
+                coeffs[  600] = 1.0; 
+                coeffs[ 1500] = 1.0; 
+                coeffs[ 2500] = 1.0; 
+                coeffs[ 4000] = 1.0; 
+                coeffs[ 7000] = 1.0; 
+                coeffs[11000] = 1.0; 
+                coeffs[15000] = 1.0;
 
-                    coeffs[  100] = 1.0; 
-                    coeffs[  600] = 1.0; 
-                    coeffs[ 1500] = 1.0; 
-                    coeffs[ 2500] = 1.0; 
-                    coeffs[ 4000] = 1.0; 
-                    coeffs[ 7000] = 1.0; 
-                    coeffs[11000] = 1.0; 
-                    coeffs[15000] = 1.0;
-
-                    return FourierEvaluationHelper(coeffs);
-                }).Invoke()
-            },
+                return FourierEvaluationHelper(coeffs);
+            }).Invoke(),
 
             // expected result
 
@@ -436,13 +363,36 @@ public class ShortTimeFourierTransformTests
              1.0/MelScaleHandler.HzSizeOfMelBin(5,8),
              1.0/MelScaleHandler.HzSizeOfMelBin(6,8),
              1.0/MelScaleHandler.HzSizeOfMelBin(7,8)]
-        },
-    };
+        )
+        {
+            TestDisplayName = "eight frequencies distributed across eight bins"
+        }
+    ];
 
     [Theory]
     [MemberData(nameof(AnalyzeTestData))]
-    public void TestSTFTAnalyze(ShortTimeFourierTransform.Parameter inputParams, FeatureResult input, double[] expectedResultValues)
+    public void TestSTFTAnalyze(uint     temporalResolution, 
+                                uint     frequencyResolution, 
+                                uint     sampleRate, 
+                                double[] inputSamples, 
+                                double[] expectedResultValues)
     {
+        var inputParams = new ShortTimeFourierTransform.Parameter()
+        {
+            TemporalResolution = temporalResolution,
+            FrequencyResolution = frequencyResolution
+        };
+
+        var input = new FeatureResult()
+        {
+            ResultOfFeature = IAudioFeature.Enum.RawAudioData,
+            CreatedWithParameters = new RawAudioMetaDataParameters()
+            {
+                SampleRate = sampleRate
+            },
+            ResultValues = inputSamples
+        };
+
         // run feature
 
         var result = ShortTimeFourierTransform.Analyze(input, inputParams);
