@@ -23,6 +23,16 @@ public sealed class CenterArea2DPlot : Border
     {
         this.neighbourCount = neighbourCount;
         plot = new AvaPlot();
+        plot.Plot.Axes.Bottom.TickLabelStyle.IsVisible = false;
+        plot.Plot.Axes.Bottom.Label.IsVisible = false;
+        plot.Plot.Axes.Bottom.MajorTickStyle.Length = 0;
+        plot.Plot.Axes.Bottom.MinorTickStyle.Length = 0;
+        plot.Plot.Axes.Bottom.LockSize(24);
+        plot.Plot.Axes.Left.TickLabelStyle.IsVisible = false;
+        plot.Plot.Axes.Left.Label.IsVisible = false;
+        plot.Plot.Axes.Left.MajorTickStyle.Length = 0;
+        plot.Plot.Axes.Left.MinorTickStyle.Length = 0;
+        plot.Plot.Axes.Left.LockSize(24);
         emptyMessage = new TextBlock
         {
             Text = "No visualization data received yet.",
