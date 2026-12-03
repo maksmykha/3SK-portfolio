@@ -297,17 +297,72 @@ public class ShortTimeFourierTransformTests
             // then the extra arry is copied to the expected results
             new Func<double[]>(() => {
                 double[] expectedFrequencyBins = new double[42];
-                double[] firtTwoFrequencyBins = [
+                double[] firstTwoFrequencyBins = [
                     (17 + 3)/MelScaleHandler.HzSizeOfMelBin(0,42), // 17 const + 0 cos(x) + 3 sin(x)
                     2/MelScaleHandler.HzSizeOfMelBin(1,42)         // 2 cos(2x)
                 ];
-                Array.Copy(firtTwoFrequencyBins, expectedFrequencyBins, 0);
+                Array.Copy(firstTwoFrequencyBins, expectedFrequencyBins, 0);
                 return expectedFrequencyBins;
             }).Invoke()
             
         )
         {
             TestDisplayName = "4-sample constant, sine, and second harmonic, 42 frequency bins"
+        },
+
+        // tempres 3, 42 bin case
+
+        // the goal of this test case is to repeat the one above but with a temporal resolution of 3
+        new(
+             3, // temporal resolution
+            42, // frequency resolution
+
+            // sample rate
+            (uint)AudioKnowledge.MinAudibleHz*4, // makes constant component deepest audible frequency
+
+            // input values
+            // f(x) = 17 + 3*sin(x) + 2*cos(2x) for 0°,90°,180°,270°
+            [17 + 0 + 2,
+             17 + 3 - 2,
+             17 + 0 + 2,
+             17 - 3 - 2,
+
+            // f(x) = 9 - 4*sin(x) + 5*cos(2x) for 0°,90°,180°,270°
+             9 + 0 + 5,
+             9 - 4 - 5,
+             9 + 0 + 5,
+             9 + 4 - 5,
+
+            // f(x) = -4 - 7*sin(x) - 2*cos(2x) for 0°,90°,180°,270°
+             -4 + 0 - 2,
+             -4 - 7 + 2,
+             -4 + 0 - 2,
+             -4 + 7 + 2],
+
+            // expected result
+
+            // this creates and immediately executes a method
+            // the method returns the double array that is the expected result
+            // the expected result is almost all zeros
+            // frequencies with a negative sign must be treated as positive in the summation of the bins
+            new Func<double[]>(() => {
+                double[] expectedFrequencyBins = new double[42*3];
+
+                expectedFrequencyBins[0]  = (17 + 3)/MelScaleHandler.HzSizeOfMelBin(0,42); // 17 const + 0 cos(x) + 3 sin(x)
+                expectedFrequencyBins[1]  = 2/MelScaleHandler.HzSizeOfMelBin(1,42);        // 2 cos(2x)
+
+                expectedFrequencyBins[42] = (9 + 4)/MelScaleHandler.HzSizeOfMelBin(0,42);  // 9 const + 0 cos(x) + abs(-4) sin(x)
+                expectedFrequencyBins[43] = 5/MelScaleHandler.HzSizeOfMelBin(1,42);        // 5 cos(2x)
+                
+                expectedFrequencyBins[84] = (4 + 7)/MelScaleHandler.HzSizeOfMelBin(0,42);  // abs(-4) const + 0 cos(x) + abs(-7) sin(x)
+                expectedFrequencyBins[85] = 2/MelScaleHandler.HzSizeOfMelBin(1,42);        // abs(-2) cos(2x)
+
+                return expectedFrequencyBins;
+            }).Invoke()
+            
+        )
+        {
+            TestDisplayName = "3 times 42 frequency bins and negativew signs"
         },
 
         // freq binning to catch coefficients in 8 different bins
