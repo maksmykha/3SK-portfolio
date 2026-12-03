@@ -1,4 +1,5 @@
 using UMAP;
+using System.Threading;
 namespace _3SK.DATA_CONTROL;
 
 // Berechnungen für RequestPlotUpdate (siehe Softwarearchitektur, "Speicherverwaltung zu UI").
@@ -83,34 +84,56 @@ public static class PlotCalculation
         }
     }
 
+    
     // Für jedes Sample die k nächsten anderen Samples (euklidischer Abstand), aufsteigend sortiert.
     // Statt einer vollen Distanzmatrix werden nur die Nachbarn behalten, damit der Speicherbedarf
     // bei vielen Samples nicht quadratisch wächst.
-    public static (int Index, double Distance)[][] NearestNeighbours(double[][] rows, int k)
+    public static (int Index, double Distance)[][] NearestNeighbours(
+        double[][] rows, int k, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var n = rows.Length;
         k = Math.Clamp(k, 0, Math.Max(0, n - 1));
+
         var result = new (int Index, double Distance)[n][];
 
-        Parallel.For(0, n, i =>
+        // Ermöglicht den Abbruch der parallelen Nachbarberechnung.
+        var options = new ParallelOptions
+        {
+            CancellationToken = cancellationToken
+        };
+
+        Parallel.For(0, n, options, i =>
         {
             result[i] = Enumerable.Range(0, n)
                 .Where(j => j != i)
-                .Select(j => (Index: j, Distance: EuclideanDistance(rows[i], rows[j])))
+                .Select(j =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    return (
+                        Index: j,
+                        Distance: EuclideanDistance(rows[i], rows[j]));
+                })
                 .OrderBy(neighbour => neighbour.Distance)
                 .Take(k)
                 .ToArray();
         });
 
+        cancellationToken.ThrowIfCancellationRequested();
+
         return result;
     }
+
 
     
     
     // Projiziert die mehrdimensionalen Feature-Vektoren mittels UMAP auf zwei Dimensionen.
     // Die Reihenfolge der Samples bleibt erhalten, damit die Koordinaten den Dateien zugeordnet werden können.
-    public static (double x, double y)[] ReduceTo2D(double[][] rows)
+    public static (double x, double y)[] ReduceTo2D(double[][] rows, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (rows.Length == 0)
         {
             return Array.Empty<(double x, double y)>();
@@ -149,10 +172,12 @@ public static class PlotCalculation
             numberOfNeighbors: numberOfNeighbors);
 
         // Initialisiert die Projektion und ermittelt die Anzahl der Optimierungsdurchläufe.
+        cancellationToken.ThrowIfCancellationRequested();
         var epochs = umap.InitializeFit(vectors);
 
         for (var i = 0; i < epochs; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             umap.Step();
         }
 

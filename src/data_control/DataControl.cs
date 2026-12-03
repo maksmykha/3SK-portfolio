@@ -404,10 +404,19 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         PlotCalculation.Standardize(rows);
         PlotCalculation.ApplyWeights(rows, columnWeights);
 
-        // 2D-Koordinaten und Nachbarsuche sind unabhängig voneinander und laufen parallel
-        var nearestNeighboursCount = (int)Math.Min(request.NearestNeighboursCount, int.MaxValue);
-        var coordinatesTask = Task.Run(() => PlotCalculation.ReduceTo2D(rows), cancellationToken);
-        var neighboursTask = Task.Run(() => PlotCalculation.NearestNeighbours(rows, nearestNeighboursCount), cancellationToken);
+        // 2D-Koordinaten und Nachbarsuche sind unabhängig voneinander und laufen parallel.
+        var nearestNeighboursCount = (int)Math.Min(
+            request.NearestNeighboursCount, int.MaxValue);
+
+        var coordinatesTask = Task.Run(
+            () => PlotCalculation.ReduceTo2D(rows, cancellationToken),
+            cancellationToken);
+
+        var neighboursTask = Task.Run(
+            () => PlotCalculation.NearestNeighbours(
+                rows, nearestNeighboursCount, cancellationToken),
+            cancellationToken);
+
         await Task.WhenAll(coordinatesTask, neighboursTask);
 
         var scatterPlotData = new Dictionary<FileIdentifier, (double x, double y)>();

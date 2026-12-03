@@ -1,3 +1,4 @@
+
 using _3SK.DATA_CONTROL;
 using Xunit;
 
@@ -30,7 +31,8 @@ public sealed class PlotCalculationTests
             new Dictionary<string, double[]> { ["A"] = [1], ["B"] = [1, 2] },
         ];
 
-        var (_, columnWeights) = PlotCalculation.BuildFeatureMatrix(results, new Dictionary<string, double> { ["B"] = 3 });
+        var (_, columnWeights) = PlotCalculation.BuildFeatureMatrix(
+            results, new Dictionary<string, double> { ["B"] = 3 });
 
         Assert.Equal([1, 3, 3], columnWeights);
     }
@@ -44,6 +46,7 @@ public sealed class PlotCalculationTests
 
         Assert.Equal(0, rows.Average(row => row[0]), 12);
         Assert.Equal(1, rows.Average(row => row[0] * row[0]), 12);
+
         // Konstante Spalte wird zu 0 statt durch 0 zu teilen
         Assert.All(rows, row => Assert.Equal(0, row[1]));
     }
@@ -70,5 +73,129 @@ public sealed class PlotCalculationTests
 
         Assert.Single(neighbours[0]);
         Assert.Single(neighbours[1]);
+    }
+
+    [Fact]
+    public void ReduceTo2DReturnsValidCoordinatesForEverySample()
+    {
+        double[][] rows =
+        [
+            [0.2, 0.8, 0.4, 0.1, 0.6],
+            [0.3, 0.7, 0.4, 0.2, 0.6],
+            [0.8, 0.1, 0.9, 0.5, 0.2],
+            [0.9, 0.3, 0.1, 0.8, 0.9],
+        ];
+
+        var coordinates = PlotCalculation.ReduceTo2D(rows);
+
+        // Für jedes Sample muss eine gültige Koordinate vorliegen
+        Assert.Equal(rows.Length, coordinates.Length);
+
+        Assert.All(coordinates, point =>
+        {
+            Assert.True(double.IsFinite(point.x));
+            Assert.True(double.IsFinite(point.y));
+        });
+    }
+
+    [Fact]
+    public void ReduceTo2DReturnsEmptyArrayForEmptyLibrary()
+    {
+        double[][] rows = [];
+
+        var coordinates = PlotCalculation.ReduceTo2D(rows);
+
+        Assert.Empty(coordinates);
+    }
+
+    [Fact]
+    public void ReduceTo2DPlacesSingleSampleAtOrigin()
+    {
+        double[][] rows = [[0.2, 0.5, 0.8]];
+
+        var coordinates = PlotCalculation.ReduceTo2D(rows);
+
+        Assert.Single(coordinates);
+        Assert.Equal((0.0, 0.0), coordinates[0]);
+    }
+
+    [Fact]
+    public void ReduceTo2DPreservesDistanceBetweenTwoSamples()
+    {
+        double[][] rows = [[0, 0, 0], [3, 4, 0]];
+
+        var coordinates = PlotCalculation.ReduceTo2D(rows);
+
+        // Bei zwei Samples wird der euklidische Abstand verwendet
+        Assert.Equal([(0.0, 0.0), (5.0, 0.0)], coordinates);
+    }
+
+    [Fact]
+    public void ReduceTo2DPlacesSamplesWithoutFeaturesAtOrigin()
+    {
+        double[][] rows = [[], [], []];
+
+        var coordinates = PlotCalculation.ReduceTo2D(rows);
+
+        // Ohne Features können die Samples nicht unterschieden werden
+        Assert.Equal(rows.Length, coordinates.Length);
+        Assert.All(coordinates, point => Assert.Equal((0.0, 0.0), point));
+    }
+
+    [Fact]
+    public void ReduceTo2DDoesNotModifyFeatureMatrix()
+    {
+        double[][] rows =
+        [
+            [0.2, 0.8, 0.4],
+            [0.3, 0.7, 0.5],
+            [0.8, 0.1, 0.9],
+            [0.9, 0.3, 0.1],
+        ];
+
+        var originalRows = rows.Select(row => row.ToArray()).ToArray();
+
+        PlotCalculation.ReduceTo2D(rows);
+
+        // Die Nachbarberechnung verwendet dieselbe Feature-Matrix
+        for (var i = 0; i < rows.Length; i++)
+        {
+            Assert.Equal(originalRows[i], rows[i]);
+        }
+    }
+
+    [Fact]
+    public void ReduceTo2DThrowsWhenCancellationIsRequested()
+    {
+        double[][] rows =
+        [
+            [0.2, 0.5, 0.8],
+            [0.4, 0.3, 0.7],
+            [0.9, 0.1, 0.2],
+        ];
+
+        using var cancellationSource = new CancellationTokenSource();
+        cancellationSource.Cancel();
+
+        // Eine bereits abgebrochene Berechnung darf nicht gestartet werden
+        Assert.Throws<OperationCanceledException>(() =>
+        {
+            PlotCalculation.ReduceTo2D(rows, cancellationSource.Token);
+        });
+    }
+
+    [Fact]
+    public void NearestNeighboursThrowsWhenCancellationIsRequested()
+    {
+        double[][] rows = [[0.2, 0.5], [0.4, 0.3]];
+
+        using var cancellationSource = new CancellationTokenSource();
+        cancellationSource.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() =>
+        {
+            PlotCalculation.NearestNeighbours(
+                rows, k: 1, cancellationToken: cancellationSource.Token);
+        });
     }
 }
