@@ -1,6 +1,5 @@
 using System.Numerics;
 using MathNet.Numerics.IntegralTransforms;
-using MathNet.Numerics.Statistics;
 namespace _3SK.ANALYSIS;
 
 public class DominantPitchDetection : IAudioFeature
@@ -22,7 +21,7 @@ public class DominantPitchDetection : IAudioFeature
         uint sampleRate = ((RawAudioMetaDataParameters)input.CreatedWithParameters).SampleRate;
 
         // Sample length in seconds
-        float sampleLength = sampleRate * rawData.Length;
+        double sampleLengthSec = rawData.Length / (double)sampleRate;
 
         var myParameter = (Parameter)parameter;
 
@@ -32,23 +31,18 @@ public class DominantPitchDetection : IAudioFeature
 
         Fourier.Forward(complex_frequencies, FourierOptions.AsymmetricScaling);
 
-        double[] Frequencies = [];
-        for(int i = 0; i < complex_frequencies.Length; i++)
-        {
-            Frequencies[i] = complex_frequencies[i].Magnitude;
-        }
-
         // getting the top x frequencies into an array
 
-        double[] DominantPitches = [];
+        double[] frequencies = Array.ConvertAll(complex_frequencies, x => x.Magnitude);
 
-        for(int i = 0; i < myParameter.NumberOfReturns; i++)
+        double[] frequenciesSorted = frequencies.OrderDescending().ToArray();
+
+        var dominantPitches = new double[myParameter.NumberOfDominantPitches];
+
+        for(int i = 0; i < myParameter.NumberOfDominantPitches; i++)
         {
-            DominantPitches[i] = Frequencies.Max() / sampleLength;
-            int maxIndex = Frequencies.ToList().IndexOf(DominantPitches[i]);
-            Frequencies[maxIndex] = 0;
+            dominantPitches[i] = frequencies.IndexOf(frequenciesSorted[i]) / sampleLengthSec;
         }
-
 
         return new FeatureResult()
         {
@@ -56,7 +50,7 @@ public class DominantPitchDetection : IAudioFeature
 
             CreatedWithParameters = parameter,
 
-            ResultValues = DominantPitches,
+            ResultValues = dominantPitches,
         };
     }
 
@@ -66,18 +60,10 @@ public class DominantPitchDetection : IAudioFeature
 
     public class Parameter : IFeatureParameter
     {
-        // parameters this feature needs can be defined here and like this:
-
-        public required int DummyParamDPD {get; init;}
-
-        public required int NumberOfReturns {get; init;}
+        public required uint NumberOfDominantPitches {get; init;}
 
         public IAudioFeature.Enum GetFeature() => GetIdentity();
 
-
-        public uint GetResultDimension()
-        {
-            throw new NotImplementedException();
-        }
+        public uint GetResultDimension() => NumberOfDominantPitches;
     }
 }
