@@ -1,31 +1,30 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia;
-using _3SK.CONTRACTS;
 
 namespace _3SK.UI;
 public class LeftSidebar : Sidebar
 {
-    private readonly UIState state;
     private readonly PathInputField pathInput;
     private readonly StackPanel featureList;
     private readonly ComboBox neighbourCountSelector;
     private readonly TextBlock featureStatus;
 
+    public event Action<string>? SampleRootChanged;
+    public event Action<VisualisationWeights, uint>? PlotUpdateRequested;
     public event Action<VisualisationWeights>? WeightsChanged;
 
     public uint NearestNeighboursCount =>
-        neighbourCountSelector.SelectedItem is uint count ? count : state.NearestNeighboursCount;
+        neighbourCountSelector.SelectedItem is uint count ? count : 0;
 
-    public LeftSidebar(UIState state, Action<string> sampleRootChanged, Action requestPlotUpdate)
+    public LeftSidebar(VisualisationWeights weights, uint nearestNeighboursCount)
     {
-        this.state = state;
-        pathInput = new PathInputField(sampleRootChanged);
+        pathInput = new PathInputField(path => SampleRootChanged?.Invoke(path));
         featureList = new StackPanel { Spacing = 2 };
         neighbourCountSelector = new ComboBox
         {
-            ItemsSource = CreateNeighbourCountOptions(state.NearestNeighboursCount),
-            SelectedItem = state.NearestNeighboursCount,
+            ItemsSource = CreateNeighbourCountOptions(nearestNeighboursCount),
+            SelectedItem = nearestNeighboursCount,
             IsEditable = false
         };
         featureStatus = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
@@ -35,9 +34,10 @@ public class LeftSidebar : Sidebar
             Content = "Update visualization",
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        updateButton.Click += (_, _) => requestPlotUpdate();
+        updateButton.Click += (_, _) =>
+            PlotUpdateRequested?.Invoke(GetWeights(), NearestNeighboursCount);
 
-        BuildFeatureControls();
+        BuildFeatureControls(weights.Values);
         Child = new ScrollViewer
         {
             Content = new StackPanel
@@ -61,13 +61,16 @@ public class LeftSidebar : Sidebar
 
     public void SetSampleRoot(string path) => pathInput.SetPath(path);
 
-    public void ApplyState(UIState updatedState)
+    public void ApplyState(VisualisationWeights weights, uint nearestNeighboursCount)
     {
-        state.VisualisationWeights = updatedState.VisualisationWeights;
-        state.NearestNeighboursCount = updatedState.NearestNeighboursCount;
-        neighbourCountSelector.ItemsSource = CreateNeighbourCountOptions(updatedState.NearestNeighboursCount);
-        neighbourCountSelector.SelectedItem = updatedState.NearestNeighboursCount;
-        BuildFeatureControls();
+        SetNearestNeighboursCount(nearestNeighboursCount);
+        BuildFeatureControls(weights.Values);
+    }
+
+    public void SetNearestNeighboursCount(uint count)
+    {
+        neighbourCountSelector.ItemsSource = CreateNeighbourCountOptions(count);
+        neighbourCountSelector.SelectedItem = count;
     }
 
     public VisualisationWeights GetWeights()
@@ -80,14 +83,14 @@ public class LeftSidebar : Sidebar
         };
     }
 
-    private void BuildFeatureControls()
+    private void BuildFeatureControls(IReadOnlyDictionary<string, double> weights)
     {
         featureList.Children.Clear();
-        featureStatus.Text = state.VisualisationWeights.Values.Count == 0
+        featureStatus.Text = weights.Count == 0
             ? "Feature definitions are not available yet."
             : string.Empty;
-        featureStatus.IsVisible = state.VisualisationWeights.Values.Count == 0;
-        foreach (var feature in state.VisualisationWeights.Values)
+        featureStatus.IsVisible = weights.Count == 0;
+        foreach (var feature in weights)
         {
             var control = new FeatureControl(feature.Key, feature.Value);
             control.WeightChanged += (_, _) => WeightsChanged?.Invoke(GetWeights());

@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia;
+using Avalonia.Interactivity;
 using System.Threading.Channels;
 using _3SK.CONTRACTS;
 using _3SK.UI;
@@ -35,7 +36,7 @@ public sealed class MainWindowTests
     public Task FavoriteGroupsExpanderSharesTheSearchRow() =>
         AvaloniaTestSession.Dispatch(() =>
         {
-            var topBar = new TopBar(new Dictionary<string, List<string>>(), _ => { });
+            var topBar = new TopBar(new Dictionary<string, List<string>>());
             var layout = Assert.IsType<Grid>(topBar.Child);
 
             Assert.IsType<Button>(layout.Children[2]);
@@ -62,7 +63,7 @@ public sealed class MainWindowTests
     public Task NearestNeighbourCountUsesNonEditableDropdown() =>
         AvaloniaTestSession.Dispatch(() =>
         {
-            var sidebar = new LeftSidebar(new UIState(), _ => { }, () => { });
+            var sidebar = new LeftSidebar(new VisualisationWeights(), 5);
             var content = Assert.IsType<StackPanel>(
                 Assert.IsType<ScrollViewer>(sidebar.Child).Content);
             var selector = Assert.IsType<ComboBox>(content.Children[6]);
@@ -74,5 +75,39 @@ public sealed class MainWindowTests
 
             selector.SelectedItem = 42u;
             Assert.Equal(42u, sidebar.NearestNeighboursCount);
+        });
+
+    [Fact]
+    public Task UpdateButtonIsHandledByBackendAndSendsSelectedCount() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var uiToDataControl = Channel.CreateUnbounded<IUI2DataControl>();
+            var dataControlToUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var window = new MainWindow(dataControlToUi.Reader, uiToDataControl.Writer);
+            try
+            {
+                var screen = Assert.IsType<MainScreen>(window.Content);
+                var dock = Assert.IsType<DockPanel>(screen.Content);
+                var layout = Assert.IsType<Grid>(dock.Children[1]);
+                var sidebar = Assert.IsType<LeftSidebar>(layout.Children[0]);
+                var content = Assert.IsType<StackPanel>(
+                    Assert.IsType<ScrollViewer>(sidebar.Child).Content);
+                var selector = Assert.IsType<ComboBox>(content.Children[6]);
+                selector.SelectedItem = 42u;
+
+                Assert.True(uiToDataControl.Reader.TryRead(out _));
+                Assert.True(uiToDataControl.Reader.TryRead(out _));
+                Assert.IsType<Button>(content.Children[7])
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                Assert.True(uiToDataControl.Reader.TryRead(out var request));
+                var update = Assert.IsType<RequestPlotUpdate>(request);
+                Assert.Equal(42u, update.NearestNeighboursCount);
+            }
+            finally
+            {
+                uiToDataControl.Writer.TryComplete();
+                dataControlToUi.Writer.TryComplete();
+            }
         });
 }

@@ -17,8 +17,7 @@ public sealed class CenterArea2DPlot : Border
     private uint neighbourCount;
     private bool showNeighbours;
 
-    public event Action<FileIdentifier?>? SampleSelected;
-    public event Action<string>? SearchResultChanged;
+    public event Action<FileIdentifier, bool>? SampleClicked;
 
     public CenterArea2DPlot(uint neighbourCount)
     {
@@ -56,37 +55,15 @@ public sealed class CenterArea2DPlot : Border
     {
         points = scatterPlotData;
         neighbours = sortedDistancesPerSample;
-        if (selectedSample is not null && !points.ContainsKey(selectedSample))
-        {
-            selectedSample = null;
-            SampleSelected?.Invoke(null);
-        }
 
         emptyMessage.IsVisible = points.Count == 0;
         RenderPlot(autoScale: true);
     }
 
-    public void SearchSample(string query)
+    public void SetSelectedSample(FileIdentifier? sample, bool showNeighbours)
     {
-        if (string.IsNullOrWhiteSpace(query))
-        {
-            SearchResultChanged?.Invoke("Enter a sample identifier to search.");
-            return;
-        }
-
-        var match = points.Keys.FirstOrDefault(sample =>
-            sample.ToString()?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false);
-
-        if (match is null)
-        {
-            SearchResultChanged?.Invoke("No matching sample identifier was found.");
-            return;
-        }
-
-        selectedSample = match;
-        showNeighbours = false;
-        SampleSelected?.Invoke(match);
-        SearchResultChanged?.Invoke("Sample selected.");
+        selectedSample = sample;
+        this.showNeighbours = showNeighbours;
         RenderPlot();
     }
 
@@ -119,10 +96,7 @@ public sealed class CenterArea2DPlot : Border
             return;
         }
 
-        selectedSample = nearestPoint.Key;
-        showNeighbours = properties.IsLeftButtonPressed;
-        SampleSelected?.Invoke(nearestPoint.Key);
-        RenderPlot();
+        SampleClicked?.Invoke(nearestPoint.Key, properties.IsLeftButtonPressed);
     }
 
     private void RenderPlot(bool autoScale = false)

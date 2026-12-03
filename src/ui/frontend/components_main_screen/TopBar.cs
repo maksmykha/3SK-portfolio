@@ -17,8 +17,9 @@ public sealed class TopBar : Border
     private Dictionary<string, List<string>> groups;
 
     public event Action<string>? SearchRequested;
+    public event Action<string>? FavoriteGroupRequested;
 
-    public TopBar(Dictionary<string, List<string>> favoriteGroups, Action<string> addGroup)
+    public TopBar(Dictionary<string, List<string>> favoriteGroups)
     {
         groups = favoriteGroups;
         searchInput = new TextBox { PlaceholderText = "Search sample identifier", MinWidth = 220 };
@@ -46,21 +47,17 @@ public sealed class TopBar : Border
         };
 
         var addGroupButton = new Button { Content = "Create" };
-        void CreateGroup()
+        void RequestCreateGroup()
         {
-            var name = groupNameInput.Text?.Trim();
-            if (!string.IsNullOrEmpty(name))
-            {
-                addGroup(name);
-                groupNameInput.Text = string.Empty;
-            }
+            FavoriteGroupRequested?.Invoke(groupNameInput.Text ?? string.Empty);
+            groupNameInput.Text = string.Empty;
         }
-        addGroupButton.Click += (_, _) => CreateGroup();
+        addGroupButton.Click += (_, _) => RequestCreateGroup();
         groupNameInput.KeyDown += (_, args) =>
         {
             if (args.Key == Avalonia.Input.Key.Enter)
             {
-                CreateGroup();
+                RequestCreateGroup();
             }
         };
 
@@ -214,9 +211,4 @@ public sealed class TopBar : Border
         }
     }
 
-    public Dictionary<string, List<string>> GetFavoriteGroups() =>
-        groups.ToDictionary(
-            group => group.Key,
-            group => group.Value?.ToList() ?? new List<string>(),
-            StringComparer.Ordinal);
 }

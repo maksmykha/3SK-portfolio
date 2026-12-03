@@ -43,6 +43,8 @@ Mithilfe einer Dimensionsreduktion sollen ähnliche Samples möglichst nah beiei
 ## Projektstruktur
 
 - `src/` – Quellcode der Anwendung
+- `src/ui/frontend/` – Avalonia-Ansichten und Controls; sie stellen die UI dar und melden Benutzereingaben als Events.
+- `src/ui/backend/` – UI-Zustand und Reaktionen auf diese Events, einschließlich der Kommunikation mit dem DataControl.
 - `test/` – Automatisierte Tests
 
 Die Teststruktur orientiert sich an der Ordnerstruktur des Quellcodes.
