@@ -263,10 +263,11 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         await RescanSampleRoot(newSampleRoot, cancellationToken);
     }
 
+    
     // Gleicht den Sample-Root mit den bekannten Samples ab: neue und geänderte Dateien werden eingetragen,
     // gelöschte entfernt.
     private async Task RescanSampleRoot(
-    FolderPath? sampleRoot, CancellationToken cancellationToken)
+        FolderPath? sampleRoot, CancellationToken cancellationToken)
     {
         if (sampleRoot is null || !sampleRoot.Exists)
         {
@@ -284,32 +285,14 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         };
 
         var existingFiles = new HashSet<string>();
-        foreach (var path in Directory.EnumerateFiles(sampleRoot.Path, "*.wav", enumerationOptions))
+
+        foreach (var path in Directory.EnumerateFiles(
+            sampleRoot.Path, "*.wav", enumerationOptions))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             var file = new FileInfo(path);
             existingFiles.Add(file.FullName);
-
-            // TODO: Analyseauftrag an die Analyse schicken, sobald der Channel dafür existiert
-            if (toAnalysis is not null)
-            {
-                var alreadySent = _sentRequests.TryGetValue(file.FullName, out var previous)
-                    && previous.Length == file.Length
-                    && previous.LastWriteTimeUtc == file.LastWriteTimeUtc;
-
-                if (!alreadySent)
-                {
-                    var request = new AnalyseFileRequest(
-                        Guid.NewGuid(),
-                        file.FullName,
-                        file.Length,
-                        file.LastWriteTimeUtc);
-
-                    await toAnalysis.WriteAsync(request, cancellationToken);
-                    _sentRequests[file.FullName] = request;
-                }
-            }
 
             if (!persistentData.Samples.TryGetValue(file.FullName, out var known)
                 || known.Length != file.Length
@@ -323,29 +306,47 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
                 persistentData.Samples[file.FullName] = known;
                 plotDataChanged = true;
+
                 Console.WriteLine($"Neues oder geändertes Sample: {file.FullName}");
             }
 
-            known.ContentHash ??= await TryComputeContentHashAsync(
-                file.FullName, cancellationToken);
+            // Hash nur berechnen, wenn noch keiner vorhanden ist
+            if (known.ContentHash is null)
+            {
+                known.ContentHash = await TryComputeContentHashAsync(
+                    file.FullName, cancellationToken);
+
+                if (known.ContentHash is not null)
+                {
+                    plotDataChanged = true;
+                }
+            }
         }
 
-        // Gelöschte Dateien entfernen (auch alle, die nicht mehr im gewählten Sample-Root liegen)
-        foreach (var path in persistentData.Samples.Keys.Where(path => !existingFiles.Contains(path)).ToList())
+        // Gelöschte Dateien entfernen
+        foreach (var path in persistentData.Samples.Keys
+            .Where(path => !existingFiles.Contains(path)).ToList())
         {
             persistentData.Samples.Remove(path);
             _sentRequests.Remove(path);
+
             plotDataChanged = true;
+
             Console.WriteLine($"Sample entfernt: {path}");
         }
 
         // Ergebnisse entfernen, zu denen es keine Datei mehr gibt
-        var usedHashes = persistentData.Samples.Values.Select(sample => sample.ContentHash).ToHashSet();
-        foreach (var hash in persistentData.AnalysisResults.Keys.Where(hash => !usedHashes.Contains(hash)).ToList())
+        var usedHashes = persistentData.Samples.Values
+            .Select(sample => sample.ContentHash)
+            .ToHashSet();
+
+        foreach (var hash in persistentData.AnalysisResults.Keys
+            .Where(hash => !usedHashes.Contains(hash)).ToList())
         {
             persistentData.AnalysisResults.Remove(hash);
         }
 
+        // Identische Samples anhand ihres Inhalts erkennen
         var duplicates = persistentData.Samples
             .Where(sample => sample.Value.ContentHash is not null)
             .GroupBy(sample => sample.Value.ContentHash)
@@ -354,11 +355,93 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         foreach (var group in duplicates)
         {
             var paths = group.Select(sample => sample.Key);
+
             Console.WriteLine($"Identische Samples: {string.Join(", ", paths)}");
         }
+
+        // Nur Samples ohne vorhandenes Analyseergebnis zur Analyse schicken
+        await SendMissingAnalysisRequests(cancellationToken);
+
         // Nach jedem Scan speichern, damit bei einem Absturz nicht alles verloren ist
         persistentData.Save();
     }
+
+
+
+
+    // Versendet Analyseaufträge nur für Inhalte, zu denen noch kein Ergebnis vorliegt
+    // und für die noch kein gültiger Auftrag verschickt wurde.
+    private async Task SendMissingAnalysisRequests(
+        CancellationToken cancellationToken)
+    {
+        if (toAnalysis is null)
+        {
+            return;
+        }
+
+        var pendingHashes = new HashSet<string>();
+
+        // Bereits verschickte Aufträge prüfen
+        foreach (var (path, request) in _sentRequests.ToArray())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!persistentData.Samples.TryGetValue(path, out var sample)
+                || sample.ContentHash is null
+                || sample.Length != request.Length
+                || sample.LastWriteTimeUtc != request.LastWriteTimeUtc)
+            {
+                // Der Auftrag gehört zu einer gelöschten oder geänderten Datei
+                _sentRequests.Remove(path);
+                continue;
+            }
+
+            pendingHashes.Add(sample.ContentHash);
+        }
+
+        foreach (var (path, sample) in persistentData.Samples)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (sample.ContentHash is not { } hash)
+            {
+                continue;
+            }
+
+            // Vorhandenes Analyseergebnis wiederverwenden
+            if (persistentData.AnalysisResults.ContainsKey(hash))
+            {
+                continue;
+            }
+
+            // Identische Inhalte nicht mehrfach zur Analyse schicken
+            if (pendingHashes.Contains(hash))
+            {
+                continue;
+            }
+
+            var request = new AnalyseFileRequest(
+                Guid.NewGuid(),
+                path,
+                sample.Length,
+                sample.LastWriteTimeUtc);
+
+            await toAnalysis.WriteAsync(request, cancellationToken);
+
+            _sentRequests[path] = request;
+            pendingHashes.Add(hash);
+
+            Console.WriteLine($"Analyseauftrag versendet: {path}");
+        }
+}
+
+
+
+
+
+
+
+
 
     // Speichert das Analyseergebnis einer Datei. Wird aufgerufen, sobald die Analyse ein Ergebnis zurückschickt.
     // Das Ergebnis gilt für alle Dateien mit demselben Inhalt.
