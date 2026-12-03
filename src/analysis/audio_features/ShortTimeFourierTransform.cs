@@ -105,7 +105,10 @@ public class ShortTimeFourierTransform : IAudioFeature
             CreatedWithParameters = parameter,
 
             // combine the bin arrays into one and do nothing else
-            ResultValues = bins_per_segment.SelectMany(array => array).ToArray(),
+            // if the input is [f(x_0),f(x_1),f(x_2),f(x_3),f(x_4)...]
+            // and f(x) = c_0 + c_1*cos(x) + c_2*sin(x) + c_3*cos(2*x) + c_4*sin(2*x) + ...
+            // this result has to be in the form [c_0,c_1,c_2,c_3,c_4,...]
+            ResultValues = [],
         };
     }
 
