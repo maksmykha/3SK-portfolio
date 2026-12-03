@@ -79,7 +79,7 @@ public sealed class TopBar : Border
                 MaxHeight = 440,
                 Padding = new Thickness(16),
                 Margin = new Thickness(0, 6, 0, 0),
-                Background = ThemeResources.GetBrush("SystemControlBackgroundAltMediumBrush"),
+                Background = ThemeResources.GetOpaqueSurfaceBrush(),
                 BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
