@@ -24,7 +24,7 @@ public class FeatureTemplate
 
         (IAudioFeature.Enum.DominantPitchDetection,
          new DominantPitchDetection.Parameter{
-             DummyParamDPD = 42
+            NumberOfDominantPitches = 3
          }),
 
         (IAudioFeature.Enum.NumericTransientAssessment,
