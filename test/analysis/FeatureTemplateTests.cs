@@ -95,7 +95,7 @@ public class FeatureTemplateTests
                         
                         CreatedWithParameters = new DominantPitchDetection.Parameter()
                         {
-                            DummyParamDPD = 0
+                            NumberOfDominantPitches = 1
                         },
                         
                         ResultValues = [5.0]
