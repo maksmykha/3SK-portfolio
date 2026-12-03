@@ -87,10 +87,8 @@ public class ShortTimeFourierTransform : IAudioFeature
                 bins[binIdx] = complex_frequencies
                                     // create a subsegment array via the calculated indices
                                     .AsSpan(new Range((int)freqIdxStart, (int)freqIdxEnd)).ToArray()
-                                    // transform every complex number to a real number via the magnitude
-                                    .Select(x => x.Magnitude)
-                                    // sum all the magnitudes
-                                    .Aggregate((aggregated, next) => aggregated + next);
+                                    // transform every complex number to a real number via the magnitude and add them up
+                                    .Sum(x => x.Magnitude);
 
                 // normalize the value by dividing with the bins size
                 bins[binIdx] /= freqIdxEnd - freqIdxStart;
