@@ -34,14 +34,21 @@ public class AmplitudeProfileDiscretization : IAudioFeature
     {
         // parameters this feature needs can be defined here and like this:
 
-        public required int DummyParamAPD {get; init;}
+        // specifies the amount of parts the sample will be divided into
+        public required uint TemporalResolution
+        {
+            get;
+            // this checks for a valid value of the TemporalResolution parameter
+            init
+            {
+                ArgumentOutOfRangeException.ThrowIfZero(value);
+                field = value;
+            }
+        }
 
         public IAudioFeature.Enum GetFeature() => GetIdentity();
 
 
-        public uint GetResultDimension()
-        {
-            throw new NotImplementedException();
-        }
+        public uint GetResultDimension() => TemporalResolution;
     }
 }
