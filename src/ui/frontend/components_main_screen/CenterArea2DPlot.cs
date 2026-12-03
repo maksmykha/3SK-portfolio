@@ -41,7 +41,7 @@ public sealed class CenterArea2DPlot : Border
         };
 
         plot.PointerPressed += OnPointerPressed;
-        plot.AttachedToVisualTree += (_, _) => RenderPlot();
+        plot.AttachedToVisualTree += (_, _) => RenderPlot(autoScale: true);
     }
 
     public void SetNeighbourCount(uint count)
@@ -63,7 +63,7 @@ public sealed class CenterArea2DPlot : Border
         }
 
         emptyMessage.IsVisible = points.Count == 0;
-        RenderPlot();
+        RenderPlot(autoScale: true);
     }
 
     public void SearchSample(string query)
@@ -125,7 +125,7 @@ public sealed class CenterArea2DPlot : Border
         RenderPlot();
     }
 
-    private void RenderPlot()
+    private void RenderPlot(bool autoScale = false)
     {
         plot.Plot.Clear();
 
@@ -138,6 +138,17 @@ public sealed class CenterArea2DPlot : Border
             scatter.MarkerSize = 8;
             scatter.LineWidth = 0;
 
+            var darkMode = Application.Current?.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
+            foreach (var (sample, location) in orderedPoints)
+            {
+                var label = plot.Plot.Add.Text(sample.FileNameWithoutExtension, location.x, location.y);
+                label.LabelFontSize = 10;
+                label.LabelFontColor = darkMode ? ScottPlot.Colors.White : ScottPlot.Colors.Black;
+                label.Alignment = Alignment.MiddleLeft;
+                label.OffsetX = 5;
+                label.OffsetY = -5;
+            }
+
             if (selectedSample is not null && points.TryGetValue(selectedSample, out var selected))
             {
                 if (showNeighbours)
@@ -148,6 +159,11 @@ public sealed class CenterArea2DPlot : Border
                 highlight.MarkerSize = 13;
                 highlight.LineWidth = 0;
             }
+        }
+
+        if (autoScale && points.Count > 0)
+        {
+            plot.Plot.Axes.AutoScale();
         }
 
         ApplyTheme();

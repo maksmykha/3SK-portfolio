@@ -9,51 +9,33 @@ public class LeftSidebar : Sidebar
     private readonly UIState state;
     private readonly PathInputField pathInput;
     private readonly StackPanel featureList;
-    private readonly TextBox neighbourCountInput;
-    private readonly TextBlock validationMessage;
+    private readonly ComboBox neighbourCountSelector;
     private readonly TextBlock featureStatus;
 
     public event Action<VisualisationWeights>? WeightsChanged;
 
     public uint NearestNeighboursCount =>
-        uint.TryParse(neighbourCountInput.Text, out var count) ? count : state.NearestNeighboursCount;
+        neighbourCountSelector.SelectedItem is uint count ? count : state.NearestNeighboursCount;
 
     public LeftSidebar(UIState state, Action<string> sampleRootChanged, Action requestPlotUpdate)
     {
         this.state = state;
         pathInput = new PathInputField(sampleRootChanged);
         featureList = new StackPanel { Spacing = 2 };
-        neighbourCountInput = new TextBox
+        neighbourCountSelector = new ComboBox
         {
-            Text = state.NearestNeighboursCount.ToString(),
-            PlaceholderText = "0 or a positive whole number"
+            ItemsSource = CreateNeighbourCountOptions(state.NearestNeighboursCount),
+            SelectedItem = state.NearestNeighboursCount,
+            IsEditable = false
         };
         featureStatus = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        validationMessage = new TextBlock { IsVisible = false };
-        neighbourCountInput.TextChanged += (_, _) =>
-        {
-            var valid = uint.TryParse(neighbourCountInput.Text, out _);
-            validationMessage.Text = valid ? string.Empty : "Enter 0 or a positive whole number.";
-            validationMessage.IsVisible = !valid;
-        };
 
         var updateButton = new Button
         {
             Content = "Update visualization",
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        updateButton.Click += (_, _) =>
-        {
-            if (uint.TryParse(neighbourCountInput.Text, out _))
-            {
-                requestPlotUpdate();
-            }
-            else
-            {
-                validationMessage.Text = "Enter 0 or a positive whole number.";
-                validationMessage.IsVisible = true;
-            }
-        };
+        updateButton.Click += (_, _) => requestPlotUpdate();
 
         BuildFeatureControls();
         Child = new ScrollViewer
@@ -70,8 +52,7 @@ public class LeftSidebar : Sidebar
                     featureList,
                     featureStatus,
                     new TextBlock { Text = "Nearest neighbours", FontWeight = Avalonia.Media.FontWeight.SemiBold },
-                    neighbourCountInput,
-                    validationMessage,
+                    neighbourCountSelector,
                     updateButton
                 }
             }
@@ -84,7 +65,8 @@ public class LeftSidebar : Sidebar
     {
         state.VisualisationWeights = updatedState.VisualisationWeights;
         state.NearestNeighboursCount = updatedState.NearestNeighboursCount;
-        neighbourCountInput.Text = updatedState.NearestNeighboursCount.ToString();
+        neighbourCountSelector.ItemsSource = CreateNeighbourCountOptions(updatedState.NearestNeighboursCount);
+        neighbourCountSelector.SelectedItem = updatedState.NearestNeighboursCount;
         BuildFeatureControls();
     }
 
@@ -111,5 +93,16 @@ public class LeftSidebar : Sidebar
             control.WeightChanged += (_, _) => WeightsChanged?.Invoke(GetWeights());
             featureList.Children.Add(control);
         }
+    }
+
+    private static List<uint> CreateNeighbourCountOptions(uint currentCount)
+    {
+        var counts = Enumerable.Range(0, 101).Select(count => (uint)count).ToList();
+        if (currentCount > 100)
+        {
+            counts.Add(currentCount);
+        }
+
+        return counts;
     }
 }

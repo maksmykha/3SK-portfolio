@@ -57,4 +57,22 @@ public sealed class MainWindowTests
             Assert.Equal(HorizontalAlignment.Center, playbackButton.HorizontalAlignment);
             Assert.False(playbackButton.IsEnabled);
         });
+
+    [Fact]
+    public Task NearestNeighbourCountUsesNonEditableDropdown() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var sidebar = new LeftSidebar(new UIState(), _ => { }, () => { });
+            var content = Assert.IsType<StackPanel>(
+                Assert.IsType<ScrollViewer>(sidebar.Child).Content);
+            var selector = Assert.IsType<ComboBox>(content.Children[6]);
+            var counts = Assert.IsType<List<uint>>(selector.ItemsSource);
+
+            Assert.False(selector.IsEditable);
+            Assert.Equal(Enumerable.Range(0, 101).Select(count => (uint)count), counts);
+            Assert.Equal(5u, sidebar.NearestNeighboursCount);
+
+            selector.SelectedItem = 42u;
+            Assert.Equal(42u, sidebar.NearestNeighboursCount);
+        });
 }
