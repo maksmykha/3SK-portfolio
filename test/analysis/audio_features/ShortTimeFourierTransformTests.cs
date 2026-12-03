@@ -14,163 +14,163 @@ public class ShortTimeFourierTransformTests
 
         // empty case
         {
+            // parameter
             new ShortTimeFourierTransform.Parameter()
             {
-                TemporalResolution = 1,
-                FrequencyResolution = 1
+                TemporalResolution = 1, FrequencyResolution = 1
             },
 
+            // input
             new FeatureResult()
             {
                 ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-
                 CreatedWithParameters = new RawAudioMetaDataParameters()
                 {
                     SampleRate = 44100 // typical 44.1 kHz
                 },
-
                 ResultValues = []
             },
 
+            // expected result
             [0.0]
         },
 
         // empty case - high resolutions
         {
+            // parameter
             new ShortTimeFourierTransform.Parameter()
             {
-                TemporalResolution = 100,
-                FrequencyResolution = 100
+                TemporalResolution = 100, FrequencyResolution = 100
             },
 
+            // input
             new FeatureResult()
             {
                 ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-
                 CreatedWithParameters = new RawAudioMetaDataParameters()
                 {
                     SampleRate = 44100 // typical 44.1 kHz
                 },
-
                 ResultValues = []
             },
 
+            // expected result
             new double[100*100]
         },
 
         // length 1 zero case
         {
-            new()
+            // parameter
+            new ShortTimeFourierTransform.Parameter()
             {
-                TemporalResolution = 1,
-                FrequencyResolution = 1
+                TemporalResolution = 1, FrequencyResolution = 1
             },
 
+            // input
             new FeatureResult()
             {
                 ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-
                 CreatedWithParameters = new RawAudioMetaDataParameters()
                 {
                     SampleRate = 44100 // typical 44.1 kHz
                 },
-
                 ResultValues = [0.0]
             },
 
+            // expected result
             [0.0]
         },
 
         // length 1 zero case  - high resolutions
         {
-            new()
+            // parameter
+            new ShortTimeFourierTransform.Parameter()
             {
-                TemporalResolution = 64,
-                FrequencyResolution = 1234
+                TemporalResolution = 64, FrequencyResolution = 1234
             },
 
+            // input
             new FeatureResult()
             {
                 ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-
                 CreatedWithParameters = new RawAudioMetaDataParameters()
                 {
                     SampleRate = 44100 // typical 44.1 kHz
                 },
-
                 ResultValues = [0.0]
             },
 
+            // expected result
             new double[64*1234]
         },
 
         // length 1 value case - normal sample rate
         {
-            new()
+            // parameter
+            new ShortTimeFourierTransform.Parameter()
             {
-                TemporalResolution = 1,
-                FrequencyResolution = 1
+                TemporalResolution = 1, FrequencyResolution = 1
             },
 
+            // input
             new FeatureResult()
             {
                 ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-
                 CreatedWithParameters = new RawAudioMetaDataParameters()
                 {
                     SampleRate = 44100 // typical 44.1 kHz
                 },
-
                 ResultValues = [4.0]
             },
 
+            // expected result
             [0.0] // only not 4.0 because frequencies below 20Hz are ignored
         },
 
         // length 1 value case - sample rate 20 to get value as deepest frequency
         {
-            new()
+            // parameter
+            new ShortTimeFourierTransform.Parameter()
             {
-                TemporalResolution = 1,
-                FrequencyResolution = 1
+                TemporalResolution = 1, FrequencyResolution = 1
             },
 
+            // input
             new FeatureResult()
             {
                 ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-
                 CreatedWithParameters = new RawAudioMetaDataParameters()
                 {
                     SampleRate = 20
                 },
-
                 ResultValues = [4.0]
             },
 
+            // expected result
             [4.0]
         },
 
         // length 4 sin case - sample rate 20 to get values as deepest frequencies
         {
-            new()
+            // parameter
+            new ShortTimeFourierTransform.Parameter()
             {
-                TemporalResolution = 1,
-                FrequencyResolution = 4
+                TemporalResolution = 1, FrequencyResolution = 4
             },
 
+            // input
             new FeatureResult()
             {
                 ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-
                 CreatedWithParameters = new RawAudioMetaDataParameters()
                 {
-                    SampleRate = // idk
+                    SampleRate = 20
                 },
-
                 ResultValues = [0.0,3.0,0.0,-3.0]
             },
 
-            [1.0,0.0,0.0,0.0] // idk
+            // expected result
+            [0.0,0.0,3.0,0.0]
         },
 
     };
