@@ -136,6 +136,7 @@ public class ShortTimeFourierTransform : IAudioFeature
         public required uint TemporalResolution
         {
             get;
+            // this checks for a valid value of the TemporalResolution parameter
             init
             {
                 ArgumentOutOfRangeException.ThrowIfZero(value);
@@ -147,6 +148,7 @@ public class ShortTimeFourierTransform : IAudioFeature
         public required uint FrequencyResolution
         {
             get;
+            // this checks for a valid value of the FrequencyResolution parameter
             init
             {
                 ArgumentOutOfRangeException.ThrowIfZero(value);
