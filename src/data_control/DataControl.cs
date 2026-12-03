@@ -20,9 +20,11 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                          ChannelWriter<AnalyseFileRequest>? toAnalysis = null,
                          string? dataDirectory = null) // Ordner für settings.json und die 3SK-Dateien, ohne Angabe %APPDATA%/3SK
 {
+    // DefaultDataDirectory ist der Ordner, in dem 3SK seine Daten speichert, wenn kein anderer angegeben wird.
     public static readonly string DefaultDataDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "3SK");
 
+    // Ordner, in dem settings.json und die 3SK-Dateien liegen. Wird beim Start aus dataDirectory oder DefaultDataDirectory gesetzt.
     private readonly string dataFolder = dataDirectory ?? DefaultDataDirectory;
 
     // Globale Einstellungen (zuletzt gewählter Ordner, UIState)

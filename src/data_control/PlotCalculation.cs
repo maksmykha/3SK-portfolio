@@ -1,3 +1,4 @@
+using UMAP;
 namespace _3SK.DATA_CONTROL;
 
 // Berechnungen für RequestPlotUpdate (siehe Softwarearchitektur, "Speicherverwaltung zu UI").
@@ -104,9 +105,64 @@ public static class PlotCalculation
         return result;
     }
 
-    // Platzhalter bis UMAP angebunden ist: verwendet die ersten beiden Spalten als 2D-Koordinaten.
-    public static (double x, double y)[] ReduceTo2D(double[][] rows) =>
-        rows.Select(row => (row.Length > 0 ? row[0] : 0.0, row.Length > 1 ? row[1] : 0.0)).ToArray();
+    
+    
+    // Projiziert die mehrdimensionalen Feature-Vektoren mittels UMAP auf zwei Dimensionen.
+    // Die Reihenfolge der Samples bleibt erhalten, damit die Koordinaten den Dateien zugeordnet werden können.
+    public static (double x, double y)[] ReduceTo2D(double[][] rows)
+    {
+        if (rows.Length == 0)
+        {
+            return Array.Empty<(double x, double y)>();
+        }
+        // beim programmieren immer über ausnahmefälle denken wenn die daten/variablen doch falschen ankmmen!!!!!!!!
+        if (rows[0].Length == 0)
+        {
+            return new (double x, double y)[rows.Length];
+        }
+
+        if (rows.Length == 1)
+        {
+            return new[] { (0.0, 0.0) };
+        }
+
+        // Bei zwei Samples entspricht der Abstand im Plot ihrem euklidischen Abstand.
+        if (rows.Length == 2)
+        {
+            var distance = EuclideanDistance(rows[0], rows[1]);
+            return new[] { (0.0, 0.0), (distance, 0.0) };
+        }
+
+        // UMAP erwartet float statt double. Die ursprüngliche Matrix bleibt unverändert.
+        var vectors = rows
+            .Select(row => row.Select(value => (float)value).ToArray())
+            .ToArray();
+
+        // Begrenzt die Nachbarschaftsgröße bei kleinen Sample-Bibliotheken.
+        const int defaultNeighbors = 13;
+        var numberOfNeighbors = Math.Min(defaultNeighbors, rows.Length - 1);
+
+        // Verwendet dieselbe Distanzmetrik wie NearestNeighbours.
+        var umap = new Umap(
+            distance: Umap.DistanceFunctions.Euclidean,
+            dimensions: 2,
+            numberOfNeighbors: numberOfNeighbors);
+
+        // Initialisiert die Projektion und ermittelt die Anzahl der Optimierungsdurchläufe.
+        var epochs = umap.InitializeFit(vectors);
+
+        for (var i = 0; i < epochs; i++)
+        {
+            umap.Step();
+        }
+
+        // Wandelt das Embedding in das von DataControl erwartete Koordinatenformat um.
+        return umap.GetEmbedding()
+            .Select(point => (x: (double)point[0], y: (double)point[1]))
+            .ToArray();
+    }
+
+
 
     public static double EuclideanDistance(double[] a, double[] b)
     {
