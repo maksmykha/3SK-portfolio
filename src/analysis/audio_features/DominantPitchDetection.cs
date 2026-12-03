@@ -60,7 +60,16 @@ public class DominantPitchDetection : IAudioFeature
 
     public class Parameter : IFeatureParameter
     {
-        public required uint NumberOfDominantPitches {get; init;}
+        public required uint NumberOfDominantPitches 
+        {
+            get;
+            // this checks for a valid value of the NumberOfDominantPitches parameter
+            init
+            {
+                ArgumentOutOfRangeException.ThrowIfZero(value);
+                field = value;
+            }
+        }
 
         public IAudioFeature.Enum GetFeature() => GetIdentity();
 
