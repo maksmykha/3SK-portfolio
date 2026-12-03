@@ -17,9 +17,20 @@ namespace _3SK.DATA_CONTROL;
 */
 public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                          ChannelWriter<IDataControl2UI>  datacontrol2ui,
-                         ChannelWriter<AnalyseFileRequest>? toAnalysis = null)
+                         ChannelWriter<AnalyseFileRequest>? toAnalysis = null,
+                         string? dataDirectory = null) // Ordner für settings.json und die 3SK-Dateien, ohne Angabe %APPDATA%/3SK
 {
+    public static readonly string DefaultDataDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "3SK");
+
+    private readonly string dataFolder = dataDirectory ?? DefaultDataDirectory;
+
+    // Globale Einstellungen (zuletzt gewählter Ordner, UIState)
+    private Settings settings = new() { SettingsFile = Settings.FileIn(dataDirectory ?? DefaultDataDirectory) };
+
+    // 3SK-Datei des aktuell gewählten Sample-Ordners. Solange keiner gewählt ist, wird nichts gespeichert.
     private PersistentData persistentData = new();
+
     private readonly Dictionary<string, AnalyseFileRequest> _sentRequests = new();
 
 
@@ -27,13 +38,14 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     // Speichert beim Beenden und schließt danach den Sender zur UI.
     public async Task Run(CancellationToken cancellationToken = default)
     {
-        persistentData = PersistentData.LoadOrCreate();
+        settings = Settings.LoadOrCreate(dataFolder);
 
         try
         {
-            if (persistentData.SampleRoot is { } sampleRoot)
+            // Zuletzt gewählten Ordner mit seiner 3SK-Datei wieder öffnen
+            if (settings.LastSampleRoot is { } lastSampleRoot)
             {
-                await RescanSampleRoot(sampleRoot, cancellationToken);
+                await OpenSampleRoot(lastSampleRoot, cancellationToken);
             }
 
             await ReactToCommunicationFromUI(cancellationToken);
@@ -41,60 +53,198 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         finally
         {
             persistentData.Save();
+            settings.Save();
             datacontrol2ui.TryComplete();
         }
     }
 
+    // Abstand, in dem der Sample-Root zusätzlich zu UpdateSampleRoot geprüft wird
+    private static readonly TimeSpan RescanInterval = TimeSpan.FromMinutes(1);
+
+    // Verarbeitet die Nachrichten der UI nacheinander, bis die UI ihren Sender schließt.
+    // Kommt länger keine Nachricht, wird zwischendurch der Sample-Root neu geprüft.
+    // Beides passiert im selben Thread, deshalb braucht der Zustand keine Locks.
     public async Task ReactToCommunicationFromUI(CancellationToken cancellationToken)
     {
-        await foreach (var message in ui2datacontrol.ReadAllAsync(cancellationToken))
+        var nextRescan = DateTime.UtcNow + RescanInterval;
+
+        while (true)
         {
-            switch (message)
+            // Auf die nächste Nachricht warten, aber höchstens bis der nächste Rescan fällig ist
+            using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var timeUntilRescan = nextRescan - DateTime.UtcNow;
+            waitCancellation.CancelAfter(timeUntilRescan > TimeSpan.Zero ? timeUntilRescan : TimeSpan.Zero);
+
+            bool channelIsOpen;
+            try
             {
-                case UpdateSampleRoot updateSampleRootMsg:
-                    await RescanSampleRoot(
-                        updateSampleRootMsg.SampleRootPath, cancellationToken);
-                    break;
+                channelIsOpen = await ui2datacontrol.WaitToReadAsync(waitCancellation.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Rescan ist fällig
+                if (persistentData.SampleRoot is { } sampleRoot)
+                {
+                    await RescanSampleRoot(sampleRoot, cancellationToken);
+                }
 
-                case RequestSampleRescan:
-                    await RescanSampleRoot(
-                        persistentData.SampleRoot, cancellationToken);
-                    break;
+                nextRescan = DateTime.UtcNow + RescanInterval;
+                continue;
+            }
 
-                case RequestSampleRoot:
+            if (!channelIsOpen)
+            {
+                // Die UI hat ihren Sender mit Complete() geschlossen
+                return;
+            }
 
-                    Send(new SendSampleRoot(persistentData.SampleRoot ?? new FolderPath()));
-
-                    break;
-
-                case SaveUIState saveUIStateMsg:
-
-                    persistentData.UIState = saveUIStateMsg.UIState;
-                    persistentData.Save();
-
-                    break;
-
-                case RequestUIState:
-
-                    // TODO: persistentData.UIState mitschicken, sobald SendUIState einen UIState enthält
-                    Send(new SendUIState());
-
-                    break;
-
-                case RequestPlotUpdate requestPlotUpdateMsg:
-
-                    // Wartet schon die nächste Plot-Anfrage (z. B. beim Ziehen eines Wichtungsreglers),
-                    // wird nur die neueste berechnet, damit UMAP nicht für veraltete Wichtungen läuft.
-                    if (ui2datacontrol.TryPeek(out var nextMessage) && nextMessage is RequestPlotUpdate)
-                    {
-                        break;
-                    }
-
-                    await SendPlotUpdate(requestPlotUpdateMsg, cancellationToken);
-
-                    break;
+            while (ui2datacontrol.TryRead(out var message))
+            {
+                await HandleMessageFromUI(message, cancellationToken);
             }
         }
+    }
+
+    private async Task HandleMessageFromUI(IUI2DataControl message, CancellationToken cancellationToken)
+    {
+        switch (message)
+        {
+            case UpdateSampleRoot updateSampleRootMsg:
+                await OpenSampleRoot(
+                    updateSampleRootMsg.SampleRootPath, cancellationToken);
+                break;
+
+            case RebaseSampleRoot rebaseSampleRootMsg:
+                await RebaseLibrary(
+                    rebaseSampleRootMsg.OldSampleRoot, rebaseSampleRootMsg.NewSampleRoot, cancellationToken);
+                break;
+
+            case RequestSampleRescan:
+                await RescanSampleRoot(
+                    persistentData.SampleRoot, cancellationToken);
+                break;
+
+            case RequestSampleRoot:
+
+                Send(new SendSampleRoot(settings.LastSampleRoot ?? new FolderPath()));
+
+                break;
+
+            case SaveUIState saveUIStateMsg:
+
+                settings.UIState = saveUIStateMsg.UIState;
+                settings.Save();
+
+                break;
+
+            case RequestUIState:
+
+                // TODO: settings.UIState mitschicken, sobald SendUIState einen UIState enthält
+                Send(new SendUIState());
+
+                break;
+
+            case RequestPlotUpdate requestPlotUpdateMsg:
+
+                // Wartet schon die nächste Plot-Anfrage (z. B. beim Ziehen eines Wichtungsreglers),
+                // wird nur die neueste berechnet, damit UMAP nicht für veraltete Wichtungen läuft.
+                if (ui2datacontrol.TryPeek(out var nextMessage) && nextMessage is RequestPlotUpdate)
+                {
+                    break;
+                }
+
+                await SendPlotUpdate(requestPlotUpdateMsg, cancellationToken);
+
+                break;
+        }
+    }
+
+    // Wechselt zu einem Sample-Ordner: lädt dessen 3SK-Datei (oder legt eine neue an) und scannt den Ordner.
+    private async Task OpenSampleRoot(FolderPath sampleRoot, CancellationToken cancellationToken)
+    {
+        if (!sampleRoot.Exists)
+        {
+            Console.WriteLine($"Sample-Ordner nicht gefunden: {sampleRoot}");
+            return;
+        }
+
+        var file3SK = PersistentData.FileFor(dataFolder, sampleRoot);
+        if (persistentData.File3SK != file3SK)
+        {
+            // Bisherigen Ordner speichern, bevor zum neuen gewechselt wird
+            persistentData.Save();
+            persistentData = PersistentData.LoadOrCreate(file3SK);
+            _sentRequests.Clear();
+        }
+
+        settings.LastSampleRoot = sampleRoot;
+        settings.Save();
+
+        await RescanSampleRoot(sampleRoot, cancellationToken);
+    }
+
+    // Ein Sample-Ordner wurde verschoben oder umbenannt: Die 3SK-Datei des alten Ordners wird auf den
+    // neuen Ordner umgeschrieben, damit die Analyseergebnisse erhalten bleiben. Danach ist der neue Ordner geöffnet.
+    private async Task RebaseLibrary(FolderPath oldSampleRoot, FolderPath newSampleRoot, CancellationToken cancellationToken)
+    {
+        if (!newSampleRoot.Exists)
+        {
+            Console.WriteLine($"Neuer Sample-Ordner nicht gefunden: {newSampleRoot}");
+            return;
+        }
+
+        var oldFile = PersistentData.FileFor(dataFolder, oldSampleRoot);
+        if (oldFile == PersistentData.FileFor(dataFolder, newSampleRoot))
+        {
+            // Alter und neuer Ordner sind derselbe: nichts umzuschreiben
+            await OpenSampleRoot(newSampleRoot, cancellationToken);
+            return;
+        }
+
+        if (!File.Exists(oldFile) && persistentData.File3SK != oldFile)
+        {
+            Console.WriteLine($"Keine 3SK-Datei für {oldSampleRoot} gefunden");
+            return;
+        }
+
+        // Ist der alte Ordner gerade geöffnet, zuerst speichern, damit nichts verloren geht
+        if (persistentData.File3SK == oldFile)
+        {
+            persistentData.Save();
+        }
+
+        var library = PersistentData.LoadOrCreate(oldFile);
+
+        // Pfade der Samples vom alten auf den neuen Ordner umschreiben
+        var oldPrefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(oldSampleRoot.Path));
+        var newPrefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(newSampleRoot.Path));
+        var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        library.Samples = library.Samples.ToDictionary(
+            sample => sample.Key.StartsWith(oldPrefix + Path.DirectorySeparatorChar, comparison)
+                ? newPrefix + sample.Key[oldPrefix.Length..]
+                : sample.Key,
+            sample => sample.Value);
+
+        // Hat der neue Ordner schon eine 3SK-Datei, bleiben deren Analyseergebnisse zusätzlich erhalten
+        var newFile = PersistentData.FileFor(dataFolder, newSampleRoot);
+        foreach (var (hash, result) in PersistentData.LoadOrCreate(newFile).AnalysisResults)
+        {
+            library.AnalysisResults.TryAdd(hash, result);
+        }
+
+        library.SampleRoot = newSampleRoot;
+        library.File3SK = newFile;
+        library.Save();
+        File.Delete(oldFile);
+        Console.WriteLine($"3SK-Datei von {oldSampleRoot} auf {newSampleRoot} übertragen");
+
+        // Neuen Ordner öffnen, damit direkt damit weitergearbeitet wird
+        persistentData = library;
+        _sentRequests.Clear();
+        settings.LastSampleRoot = newSampleRoot;
+        settings.Save();
+
+        await RescanSampleRoot(newSampleRoot, cancellationToken);
     }
 
     // Gleicht den Sample-Root mit den bekannten Samples ab: neue und geänderte Dateien werden eingetragen,
@@ -171,6 +321,13 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             Console.WriteLine($"Sample entfernt: {path}");
         }
 
+        // Ergebnisse entfernen, zu denen es keine Datei mehr gibt
+        var usedHashes = persistentData.Samples.Values.Select(sample => sample.ContentHash).ToHashSet();
+        foreach (var hash in persistentData.AnalysisResults.Keys.Where(hash => !usedHashes.Contains(hash)).ToList())
+        {
+            persistentData.AnalysisResults.Remove(hash);
+        }
+
         var duplicates = persistentData.Samples
             .Where(sample => sample.Value.ContentHash is not null)
             .GroupBy(sample => sample.Value.ContentHash)
@@ -181,19 +338,60 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             var paths = group.Select(sample => sample.Key);
             Console.WriteLine($"Identische Samples: {string.Join(", ", paths)}");
         }
-        // TODO: Regelmäßig wiederholen, nicht nur bei UpdateSampleRoot
-        // return Task.CompletedTask;
+        // Nach jedem Scan speichern, damit bei einem Absturz nicht alles verloren ist
+        persistentData.Save();
     }
 
-    private Task SendPlotUpdate(RequestPlotUpdate request, CancellationToken cancellationToken)
+    // Speichert das Analyseergebnis einer Datei. Wird aufgerufen, sobald die Analyse ein Ergebnis zurückschickt.
+    // Das Ergebnis gilt für alle Dateien mit demselben Inhalt.
+    // TODO: Aus der Empfangsschleife aufrufen, sobald es die Antwort-Nachricht der Analyse gibt
+    public void StoreAnalysisResult(string fullPath, IReadOnlyDictionary<string, double[]> result)
     {
-        // TODO:
-        // 1. Kopie der Analyseergebnisse standardisieren (Mittelwert 0, Varianz 1 pro Feature)
-        // 2. Mit request.Weights wichten
-        // 3. Parallel: UMAP → 2D-Koordinaten und die request.NearestNeighboursCount nächsten Nachbarn je Sample
-        Send(new UpdatePlotVariables(new Dictionary<FileIdentifier, (double x, double y)>(),
-                                     new Dictionary<FileIdentifier, (FileIdentifier, double)[]>()));
-        return Task.CompletedTask;
+        if (!persistentData.Samples.TryGetValue(fullPath, out var sample) || sample.ContentHash is null)
+        {
+            Console.WriteLine($"Ergebnis für unbekannte Datei ignoriert: {fullPath}");
+            return;
+        }
+
+        // Kopie, damit spätere Änderungen beim Absender die gespeicherten Daten nicht verändern
+        persistentData.AnalysisResults[sample.ContentHash] =
+            result.ToDictionary(feature => feature.Key, feature => feature.Value.ToArray());
+    }
+
+    private async Task SendPlotUpdate(RequestPlotUpdate request, CancellationToken cancellationToken)
+    {
+        // Ein Punkt pro Inhalt: Bei Duplikaten wird die Datei mit dem alphabetisch kleinsten Pfad gezeigt
+        var samples = persistentData.Samples
+            .Where(sample => sample.Value.ContentHash is { } hash && persistentData.AnalysisResults.ContainsKey(hash))
+            .GroupBy(sample => sample.Value.ContentHash!)
+            .Select(group => (
+                File: new FileIdentifier { FullPath = group.Min(sample => sample.Key)! },
+                Result: (IReadOnlyDictionary<string, double[]>)persistentData.AnalysisResults[group.Key]))
+            .OrderBy(sample => sample.File)
+            .ToArray();
+
+        // TODO: Wichtung aus request.Weights übernehmen, sobald VisualisationWeights eine Wichtung pro Feature enthält
+        var (rows, columnWeights) = PlotCalculation.BuildFeatureMatrix(samples.Select(sample => sample.Result).ToArray());
+        PlotCalculation.Standardize(rows);
+        PlotCalculation.ApplyWeights(rows, columnWeights);
+
+        // 2D-Koordinaten und Nachbarsuche sind unabhängig voneinander und laufen parallel
+        var nearestNeighboursCount = (int)Math.Min(request.NearestNeighboursCount, int.MaxValue);
+        var coordinatesTask = Task.Run(() => PlotCalculation.ReduceTo2D(rows), cancellationToken);
+        var neighboursTask = Task.Run(() => PlotCalculation.NearestNeighbours(rows, nearestNeighboursCount), cancellationToken);
+        await Task.WhenAll(coordinatesTask, neighboursTask);
+
+        var scatterPlotData = new Dictionary<FileIdentifier, (double x, double y)>();
+        var sortedDistancesPerSample = new Dictionary<FileIdentifier, (FileIdentifier, double)[]>();
+        for (var i = 0; i < samples.Length; i++)
+        {
+            scatterPlotData[samples[i].File] = coordinatesTask.Result[i];
+            sortedDistancesPerSample[samples[i].File] = neighboursTask.Result[i]
+                .Select(neighbour => (samples[neighbour.Index].File, neighbour.Distance))
+                .ToArray();
+        }
+
+        Send(new UpdatePlotVariables(scatterPlotData, sortedDistancesPerSample));
     }
 
     private void Send(IDataControl2UI message)

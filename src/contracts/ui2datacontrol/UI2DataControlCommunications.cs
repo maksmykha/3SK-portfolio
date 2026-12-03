@@ -15,3 +15,6 @@ public sealed record RequestPlotUpdate(VisualisationWeights Weights, uint Neares
 
 
 public sealed record RequestSampleRescan() : IUI2DataControl;
+
+// Ein Sample-Ordner wurde verschoben oder umbenannt: Die 3SK-Datei des alten Ordners wird für den neuen übernommen
+public sealed record RebaseSampleRoot(FolderPath OldSampleRoot, FolderPath NewSampleRoot) : IUI2DataControl;

@@ -1,57 +1,56 @@
-using System.Text.Json;
-using _3SK.UI;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Serialization;
 
 namespace _3SK.DATA_CONTROL;
 
-// Alles, was zwischen zwei Sitzungen erhalten bleibt. Wird als 3SK-Datei (JSON) gespeichert.
+// Die 3SK-Datei eines Sample-Ordners: bekannte Samples und ihre Analyseergebnisse.
+// Für jeden Sample-Ordner gibt es eine eigene 3SK-Datei in <Datenordner>/libraries.
+// Der Dateiname wird aus dem Ordnerpfad berechnet, wählt man denselben Ordner wieder,
+// wird also dieselbe Datei verwendet.
 public class PersistentData
 {
-    private static readonly string File3SK = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "3SK", "data.3sk");
-
-    private static readonly JsonSerializerOptions JsonOptions = new() { IncludeFields = true };
+    // Datei, in die gespeichert wird. Wird selbst nicht mitgespeichert.
+    // null = noch kein Sample-Ordner gewählt, dann speichert Save() nichts.
+    [JsonIgnore]
+    public string? File3SK { get; set; }
 
     public FolderPath? SampleRoot { get; set; }
-
-    public UIState? UIState { get; set; }
-
-
 
     // Bekannte Sample-Dateien. Schlüssel: absoluter Pfad.
     public Dictionary<string, SampleRecord> Samples { get; set; } = new();
 
-    // TODO: Analyseergebnisse pro Sample (ausgefüllte FeatureTemplates), sobald die Analyse das Template festlegt
+    // Analyseergebnisse. Schlüssel: Inhalts-Hash der Datei, damit Duplikate sich ein Ergebnis teilen.
+    // Wert: Feature-Name → Werte (entspricht dem Result des FeatureTemplates der Analyse).
+    public Dictionary<string, Dictionary<string, double[]>> AnalysisResults { get; set; } = new();
 
-    public static PersistentData LoadOrCreate()
+    // Pfad der 3SK-Datei für einen Sample-Ordner, z. B. <Datenordner>/libraries/3F9A1B2C4D5E6F70.3sk
+    public static string FileFor(string dataDirectory, FolderPath sampleRoot)
     {
-        if (!File.Exists(File3SK))
-        {
-            return new PersistentData();
-        }
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(NormalizeFolderPath(sampleRoot.Path)));
+        return Path.Combine(dataDirectory, "libraries", Convert.ToHexString(hash)[..16] + ".3sk");
+    }
 
-        try
-        {
-            using var stream = File.OpenRead(File3SK);
-            return JsonSerializer.Deserialize<PersistentData>(stream, JsonOptions) ?? new PersistentData();
-        }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
-        {
-            Console.WriteLine($"3SK-Datei konnte nicht gelesen werden, starte ohne gespeicherte Daten: {e.Message}");
-            return new PersistentData();
-        }
+    // Damit "D:\Samples", "D:\Samples\" und "d:\samples" dieselbe 3SK-Datei ergeben
+    // (Groß-/Kleinschreibung zählt nur unter Linux)
+    public static string NormalizeFolderPath(string path)
+    {
+        var fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        return OperatingSystem.IsLinux() ? fullPath : fullPath.ToUpperInvariant();
+    }
+
+    public static PersistentData LoadOrCreate(string file3SK)
+    {
+        var data = JsonFile.LoadOrCreate<PersistentData>(file3SK);
+        data.File3SK = file3SK;
+        return data;
     }
 
     public void Save()
     {
-        try
+        if (File3SK is not null)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(File3SK)!);
-            using var stream = File.Create(File3SK);
-            JsonSerializer.Serialize(stream, this, JsonOptions);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Console.WriteLine($"3SK-Datei konnte nicht gespeichert werden: {e.Message}");
+            JsonFile.Save(File3SK, this);
         }
     }
 }
@@ -64,7 +63,6 @@ public class SampleRecord
 
     public DateTime LastWriteTimeUtc { get; set; }
 
+    // Inhalts-Hash für die Duplikaterkennung (Feature 3)
     public string? ContentHash { get; set; }
-
-    // TODO: Inhalts-Hash für die Duplikaterkennung (Feature 3)
 }

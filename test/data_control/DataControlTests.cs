@@ -25,7 +25,7 @@ public sealed class DataControlTests
             var toUi = Channel.CreateUnbounded<IDataControl2UI>();
             var toAnalysis = Channel.CreateUnbounded<AnalyseFileRequest>();
             var dataControl = new DataControl(
-                fromUi.Reader, toUi.Writer, toAnalysis.Writer);
+                fromUi.Reader, toUi.Writer, toAnalysis.Writer, Path.Combine(folder.FullName, "3sk-data"));
 
             var update = new UpdateSampleRoot(new FolderPath { Path = folder.FullName });
             await fromUi.Writer.WriteAsync(update, cancellationToken);
@@ -57,7 +57,7 @@ public sealed class DataControlTests
         {
             var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
             var toUi = Channel.CreateUnbounded<IDataControl2UI>();
-            var dataControl = new DataControl(fromUi.Reader, toUi.Writer);
+            var dataControl = new DataControl(fromUi.Reader, toUi.Writer, dataDirectory: Path.Combine(folder.FullName, "3sk-data"));
 
             var validRoot = new FolderPath { Path = folder.FullName };
             var missingRoot = new FolderPath
@@ -123,6 +123,51 @@ public sealed class DataControlTests
     }
 
     [Fact]
+    public async Task PlotUpdateUsesStoredResultsAndShowsDuplicatesOnce()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("3sk-plot-");
+
+        try
+        {
+            string Sample(string name) => Path.Combine(folder.FullName, name);
+            await File.WriteAllBytesAsync(Sample("a.wav"), [1], token);
+            await File.WriteAllBytesAsync(Sample("a-copy.wav"), [1], token); // Duplikat von a.wav
+            await File.WriteAllBytesAsync(Sample("b.wav"), [2], token);
+            await File.WriteAllBytesAsync(Sample("c.wav"), [3], token);
+
+            var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+            var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var dataControl = new DataControl(fromUi.Reader, toUi.Writer, dataDirectory: Path.Combine(folder.FullName, "3sk-data"));
+            var running = dataControl.ReactToCommunicationFromUI(token);
+
+            // Ordner scannen und warten, bis DataControl fertig ist
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(new FolderPath { Path = folder.FullName }), token);
+            await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
+            Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadAsync(token));
+
+            // So, als hätte die Analyse geantwortet: a und b liegen dicht beieinander, c weit weg
+            dataControl.StoreAnalysisResult(Sample("a.wav"), new Dictionary<string, double[]> { ["Feature"] = [0, 0] });
+            dataControl.StoreAnalysisResult(Sample("b.wav"), new Dictionary<string, double[]> { ["Feature"] = [1, 0] });
+            dataControl.StoreAnalysisResult(Sample("c.wav"), new Dictionary<string, double[]> { ["Feature"] = [10, 10] });
+
+            await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1), token);
+            var plot = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadAsync(token));
+
+            fromUi.Writer.Complete();
+            await running;
+
+            Assert.Equal(["a-copy.wav", "b.wav", "c.wav"], plot.ScatterPlotData.Keys.Select(file => file.FileName).Order());
+            var (nearestToB, _) = Assert.Single(plot.SortedDistancesPerSample[new FileIdentifier { FullPath = Sample("b.wav") }]);
+            Assert.Equal("a-copy.wav", nearestToB.FileName);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void FileIdentifiersWithSamePathAreEqual()
     {
         var path = Path.Combine(Path.GetTempPath(), "kick.wav");
@@ -140,5 +185,56 @@ public sealed class DataControlTests
         // Als Dictionary-Schlüssel (wie in UpdatePlotVariables) wird dieselbe Datei wiedergefunden
         var coordinates = new Dictionary<FileIdentifier, (double x, double y)> { [a] = (1, 2) };
         Assert.Equal((1, 2), coordinates[b]);
+    }
+
+    [Fact]
+    public async Task RebaseKeepsAnalysisResultsWhenFolderWasMoved()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("3sk-rebase-");
+
+        try
+        {
+            var dataDirectory = Path.Combine(folder.FullName, "3sk-data");
+            var oldRoot = new FolderPath { Path = Path.Combine(folder.FullName, "old") };
+            var newRoot = new FolderPath { Path = Path.Combine(folder.FullName, "new") };
+            Directory.CreateDirectory(oldRoot.Path);
+            await File.WriteAllBytesAsync(Path.Combine(oldRoot.Path, "kick.wav"), [1], token);
+
+            var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+            var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var dataControl = new DataControl(fromUi.Reader, toUi.Writer, dataDirectory: dataDirectory);
+            var running = dataControl.ReactToCommunicationFromUI(token);
+
+            async Task WaitUntilProcessed()
+            {
+                await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
+                Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadAsync(token));
+            }
+
+            // Alten Ordner öffnen und ein Analyseergebnis eintragen
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(oldRoot), token);
+            await WaitUntilProcessed();
+            dataControl.StoreAnalysisResult(Path.Combine(oldRoot.Path, "kick.wav"), new Dictionary<string, double[]> { ["Feature"] = [1] });
+
+            // Ordner verschieben und Rebase anstoßen
+            Directory.Move(oldRoot.Path, newRoot.Path);
+            await fromUi.Writer.WriteAsync(new RebaseSampleRoot(oldRoot, newRoot), token);
+            await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1), token);
+            var plot = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadAsync(token));
+
+            fromUi.Writer.Complete();
+            await running;
+
+            // Ergebnis ist unter dem neuen Pfad noch da, die 3SK-Datei liegt nur noch unter dem neuen Ordner
+            var file = Assert.Single(plot.ScatterPlotData.Keys);
+            Assert.Equal(Path.Combine(newRoot.Path, "kick.wav"), file.FullPath);
+            Assert.True(File.Exists(PersistentData.FileFor(dataDirectory, newRoot)));
+            Assert.False(File.Exists(PersistentData.FileFor(dataDirectory, oldRoot)));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 }
