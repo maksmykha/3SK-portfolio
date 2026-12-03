@@ -399,8 +399,12 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             .OrderBy(sample => sample.File)
             .ToArray();
 
-        // TODO: Wichtung aus request.Weights übernehmen, sobald VisualisationWeights eine Wichtung pro Feature enthält
-        var (rows, columnWeights) = PlotCalculation.BuildFeatureMatrix(samples.Select(sample => sample.Result).ToArray());
+        // Übernimmt die von der UI gewählten Wichtungen
+        var (rows, columnWeights) = PlotCalculation.BuildFeatureMatrix(
+            samples.Select(sample => sample.Result).ToArray(),
+            request.Weights.FeatureWeights);
+
+        // Standardisiert die Features und wendet die Wichtungen an    
         PlotCalculation.Standardize(rows);
         PlotCalculation.ApplyWeights(rows, columnWeights);
 

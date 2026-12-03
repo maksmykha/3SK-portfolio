@@ -198,4 +198,17 @@ public sealed class PlotCalculationTests
                 rows, k: 1, cancellationToken: cancellationSource.Token);
         });
     }
+
+
+    [Fact]
+    public void ApplyWeightsMultipliesFeatureValuesByTheirWeights()
+    {
+        double[][] rows = [[1, 2, 3], [4, 5, 6]];
+        double[] columnWeights = [2, 0.5, 0];
+
+        PlotCalculation.ApplyWeights(rows, columnWeights);
+
+        Assert.Equal([2, 1, 0], rows[0]);
+        Assert.Equal([8, 2.5, 0], rows[1]);
+    }
 }
