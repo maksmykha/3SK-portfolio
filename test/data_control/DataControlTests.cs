@@ -188,6 +188,52 @@ public sealed class DataControlTests
     }
 
     [Fact]
+    public async Task PlotIsSentAutomaticallyWhenDataChanges()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("3sk-autoplot-");
+
+        try
+        {
+            var kick = Path.Combine(folder.FullName, "kick.wav");
+            var snare = Path.Combine(folder.FullName, "snare.wav");
+            await File.WriteAllBytesAsync(kick, [1], token);
+            await File.WriteAllBytesAsync(snare, [2], token);
+
+            var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+            var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var dataControl = new DataControl(fromUi.Reader, toUi.Writer, dataDirectory: Path.Combine(folder.FullName, "3sk-data"));
+            var running = dataControl.ReactToCommunicationFromUI(token);
+
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(new FolderPath { Path = folder.FullName }), token);
+            await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
+            Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadAsync(token));
+
+            dataControl.StoreAnalysisResult(kick, new Dictionary<string, double[]> { ["Feature"] = [0] });
+            dataControl.StoreAnalysisResult(snare, new Dictionary<string, double[]> { ["Feature"] = [1] });
+
+            // Die UI fragt einmal an ...
+            await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1), token);
+            Assert.Equal(2, Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadAsync(token)).ScatterPlotData.Count);
+
+            // ... danach wird eine Datei gelöscht: Der nächste Scan schickt von sich aus einen neuen Plot
+            File.Delete(snare);
+            await fromUi.Writer.WriteAsync(new RequestSampleRescan(), token);
+            var updatedPlot = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadAsync(token));
+
+            fromUi.Writer.Complete();
+            await running;
+
+            Assert.Equal("kick.wav", Assert.Single(updatedPlot.ScatterPlotData.Keys).FileName);
+            Assert.False(toUi.Reader.TryRead(out _));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RebaseKeepsAnalysisResultsWhenFolderWasMoved()
     {
         var token = TestContext.Current.CancellationToken;

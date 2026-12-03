@@ -33,6 +33,12 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
     private readonly Dictionary<string, AnalyseFileRequest> _sentRequests = new();
 
+    // Letzte Plot-Anfrage der UI. Ändern sich die Daten, wird der Plot mit ihrer Wichtung neu berechnet.
+    private RequestPlotUpdate? lastPlotRequest;
+
+    // Haben sich seit dem letzten Plot Samples oder Analyseergebnisse geändert?
+    private bool plotDataChanged;
+
 
     // Läuft, bis die UI ihren Sender mit Complete() schließt oder abgebrochen wird.
     // Speichert beim Beenden und schließt danach den Sender zur UI.
@@ -59,7 +65,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     }
 
     // Abstand, in dem der Sample-Root zusätzlich zu UpdateSampleRoot geprüft wird
-    private static readonly TimeSpan RescanInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan RescanInterval = TimeSpan.FromMinutes(5);
 
     // Verarbeitet die Nachrichten der UI nacheinander, bis die UI ihren Sender schließt.
     // Kommt länger keine Nachricht, wird zwischendurch der Sample-Root neu geprüft.
@@ -89,6 +95,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                 }
 
                 nextRescan = DateTime.UtcNow + RescanInterval;
+                await SendPlotUpdateIfDataChanged(cancellationToken);
                 continue;
             }
 
@@ -102,6 +109,9 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             {
                 await HandleMessageFromUI(message, cancellationToken);
             }
+
+            // Erst wenn alle wartenden Nachrichten abgearbeitet sind, damit bei vielen Änderungen nur einmal gerechnet wird
+            await SendPlotUpdateIfDataChanged(cancellationToken);
         }
     }
 
@@ -146,6 +156,8 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
             case RequestPlotUpdate requestPlotUpdateMsg:
 
+                lastPlotRequest = requestPlotUpdateMsg;
+
                 // Wartet schon die nächste Plot-Anfrage (z. B. beim Ziehen eines Wichtungsreglers),
                 // wird nur die neueste berechnet, damit UMAP nicht für veraltete Wichtungen läuft.
                 if (ui2datacontrol.TryPeek(out var nextMessage) && nextMessage is RequestPlotUpdate)
@@ -175,6 +187,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             persistentData.Save();
             persistentData = PersistentData.LoadOrCreate(file3SK);
             _sentRequests.Clear();
+            plotDataChanged = true;
         }
 
         settings.LastSampleRoot = sampleRoot;
@@ -241,6 +254,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         // Neuen Ordner öffnen, damit direkt damit weitergearbeitet wird
         persistentData = library;
         _sentRequests.Clear();
+        plotDataChanged = true;
         settings.LastSampleRoot = newSampleRoot;
         settings.Save();
 
@@ -306,6 +320,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                 };
 
                 persistentData.Samples[file.FullName] = known;
+                plotDataChanged = true;
                 Console.WriteLine($"Neues oder geändertes Sample: {file.FullName}");
             }
 
@@ -318,6 +333,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         {
             persistentData.Samples.Remove(path);
             _sentRequests.Remove(path);
+            plotDataChanged = true;
             Console.WriteLine($"Sample entfernt: {path}");
         }
 
@@ -356,6 +372,17 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         // Kopie, damit spätere Änderungen beim Absender die gespeicherten Daten nicht verändern
         persistentData.AnalysisResults[sample.ContentHash] =
             result.ToDictionary(feature => feature.Key, feature => feature.Value.ToArray());
+        plotDataChanged = true;
+    }
+
+    // Schickt der UI von sich aus neue Plot-Daten, wenn sich seit dem letzten Plot etwas geändert hat.
+    // Verwendet Wichtung und Nachbaranzahl der letzten Plot-Anfrage. Hat die UI noch nie angefragt, passiert nichts.
+    private async Task SendPlotUpdateIfDataChanged(CancellationToken cancellationToken)
+    {
+        if (plotDataChanged && lastPlotRequest is not null)
+        {
+            await SendPlotUpdate(lastPlotRequest, cancellationToken);
+        }
     }
 
     private async Task SendPlotUpdate(RequestPlotUpdate request, CancellationToken cancellationToken)
@@ -392,6 +419,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         }
 
         Send(new UpdatePlotVariables(scatterPlotData, sortedDistancesPerSample));
+        plotDataChanged = false;
     }
 
     private void Send(IDataControl2UI message)
