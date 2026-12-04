@@ -27,6 +27,10 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     // Ordner, in dem settings.json und die 3SK-Dateien liegen. Wird beim Start aus dataDirectory oder DefaultDataDirectory gesetzt.
     private readonly string dataFolder = dataDirectory ?? DefaultDataDirectory;
 
+    // Version der Analyse. Ändert sie sich, werden gespeicherte Ergebnisse verworfen und alle Samples neu analysiert.
+    // TODO: Mit dem Analyse-Team klären, woher die Version kommt (z. B. Versionsnummer oder Hash der AnalysisQueue im FeatureTemplate)
+    public const string CurrentAnalysisVersion = "1";
+
     // Globale Einstellungen (zuletzt gewählter Ordner, UIState)
     private Settings settings = new() { SettingsFile = Settings.FileIn(dataDirectory ?? DefaultDataDirectory) };
 
@@ -188,6 +192,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             // Bisherigen Ordner speichern, bevor zum neuen gewechselt wird
             persistentData.Save();
             persistentData = PersistentData.LoadOrCreate(file3SK);
+            persistentData.DiscardResultsIfAnalysisChanged(CurrentAnalysisVersion);
             _sentRequests.Clear();
             plotDataChanged = true;
         }
@@ -229,6 +234,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         }
 
         var library = PersistentData.LoadOrCreate(oldFile);
+        library.DiscardResultsIfAnalysisChanged(CurrentAnalysisVersion);
 
         // Pfade der Samples vom alten auf den neuen Ordner umschreiben
         var oldPrefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(oldSampleRoot.Path));
@@ -242,7 +248,9 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
         // Hat der neue Ordner schon eine 3SK-Datei, bleiben deren Analyseergebnisse zusätzlich erhalten
         var newFile = PersistentData.FileFor(dataFolder, newSampleRoot);
-        foreach (var (hash, result) in PersistentData.LoadOrCreate(newFile).AnalysisResults)
+        var existingLibrary = PersistentData.LoadOrCreate(newFile);
+        existingLibrary.DiscardResultsIfAnalysisChanged(CurrentAnalysisVersion);
+        foreach (var (hash, result) in existingLibrary.AnalysisResults)
         {
             library.AnalysisResults.TryAdd(hash, result);
         }

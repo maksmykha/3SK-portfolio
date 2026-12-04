@@ -100,6 +100,7 @@ public sealed class AnalysisRequestTests : IDisposable
         var library = PersistentData.LoadOrCreate(file3SK);
 
         library.SampleRoot = sampleRoot;
+        library.AnalysisVersion = DataControl.CurrentAnalysisVersion;
 
         library.AnalysisResults[hash] =
             new Dictionary<string, double[]>

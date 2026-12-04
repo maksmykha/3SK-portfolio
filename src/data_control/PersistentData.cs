@@ -17,6 +17,9 @@ public class PersistentData
 
     public FolderPath? SampleRoot { get; set; }
 
+    // Mit welcher Analyse-Version die Ergebnisse in dieser Datei berechnet wurden
+    public string? AnalysisVersion { get; set; }
+
     // Bekannte Sample-Dateien. Schlüssel: absoluter Pfad.
     public Dictionary<string, SampleRecord> Samples { get; set; } = new();
 
@@ -44,6 +47,27 @@ public class PersistentData
         var data = JsonFile.LoadOrCreate<PersistentData>(file3SK);
         data.File3SK = file3SK;
         return data;
+    }
+
+    // Wurden die Ergebnisse mit einer anderen Analyse-Version berechnet (z. B. weil sich das FeatureTemplate
+    // geändert hat), passen sie nicht mehr zusammen und werden verworfen. Gibt zurück, ob verworfen wurde.
+    public bool DiscardResultsIfAnalysisChanged(string currentAnalysisVersion)
+    {
+        if (AnalysisVersion == currentAnalysisVersion)
+        {
+            return false;
+        }
+
+        var discarded = AnalysisResults.Count > 0;
+        if (discarded)
+        {
+            Console.WriteLine($"Analyse hat sich geändert ({AnalysisVersion} → {currentAnalysisVersion}), "
+                              + $"{AnalysisResults.Count} alte Ergebnisse werden verworfen: {SampleRoot}");
+        }
+
+        AnalysisResults.Clear();
+        AnalysisVersion = currentAnalysisVersion;
+        return discarded;
     }
 
     public void Save()
