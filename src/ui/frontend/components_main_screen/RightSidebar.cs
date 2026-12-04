@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia;
+using Avalonia.Threading;
 using _3SK.DATA_CONTROL;
 
 namespace _3SK.UI;
@@ -10,6 +11,9 @@ public class RightSidebar : Sidebar
     private readonly TextBlock selectionLabel;
     private readonly TextBlock playbackStatus;
     private readonly ToggleButton playbackButton;
+    private readonly WaveformView waveformView;
+    private readonly TextBlock waveformStatus;
+    private long waveformGeneration;
 
     public event Action<bool>? PlaybackRequested;
 
@@ -50,6 +54,15 @@ public class RightSidebar : Sidebar
         {
             TextWrapping = Avalonia.Media.TextWrapping.Wrap
         };
+        waveformView = new WaveformView();
+        waveformStatus = new TextBlock
+        {
+            Text = "Select a sample to display its waveform.",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            IsHitTestVisible = false
+        };
         var addFavoriteButton = new Button
         {
             Content = "Add to favorite group",
@@ -73,11 +86,13 @@ public class RightSidebar : Sidebar
                         BorderThickness = new Thickness(1),
                         BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
                         CornerRadius = new CornerRadius(4),
-                        Child = new TextBlock
+                        Child = new Grid
                         {
-                            Text = "Waveform unavailable",
-                            HorizontalAlignment = HorizontalAlignment.Center,
-                            VerticalAlignment = VerticalAlignment.Center
+                            Children =
+                            {
+                                waveformView,
+                                waveformStatus
+                            }
                         }
                     },
                     new Grid
@@ -105,11 +120,58 @@ public class RightSidebar : Sidebar
         playbackButton.IsEnabled = sample is not null;
         playbackButton.IsChecked = false;
         playbackStatus.Text = string.Empty;
+
+        var generation = ++waveformGeneration;
+        waveformView.SetAmplitudes(null);
+        if (sample is null)
+        {
+            waveformStatus.Text = "Select a sample to display its waveform.";
+            return;
+        }
+
+        waveformStatus.Text = "Loading waveform...";
+        _ = LoadWaveformAsync(sample.FullPath, generation);
     }
 
     public void SetPlaybackState(bool isPlaying, string? message = null)
     {
         playbackButton.IsChecked = isPlaying;
         // playbackStatus.Text = message ?? (isPlaying ? "Playing sample." : string.Empty);
+    }
+
+    private async Task LoadWaveformAsync(string path, long generation)
+    {
+        try
+        {
+            var amplitudes = await Task.Run(() => WaveformReader.Read(path)).ConfigureAwait(false);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (generation != waveformGeneration)
+                {
+                    return;
+                }
+
+                waveformView.SetAmplitudes(amplitudes);
+                waveformStatus.Text = string.Empty;
+            });
+        }
+        catch (Exception exception) when (
+            exception is IOException
+            or InvalidDataException
+            or UnauthorizedAccessException
+            or NotSupportedException
+            or ArgumentException)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (generation != waveformGeneration)
+                {
+                    return;
+                }
+
+                waveformView.SetAmplitudes(null);
+                waveformStatus.Text = $"Waveform unavailable: {exception.Message}";
+            });
+        }
     }
 }

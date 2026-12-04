@@ -21,6 +21,10 @@ public sealed class RightSidebarPlaybackTests
             var content = Assert.IsType<StackPanel>(
                 Assert.IsType<ScrollViewer>(sidebar.Child).Content);
             Assert.Equal("kick.wav", Assert.IsType<TextBlock>(content.Children[1]).Text);
+            var waveformBorder = Assert.IsType<Border>(content.Children[2]);
+            var waveformStatus = Assert.IsType<TextBlock>(
+                Assert.IsType<Grid>(waveformBorder.Child).Children[1]);
+            Assert.Equal("Loading waveform...", waveformStatus.Text);
             Assert.True(Assert.IsType<ToggleButton>(
                 Assert.IsType<Grid>(content.Children[3]).Children[0]).IsEnabled);
         });
