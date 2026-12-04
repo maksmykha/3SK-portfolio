@@ -19,6 +19,7 @@ public sealed class MainScreen : UserControl
     public event Action<string>? SearchRequested;
     public event Action<string>? FavoriteGroupRequested;
     public event Action<FileIdentifier, bool>? SampleClicked;
+    public event Action<bool>? PlaybackRequested;
 
     public uint NearestNeighboursCount => leftSidebar.NearestNeighboursCount;
 
@@ -38,8 +39,9 @@ public sealed class MainScreen : UserControl
         leftSidebar.SampleRootChanged += path => SampleRootChanged?.Invoke(path);
         leftSidebar.PlotUpdateRequested += (weights, count) => PlotUpdateRequested?.Invoke(weights, count);
         leftSidebar.WeightsChanged += weights => WeightsChanged?.Invoke(weights);
-        centerArea.SampleClicked += (sample, showNeighbours) =>
-            SampleClicked?.Invoke(sample, showNeighbours);
+        centerArea.SampleClicked += (sample, isLeftClick) =>
+            SampleClicked?.Invoke(sample, isLeftClick);
+        rightSidebar.PlaybackRequested += shouldPlay => PlaybackRequested?.Invoke(shouldPlay);
         topBar.SearchRequested += query => SearchRequested?.Invoke(query);
         topBar.FavoriteGroupRequested += name => FavoriteGroupRequested?.Invoke(name);
         leftSidebar.SetSampleRoot(string.Empty);
@@ -80,11 +82,14 @@ public sealed class MainScreen : UserControl
         centerArea.SetNeighbourCount(count);
     }
 
-    public void SetSelectedSample(FileIdentifier? sample, bool showNeighbours)
+    public void SetSelectedSample(FileIdentifier? sample, bool setNeighbourAnchor)
     {
-        centerArea.SetSelectedSample(sample, showNeighbours);
+        centerArea.SetSelectedSample(sample, setNeighbourAnchor);
         rightSidebar.SetSelectedSample(sample);
     }
+
+    public void SetPlaybackState(bool isPlaying, string? message = null) =>
+        rightSidebar.SetPlaybackState(isPlaying, message);
 
     public void SetSearchResult(string message) => topBar.SetSearchResult(message);
 

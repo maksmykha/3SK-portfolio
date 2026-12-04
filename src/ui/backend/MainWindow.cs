@@ -12,8 +12,10 @@ public class MainWindow : Window
     private readonly ChannelReader<IDataControl2UI> datacontrol2ui;
     private readonly UIState state = new();
     private readonly MainScreen mainScreen;
+    private readonly SampleAudioPlayer audioPlayer = new();
     private Dictionary<FileIdentifier, (double x, double y)> points = new();
     private FileIdentifier? selectedSample;
+    private long playbackGeneration;
 
     public MainWindow(ChannelReader<IDataControl2UI> _datacontrol2ui,
                       ChannelWriter<IUI2DataControl> _ui2datacontrol)
@@ -32,7 +34,9 @@ public class MainWindow : Window
         mainScreen.WeightsChanged += weights => state.VisualisationWeights = weights;
         mainScreen.SearchRequested += SearchSample;
         mainScreen.FavoriteGroupRequested += AddFavoriteGroup;
-        mainScreen.SampleClicked += SelectSample;
+        mainScreen.SampleClicked += (sample, isLeftClick) =>
+            SelectSample(sample, setNeighbourAnchor: !isLeftClick, playSample: isLeftClick);
+        mainScreen.PlaybackRequested += SetPlaybackState;
         Content = mainScreen;
 
         Closed += (_, _) =>
@@ -102,14 +106,86 @@ public class MainWindow : Window
             return;
         }
 
-        SelectSample(match, false);
+        SelectSample(match, setNeighbourAnchor: false);
         mainScreen.SetSearchResult("Sample selected.");
     }
 
-    private void SelectSample(FileIdentifier? sample, bool showNeighbours)
+    private void SelectSample(FileIdentifier? sample, bool setNeighbourAnchor, bool playSample = false)
     {
+        StopPlayback();
         selectedSample = sample;
-        mainScreen.SetSelectedSample(sample, showNeighbours);
+        mainScreen.SetSelectedSample(sample, setNeighbourAnchor);
+        if (playSample && sample is not null)
+        {
+            StartPlayback(sample);
+        }
+    }
+
+    private void SetPlaybackState(bool shouldPlay)
+    {
+        if (shouldPlay && selectedSample is not null)
+        {
+            StartPlayback(selectedSample);
+        }
+        else
+        {
+            StopPlayback();
+        }
+    }
+
+    private void StartPlayback(FileIdentifier sample)
+    {
+        try
+        {
+            var playbackTask = audioPlayer.Play(sample);
+            var generation = ++playbackGeneration;
+            mainScreen.SetPlaybackState(isPlaying: true);
+            _ = ResetPlaybackStateWhenComplete(playbackTask, generation);
+        }
+        catch (Exception exception) when (
+            exception is PlatformNotSupportedException
+            or FileNotFoundException
+            or InvalidOperationException)
+        {
+            mainScreen.SetPlaybackState(isPlaying: false, exception.Message);
+        }
+    }
+
+    private void StopPlayback()
+    {
+        playbackGeneration++;
+        try
+        {
+            audioPlayer.Stop();
+        }
+        catch (InvalidOperationException exception)
+        {
+            mainScreen.SetPlaybackState(isPlaying: false, exception.Message);
+            return;
+        }
+
+        mainScreen.SetPlaybackState(isPlaying: false);
+    }
+
+    private async Task ResetPlaybackStateWhenComplete(Task playbackTask, long generation)
+    {
+        string? errorMessage = null;
+        try
+        {
+            await playbackTask.ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException)
+        {
+            errorMessage = exception.Message;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (generation == playbackGeneration)
+            {
+                mainScreen.SetPlaybackState(isPlaying: false, message: errorMessage);
+            }
+        });
     }
 
     private void AddFavoriteGroup(string name)

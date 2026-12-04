@@ -14,8 +14,8 @@ public sealed class CenterArea2DPlot : Border
     private Dictionary<FileIdentifier, (double x, double y)> points = new();
     private Dictionary<FileIdentifier, (FileIdentifier, double)[]> neighbours = new();
     private FileIdentifier? selectedSample;
+    private FileIdentifier? neighbourSample;
     private uint neighbourCount;
-    private bool showNeighbours;
 
     public event Action<FileIdentifier, bool>? SampleClicked;
 
@@ -23,6 +23,7 @@ public sealed class CenterArea2DPlot : Border
     {
         this.neighbourCount = neighbourCount;
         plot = new AvaPlot();
+        plot.Menu?.Clear();
         plot.Plot.Axes.Bottom.TickLabelStyle.IsVisible = false;
         plot.Plot.Axes.Bottom.Label.IsVisible = false;
         plot.Plot.Axes.Bottom.MajorTickStyle.Length = 0;
@@ -65,15 +66,23 @@ public sealed class CenterArea2DPlot : Border
     {
         points = scatterPlotData;
         neighbours = sortedDistancesPerSample;
+        if (neighbourSample is not null && !points.ContainsKey(neighbourSample))
+        {
+            neighbourSample = null;
+        }
 
         emptyMessage.IsVisible = points.Count == 0;
         RenderPlot(autoScale: true);
     }
 
-    public void SetSelectedSample(FileIdentifier? sample, bool showNeighbours)
+    public void SetSelectedSample(FileIdentifier? sample, bool setNeighbourAnchor)
     {
         selectedSample = sample;
-        this.showNeighbours = showNeighbours;
+        if (setNeighbourAnchor)
+        {
+            neighbourSample = sample;
+        }
+
         RenderPlot();
     }
 
@@ -133,12 +142,13 @@ public sealed class CenterArea2DPlot : Border
                 label.OffsetY = -5;
             }
 
+            if (neighbourSample is not null)
+            {
+                DrawNeighbours(neighbourSample);
+            }
+
             if (selectedSample is not null && points.TryGetValue(selectedSample, out var selected))
             {
-                if (showNeighbours)
-                {
-                    DrawNeighbours(selectedSample);
-                }
                 var highlight = plot.Plot.Add.Scatter(new[] { selected.x }, new[] { selected.y });
                 highlight.MarkerSize = 13;
                 highlight.LineWidth = 0;

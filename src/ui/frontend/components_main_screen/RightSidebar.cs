@@ -8,6 +8,10 @@ namespace _3SK.UI;
 public class RightSidebar : Sidebar
 {
     private readonly TextBlock selectionLabel;
+    private readonly TextBlock playbackStatus;
+    private readonly ToggleButton playbackButton;
+
+    public event Action<bool>? PlaybackRequested;
 
     public RightSidebar()
     {
@@ -24,7 +28,7 @@ public class RightSidebar : Sidebar
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
-        var playbackButton = new ToggleButton
+        playbackButton = new ToggleButton
         {
             Content = playbackGlyph,
             Width = 44,
@@ -32,6 +36,8 @@ public class RightSidebar : Sidebar
             IsEnabled = false,
             HorizontalAlignment = HorizontalAlignment.Center
         };
+        playbackButton.Click += (_, _) =>
+            PlaybackRequested?.Invoke(playbackButton.IsChecked == true);
         playbackButton.PropertyChanged += (_, args) =>
         {
             if (args.Property == ToggleButton.IsCheckedProperty)
@@ -39,7 +45,11 @@ public class RightSidebar : Sidebar
                 playbackGlyph.Text = playbackButton.IsChecked == true ? "Ⅱ" : "▶";
             }
         };
-        ToolTip.SetTip(playbackButton, "Start or stop playback (not available yet)");
+        ToolTip.SetTip(playbackButton, "Start or stop playback");
+        playbackStatus = new TextBlock
+        {
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        };
         var addFavoriteButton = new Button
         {
             Content = "Add to favorite group",
@@ -74,6 +84,7 @@ public class RightSidebar : Sidebar
                     {
                         Children = { playbackButton }
                     },
+                    playbackStatus,
                     new TextBlock { Text = "Metadata", FontWeight = Avalonia.Media.FontWeight.SemiBold },
                     new TextBlock
                     {
@@ -90,6 +101,15 @@ public class RightSidebar : Sidebar
     {
         selectionLabel.Text = sample is null
             ? "Select a point in the visualization."
-            : "A sample is selected. Playback, waveform and metadata require sample details from DataControl.";
+            : sample.FileName;
+        playbackButton.IsEnabled = sample is not null;
+        playbackButton.IsChecked = false;
+        playbackStatus.Text = string.Empty;
+    }
+
+    public void SetPlaybackState(bool isPlaying, string? message = null)
+    {
+        playbackButton.IsChecked = isPlaying;
+        // playbackStatus.Text = message ?? (isPlaying ? "Playing sample." : string.Empty);
     }
 }

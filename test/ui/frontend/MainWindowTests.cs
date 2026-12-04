@@ -37,12 +37,14 @@ public sealed class MainWindowTests
         AvaloniaTestSession.Dispatch(() =>
         {
             var topBar = new TopBar(new Dictionary<string, List<string>>());
-            var layout = Assert.IsType<Grid>(topBar.Child);
+            var topBarContent = Assert.IsType<Grid>(topBar.Child);
 
-            Assert.IsType<Button>(layout.Children[2]);
-            Assert.Equal(Grid.GetRow(layout.Children[0]), Grid.GetRow(layout.Children[2]));
-            Assert.Equal("★ Favorites", Assert.IsType<Button>(layout.Children[2]).Content);
-            var popup = Assert.IsType<Popup>(layout.Children[3]);
+            
+            Assert.IsType<Button>(topBarContent.Children[2]);
+
+            Assert.Equal(Grid.GetRow(topBarContent.Children[0]), Grid.GetRow(topBarContent.Children[2]));
+            Assert.Equal("★ Favorites", Assert.IsType<Button>(topBarContent.Children[2]).Content);
+            var popup = Assert.IsType<Popup>(topBarContent.Children[3]);
             Assert.False(popup.IsOpen);
             var popupBorder = Assert.IsType<Border>(popup.Child);
             var popupBackground = Assert.IsType<Avalonia.Media.SolidColorBrush>(popupBorder.Background);
