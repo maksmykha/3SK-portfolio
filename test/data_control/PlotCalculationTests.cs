@@ -211,4 +211,39 @@ public sealed class PlotCalculationTests
         Assert.Equal([2, 1, 0], rows[0]);
         Assert.Equal([8, 2.5, 0], rows[1]);
     }
+
+    [Fact]
+    public void NearestNeighboursKeepsClosestCandidates()
+    {
+        double[][] rows = [[0], [10], [3], [8], [1], [2]];
+
+        var neighbours = PlotCalculation.NearestNeighbours(rows, k: 3);
+
+        Assert.Equal(
+            [(4, 1.0), (5, 2.0), (2, 3.0)],
+            neighbours[0]);
+    }
+
+    [Fact]
+    public void NearestNeighboursReturnsEmptyListsForZeroK()
+    {
+        double[][] rows = [[0], [1], [2]];
+
+        var neighbours = PlotCalculation.NearestNeighbours(rows, k: 0);
+
+        Assert.Equal(rows.Length, neighbours.Length);
+        Assert.All(neighbours, row => Assert.Empty(row));
+    }
+
+    [Fact]
+    public void NearestNeighboursOrdersEqualDistancesByIndex()
+    {
+        double[][] rows = [[0], [-1], [1], [2]];
+
+        var neighbours = PlotCalculation.NearestNeighbours(rows, k: 2);
+
+        Assert.Equal(
+            [(1, 1.0), (2, 1.0)],
+            neighbours[0]);
+    }
 }
