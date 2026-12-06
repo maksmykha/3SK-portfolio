@@ -98,6 +98,14 @@ public static class PlotCalculation
 
         var result = new (int Index, double Distance)[n][];
 
+        // Ohne angeforderte Nachbarn ist keine Distanzberechnung notwendig
+        if (k == 0)
+        {
+            Array.Fill(result, Array.Empty<(int Index, double Distance)>());
+
+            return result;
+        }
+
         // Ermöglicht den Abbruch der parallelen Nachbarberechnung.
         var options = new ParallelOptions
         {
@@ -106,19 +114,48 @@ public static class PlotCalculation
 
         Parallel.For(0, n, options, i =>
         {
-            result[i] = Enumerable.Range(0, n)
-                .Where(j => j != i)
-                .Select(j =>
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
+            // Behält nur die k nächsten Nachbarn des aktuellen Samples
+            var nearest = new PriorityQueue<
+                (int Index, double Distance),
+                (double NegativeDistance, int NegativeIndex)>();
 
-                    return (
-                        Index: j,
-                        Distance: EuclideanDistance(rows[i], rows[j]));
-                })
-                .OrderBy(neighbour => neighbour.Distance)
-                .Take(k)
-                .ToArray();
+            for (var j = 0; j < n; j++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // Ein Sample ist nicht sein eigener Nachbar
+                if (i == j)
+                {
+                    continue;
+                }
+
+                var distance = EuclideanDistance(rows[i], rows[j]);
+
+                var neighbour = (Index: j, Distance: distance);
+                var priority = (-distance, -j);
+
+                if (nearest.Count < k)
+                {
+                    nearest.Enqueue(neighbour, priority);
+                }
+                else
+                {
+                    // Verwirft den am weitesten entfernten Kandidaten
+                    nearest.EnqueueDequeue(neighbour, priority);
+                }
+            }
+
+            // Übernimmt die Nachbarn in aufsteigender Distanzreihenfolge
+            var neighbours = new (int Index, double Distance)[nearest.Count];
+
+            for (var index = neighbours.Length - 1; index >= 0; index--)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                neighbours[index] = nearest.Dequeue();
+            }
+
+            result[i] = neighbours;
         });
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -147,6 +184,11 @@ public static class PlotCalculation
         if (rows.Length == 1)
         {
             return new[] { (0.0, 0.0) };
+        }
+        // Identische Feature-Vektoren besitzen keine unterscheidbare Struktur
+        if (rows.All(row => row.SequenceEqual(rows[0])))
+        {
+            return new (double x, double y)[rows.Length];
         }
 
         // Bei zwei Samples entspricht der Abstand im Plot ihrem euklidischen Abstand.
