@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.Threading;
 
 namespace _3SK.UI;
 
@@ -20,6 +21,7 @@ public sealed class TopBar : Border
     private readonly Button favoritesButton;
     private readonly Popup favoritesPopup;
     private readonly TextBlock groupCountLabel;
+    private long searchStatusGeneration;
     private Dictionary<string, List<string>> groups;
     private string? activeFavoriteGroup;
 
@@ -267,7 +269,24 @@ public sealed class TopBar : Border
         SetFavoriteGroups(favoriteGroups);
     }
 
-    public void SetSearchResult(string message) => searchStatus.Text = message;
+    public void SetSearchResult(string message)
+    {
+        searchStatus.Text = message;
+        var generation = ++searchStatusGeneration;
+        _ = ClearSearchStatusAsync(generation);
+    }
+
+    private async Task ClearSearchStatusAsync(long generation)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (generation == searchStatusGeneration)
+            {
+                searchStatus.Text = string.Empty;
+            }
+        });
+    }
 
     public void SetFavoriteGroups(Dictionary<string, List<string>> favoriteGroups)
     {
