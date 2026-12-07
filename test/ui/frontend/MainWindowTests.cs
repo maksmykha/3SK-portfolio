@@ -58,7 +58,7 @@ public sealed class MainWindowTests
             var sidebar = new RightSidebar();
             var scrollViewer = Assert.IsType<ScrollViewer>(sidebar.Child);
             var content = Assert.IsType<StackPanel>(scrollViewer.Content);
-            var playbackRow = Assert.IsType<Grid>(content.Children[3]);
+            var playbackRow = Assert.IsType<Grid>(content.Children[4]);
             var playbackButton = Assert.IsType<ToggleButton>(Assert.Single(playbackRow.Children));
 
             Assert.Equal(HorizontalAlignment.Center, playbackButton.HorizontalAlignment);

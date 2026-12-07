@@ -88,6 +88,15 @@ public sealed class MainScreen : UserControl
         rightSidebar.SetSelectedSample(sample);
     }
 
+    public void SetSampleMetadata(SampleMetadata? metadata, string? errorMessage = null) =>
+        rightSidebar.SetSampleMetadata(metadata, errorMessage);
+
+    public void SetWaveform(float[]? amplitudes, TimeSpan? duration) =>
+        rightSidebar.SetWaveform(amplitudes, duration);
+
+    public void SetWaveformError(string message) =>
+        rightSidebar.SetWaveformError(message);
+
     public void SetPlaybackState(bool isPlaying, string? message = null) =>
         rightSidebar.SetPlaybackState(isPlaying, message);
 

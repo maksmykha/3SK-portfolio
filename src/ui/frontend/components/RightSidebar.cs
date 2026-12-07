@@ -2,7 +2,6 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia;
-using Avalonia.Threading;
 using _3SK.DATA_CONTROL;
 
 namespace _3SK.UI;
@@ -13,7 +12,11 @@ public class RightSidebar : Sidebar
     private readonly ToggleButton playbackButton;
     private readonly WaveformView waveformView;
     private readonly TextBlock waveformStatus;
-    private long waveformGeneration;
+    private readonly TextBlock waveformLength;
+    private readonly TextBox metadataPath;
+    private readonly TextBlock metadataSize;
+    private readonly TextBlock metadataModified;
+    private readonly TextBlock metadataStatus;
 
     public event Action<bool>? PlaybackRequested;
 
@@ -63,12 +66,51 @@ public class RightSidebar : Sidebar
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             IsHitTestVisible = false
         };
+        waveformLength = new TextBlock
+        {
+            Text = "Sample length unavailable.",
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        metadataPath = new TextBox
+        {
+            IsReadOnly = true,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            AcceptsReturn = true,
+            MinHeight = 44,
+            MaxHeight = 80,
+            Background = Avalonia.Media.Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(0),
+            CaretBrush = Avalonia.Media.Brushes.Transparent
+        };
+        ToolTip.SetTip(metadataPath, "Select the path and copy it with Ctrl+C.");
+        metadataSize = new TextBlock();
+        metadataModified = new TextBlock();
+        metadataStatus = new TextBlock
+        {
+            Text = "Select a sample to display its metadata.",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        };
+        var metadataPanel = new StackPanel
+        {
+            Spacing = 4,
+            Children =
+            {
+                new TextBlock { Text = "Path", FontWeight = Avalonia.Media.FontWeight.SemiBold },
+                metadataPath,
+                new TextBlock { Text = "File size", FontWeight = Avalonia.Media.FontWeight.SemiBold },
+                metadataSize,
+                new TextBlock { Text = "Last modified", FontWeight = Avalonia.Media.FontWeight.SemiBold },
+                metadataModified,
+                metadataStatus
+            }
+        };
         var addFavoriteButton = new Button
         {
             Content = "Add to favorite group",
             IsEnabled = false
         };
-        ToolTip.SetTip(addFavoriteButton, "Sample details and a stable sample identifier are not provided yet.");
+        ToolTip.SetTip(addFavoriteButton, "Favorite groups are not available yet.");
 
         Child = new ScrollViewer
         {
@@ -95,17 +137,14 @@ public class RightSidebar : Sidebar
                             }
                         }
                     },
+                    waveformLength,
                     new Grid
                     {
                         Children = { playbackButton }
                     },
                     playbackStatus,
                     new TextBlock { Text = "Metadata", FontWeight = Avalonia.Media.FontWeight.SemiBold },
-                    new TextBlock
-                    {
-                        Text = "Sample metadata will be shown when it is included in the DataControl-to-UI data.",
-                        TextWrapping = Avalonia.Media.TextWrapping.Wrap
-                    },
+                    metadataPanel,
                     addFavoriteButton
                 }
             }
@@ -120,8 +159,14 @@ public class RightSidebar : Sidebar
         playbackButton.IsEnabled = sample is not null;
         playbackButton.IsChecked = false;
         playbackStatus.Text = string.Empty;
+        metadataPath.Text = string.Empty;
+        metadataSize.Text = string.Empty;
+        metadataModified.Text = string.Empty;
+        metadataStatus.Text = sample is null
+            ? "Select a sample to display its metadata."
+            : "Loading metadata...";
+        waveformLength.Text = sample is null ? "Sample length unavailable." : "Loading sample length...";
 
-        var generation = ++waveformGeneration;
         waveformView.SetAmplitudes(null);
         if (sample is null)
         {
@@ -130,7 +175,34 @@ public class RightSidebar : Sidebar
         }
 
         waveformStatus.Text = "Loading waveform...";
-        _ = LoadWaveformAsync(sample.FullPath, generation);
+    }
+
+    public void SetSampleMetadata(SampleMetadata? metadata, string? errorMessage = null)
+    {
+        metadataPath.Text = metadata?.FullPath ?? string.Empty;
+        metadataSize.Text = metadata is null ? string.Empty : $"{metadata.Length:N0} bytes";
+        metadataModified.Text = metadata is null
+            ? string.Empty
+            : metadata.LastWriteTimeUtc.ToLocalTime().ToString("g");
+        metadataStatus.Text = metadata is null
+            ? errorMessage is null ? "Metadata unavailable." : $"Metadata unavailable: {errorMessage}"
+            : string.Empty;
+    }
+
+    public void SetWaveform(float[]? amplitudes, TimeSpan? duration)
+    {
+        waveformView.SetAmplitudes(amplitudes);
+        waveformStatus.Text = string.Empty;
+        waveformLength.Text = duration is null
+            ? "Sample length unavailable."
+            : $"Sample length: {duration.Value.TotalSeconds:0.##} s";
+    }
+
+    public void SetWaveformError(string message)
+    {
+        waveformView.SetAmplitudes(null);
+        waveformStatus.Text = $"Waveform unavailable: {message}";
+        waveformLength.Text = "Sample length unavailable.";
     }
 
     public void SetPlaybackState(bool isPlaying, string? message = null)
@@ -139,39 +211,4 @@ public class RightSidebar : Sidebar
         // playbackStatus.Text = message ?? (isPlaying ? "Playing sample." : string.Empty);
     }
 
-    private async Task LoadWaveformAsync(string path, long generation)
-    {
-        try
-        {
-            var amplitudes = await Task.Run(() => WaveformReader.Read(path)).ConfigureAwait(false);
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (generation != waveformGeneration)
-                {
-                    return;
-                }
-
-                waveformView.SetAmplitudes(amplitudes);
-                waveformStatus.Text = string.Empty;
-            });
-        }
-        catch (Exception exception) when (
-            exception is IOException
-            or InvalidDataException
-            or UnauthorizedAccessException
-            or NotSupportedException
-            or ArgumentException)
-        {
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (generation != waveformGeneration)
-                {
-                    return;
-                }
-
-                waveformView.SetAmplitudes(null);
-                waveformStatus.Text = $"Waveform unavailable: {exception.Message}";
-            });
-        }
-    }
 }

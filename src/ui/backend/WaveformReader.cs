@@ -10,7 +10,7 @@ internal static class WaveformReader
     private const ushort FloatEncoding = 3;
     private const ushort ExtensibleEncoding = 0xFFFE;
 
-    public static float[] Read(string path)
+    public static WaveformData Read(string path)
     {
         using var stream = File.OpenRead(path);
         using var reader = new BinaryReader(stream, Encoding.ASCII, leaveOpen: true);
@@ -70,7 +70,11 @@ internal static class WaveformReader
             throw new InvalidDataException("The WAVE sample is missing its format or audio data.");
         }
 
-        return ReadAmplitudes(stream, dataOffset, dataSize, format.Value);
+        var waveFormat = format.Value;
+        var amplitudes = ReadAmplitudes(stream, dataOffset, dataSize, waveFormat);
+        var frameCount = dataSize / waveFormat.BlockAlign;
+        var duration = TimeSpan.FromSeconds((double)frameCount / waveFormat.SampleRate);
+        return new WaveformData(amplitudes, duration);
     }
 
     private static float[] ReadAmplitudes(
@@ -179,8 +183,13 @@ internal static class WaveformReader
         var formatData = reader.ReadBytes((int)Math.Min(chunkSize, 40u));
         var encoding = BinaryPrimitives.ReadUInt16LittleEndian(formatData.AsSpan(0, 2));
         var channels = BinaryPrimitives.ReadUInt16LittleEndian(formatData.AsSpan(2, 2));
+        var sampleRate = BinaryPrimitives.ReadUInt32LittleEndian(formatData.AsSpan(4, 4));
         var blockAlign = BinaryPrimitives.ReadUInt16LittleEndian(formatData.AsSpan(12, 2));
         var bitsPerSample = BinaryPrimitives.ReadUInt16LittleEndian(formatData.AsSpan(14, 2));
+        if (sampleRate == 0)
+        {
+            throw new InvalidDataException("The WAVE sample has an invalid sample rate.");
+        }
 
         if (encoding == ExtensibleEncoding)
         {
@@ -192,7 +201,7 @@ internal static class WaveformReader
             encoding = BinaryPrimitives.ReadUInt16LittleEndian(formatData.AsSpan(24, 2));
         }
 
-        return new WaveFormat(encoding, channels, blockAlign, bitsPerSample);
+        return new WaveFormat(encoding, channels, sampleRate, blockAlign, bitsPerSample);
     }
 
     private static string ReadFourCc(BinaryReader reader)
@@ -212,6 +221,7 @@ internal static class WaveformReader
     private readonly record struct WaveFormat(
         ushort Encoding,
         ushort Channels,
+        uint SampleRate,
         ushort BlockAlign,
         ushort BitsPerSample);
 }

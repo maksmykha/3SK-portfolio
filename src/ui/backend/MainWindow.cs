@@ -16,6 +16,7 @@ public class MainWindow : Window
     private Dictionary<FileIdentifier, (double x, double y)> points = new();
     private FileIdentifier? selectedSample;
     private long playbackGeneration;
+    private long sampleDetailsGeneration;
 
     public MainWindow(ChannelReader<IDataControl2UI> _datacontrol2ui,
                       ChannelWriter<IUI2DataControl> _ui2datacontrol)
@@ -115,9 +116,83 @@ public class MainWindow : Window
         StopPlayback();
         selectedSample = sample;
         mainScreen.SetSelectedSample(sample, setNeighbourAnchor);
+        var generation = ++sampleDetailsGeneration;
+        if (sample is not null)
+        {
+            _ = LoadSampleMetadataAsync(sample.FullPath, generation);
+            _ = LoadWaveformAsync(sample.FullPath, generation);
+        }
+
         if (playSample && sample is not null)
         {
             StartPlayback(sample);
+        }
+    }
+
+    private async Task LoadSampleMetadataAsync(string path, long generation)
+    {
+        try
+        {
+            var metadata = await Task.Run(() =>
+            {
+                var file = new FileInfo(path);
+                file.Refresh();
+                return file.Exists
+                    ? new SampleMetadata(file.FullName, file.Length, file.LastWriteTimeUtc)
+                    : null;
+            }).ConfigureAwait(false);
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (generation == sampleDetailsGeneration)
+                {
+                    mainScreen.SetSampleMetadata(metadata);
+                }
+            });
+        }
+        catch (Exception exception) when (
+            exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or NotSupportedException)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (generation == sampleDetailsGeneration)
+                {
+                    mainScreen.SetSampleMetadata(null, exception.Message);
+                }
+            });
+        }
+    }
+
+    private async Task LoadWaveformAsync(string path, long generation)
+    {
+        try
+        {
+            var waveform = await Task.Run(() => WaveformReader.Read(path)).ConfigureAwait(false);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (generation == sampleDetailsGeneration)
+                {
+                    mainScreen.SetWaveform(waveform.Amplitudes, waveform.Duration);
+                }
+            });
+        }
+        catch (Exception exception) when (
+            exception is IOException
+            or InvalidDataException
+            or UnauthorizedAccessException
+            or NotSupportedException
+            or ArgumentException)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (generation == sampleDetailsGeneration)
+                {
+                    mainScreen.SetWaveformError(exception.Message);
+                }
+            });
         }
     }
 
