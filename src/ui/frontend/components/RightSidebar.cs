@@ -1,6 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Platform.Storage;
 using Avalonia;
 using _3SK.DATA_CONTROL;
 
@@ -10,6 +12,8 @@ public class RightSidebar : Sidebar
     private readonly TextBlock selectionLabel;
     private readonly TextBlock playbackStatus;
     private readonly ToggleButton playbackButton;
+    private readonly Border sampleDragSource;
+    private readonly TextBlock dragStatus;
     private readonly WaveformView waveformView;
     private readonly TextBlock waveformStatus;
     private readonly TextBlock waveformLength;
@@ -17,6 +21,8 @@ public class RightSidebar : Sidebar
     private readonly TextBlock metadataSize;
     private readonly TextBlock metadataModified;
     private readonly TextBlock metadataStatus;
+    private IStorageFile? selectedSampleFile;
+    private long sampleFileGeneration;
 
     public event Action<bool>? PlaybackRequested;
 
@@ -25,7 +31,49 @@ public class RightSidebar : Sidebar
         selectionLabel = new TextBlock
         {
             Text = "Select a point in the visualization.",
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var dragGlyph = new TextBlock
+        {
+            Text = "⧉",
+            FontSize = 20,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        sampleDragSource = new Border
+        {
+            Padding = new Thickness(8, 6),
+            BorderThickness = new Thickness(1),
+            BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+            CornerRadius = new CornerRadius(4),
+            IsEnabled = false,
+            Child = new Grid
+            {
+                ColumnDefinitions =
+                {
+                    new ColumnDefinition(new GridLength(1, GridUnitType.Star)),
+                    new ColumnDefinition(GridLength.Auto)
+                },
+                Children =
+                {
+                    selectionLabel,
+                    dragGlyph
+                }
+            }
+        };
+        Grid.SetColumn(dragGlyph, 1);
+        ToolTip.SetTip(sampleDragSource, "Drag the sample to another app");
+        sampleDragSource.PointerPressed += StartSampleDrag;
+        dragStatus = new TextBlock
+        {
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            IsVisible = false
+        };
+        var selectionPanel = new StackPanel
+        {
+            Spacing = 4,
+            Children = { sampleDragSource, dragStatus }
         };
 
         var playbackGlyph = new TextBlock
@@ -121,7 +169,7 @@ public class RightSidebar : Sidebar
                 Children =
                 {
                     new TextBlock { Text = "Selected sample", FontSize = 18, FontWeight = Avalonia.Media.FontWeight.SemiBold },
-                    selectionLabel,
+                    selectionPanel,
                     new Border
                     {
                         MinHeight = 180,
@@ -153,9 +201,14 @@ public class RightSidebar : Sidebar
 
     public void SetSelectedSample(FileIdentifier? sample)
     {
+        selectedSampleFile = null;
+        var generation = ++sampleFileGeneration;
         selectionLabel.Text = sample is null
             ? "Select a point in the visualization."
             : sample.FileName;
+        sampleDragSource.IsEnabled = sample is not null;
+        dragStatus.Text = string.Empty;
+        dragStatus.IsVisible = false;
         playbackButton.IsEnabled = sample is not null;
         playbackButton.IsChecked = false;
         playbackStatus.Text = string.Empty;
@@ -175,6 +228,93 @@ public class RightSidebar : Sidebar
         }
 
         waveformStatus.Text = "Loading waveform...";
+        dragStatus.Text = "Preparing sample for drag...";
+        dragStatus.IsVisible = true;
+        _ = ResolveSampleFileAsync(sample.FullPath, generation);
+    }
+
+    private async void StartSampleDrag(object? sender, PointerPressedEventArgs args)
+    {
+        if (!args.GetCurrentPoint(sampleDragSource).Properties.IsLeftButtonPressed
+            || !sampleDragSource.IsEnabled)
+        {
+            return;
+        }
+
+        try
+        {
+            if (selectedSampleFile is null)
+            {
+                ShowDragError("The sample file is still being prepared or is unavailable.");
+                return;
+            }
+
+            dragStatus.Text = string.Empty;
+            dragStatus.IsVisible = false;
+            var transfer = new DataTransfer();
+            transfer.Add(DataTransferItem.CreateFile(selectedSampleFile));
+            await DragDrop.DoDragDropAsync(args, transfer, DragDropEffects.Copy);
+        }
+        catch (Exception exception) when (
+            exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or NotSupportedException
+            or InvalidOperationException)
+        {
+            ShowDragError($"Could not drag sample: {exception.Message}");
+        }
+    }
+
+    private async Task ResolveSampleFileAsync(string path, long generation)
+    {
+        try
+        {
+            var storageProvider = TopLevel.GetTopLevel(sampleDragSource)?.StorageProvider;
+            if (storageProvider is null)
+            {
+                if (generation == sampleFileGeneration)
+                {
+                    ShowDragError("File drag-and-drop is unavailable.");
+                }
+
+                return;
+            }
+
+            var file = await storageProvider.TryGetFileFromPathAsync(path);
+            if (generation != sampleFileGeneration)
+            {
+                return;
+            }
+
+            selectedSampleFile = file;
+            if (file is null)
+            {
+                ShowDragError("The selected sample file could not be opened.");
+                return;
+            }
+
+            dragStatus.Text = string.Empty;
+            dragStatus.IsVisible = false;
+        }
+        catch (Exception exception) when (
+            exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or NotSupportedException
+            or InvalidOperationException)
+        {
+            if (generation == sampleFileGeneration)
+            {
+                ShowDragError($"Could not prepare sample for drag: {exception.Message}");
+            }
+        }
+    }
+
+    private void ShowDragError(string message)
+    {
+        dragStatus.Text = message;
+        dragStatus.IsVisible = true;
     }
 
     public void SetSampleMetadata(SampleMetadata? metadata, string? errorMessage = null)

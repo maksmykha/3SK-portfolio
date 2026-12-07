@@ -20,13 +20,37 @@ public sealed class RightSidebarPlaybackTests
 
             var content = Assert.IsType<StackPanel>(
                 Assert.IsType<ScrollViewer>(sidebar.Child).Content);
-            Assert.Equal("kick.wav", Assert.IsType<TextBlock>(content.Children[1]).Text);
+            var sampleSelection = Assert.IsType<StackPanel>(content.Children[1]);
+            var dragSource = Assert.IsType<Border>(sampleSelection.Children[0]);
+            var dragContents = Assert.IsType<Grid>(dragSource.Child);
+            Assert.Equal("kick.wav", Assert.IsType<TextBlock>(dragContents.Children[0]).Text);
+            Assert.Equal("⧉", Assert.IsType<TextBlock>(dragContents.Children[1]).Text);
+            Assert.True(dragSource.IsEnabled);
             var waveformBorder = Assert.IsType<Border>(content.Children[2]);
             var waveformStatus = Assert.IsType<TextBlock>(
                 Assert.IsType<Grid>(waveformBorder.Child).Children[1]);
             Assert.Equal("Loading waveform...", waveformStatus.Text);
             Assert.True(Assert.IsType<ToggleButton>(
                 Assert.IsType<Grid>(content.Children[4]).Children[0]).IsEnabled);
+        });
+
+    [Fact]
+    public Task DragSourceIsDisabledWhenNoSampleIsSelected() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var sidebar = new RightSidebar();
+            var content = Assert.IsType<StackPanel>(
+                Assert.IsType<ScrollViewer>(sidebar.Child).Content);
+            var selectionPanel = Assert.IsType<StackPanel>(content.Children[1]);
+            var dragSource = Assert.IsType<Border>(selectionPanel.Children[0]);
+
+            Assert.False(dragSource.IsEnabled);
+
+            sidebar.SetSelectedSample(new FileIdentifier { FullPath = @"C:\samples\kick.wav" });
+            Assert.True(dragSource.IsEnabled);
+
+            sidebar.SetSelectedSample(null);
+            Assert.False(dragSource.IsEnabled);
         });
 
     [Fact]
