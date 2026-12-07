@@ -55,7 +55,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         {
             if (settings.LastSampleRoot is { } lastSampleRoot)
             {
-                await OpenSampleRoot(lastSampleRoot, cancellationToken);
+                await KeepRunningOnError("Öffnen des letzten Sample-Ordners", () => OpenSampleRoot(lastSampleRoot, cancellationToken), cancellationToken);
             }
 
             await ReactToCommunicationFromUI(cancellationToken);
@@ -98,11 +98,11 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                 // Nur unser Timeout hat abgebrochen, nicht der Aufrufer: Rescan ist fällig
                 if (persistentData.SampleRoot is { } sampleRoot)
                 {
-                    await RescanSampleRoot(sampleRoot, cancellationToken);
+                    await KeepRunningOnError("Rescan", () => RescanSampleRoot(sampleRoot, cancellationToken), cancellationToken);
                 }
 
                 nextRescan = DateTime.UtcNow + RescanInterval;
-                await SendPlotUpdateIfDataChanged(cancellationToken);
+                await KeepRunningOnError("Plot-Update", () => SendPlotUpdateIfDataChanged(cancellationToken), cancellationToken);
                 continue;
             }
 
@@ -114,11 +114,26 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
             while (ui2datacontrol.TryRead(out var message))
             {
-                await HandleMessageFromUI(message, cancellationToken);
+                await KeepRunningOnError(message.GetType().Name, () => HandleMessageFromUI(message, cancellationToken), cancellationToken);
             }
 
             // Erst wenn alle wartenden Nachrichten abgearbeitet sind, damit bei vielen Änderungen nur einmal gerechnet wird
-            await SendPlotUpdateIfDataChanged(cancellationToken);
+            await KeepRunningOnError("Plot-Update", () => SendPlotUpdateIfDataChanged(cancellationToken), cancellationToken);
+        }
+    }
+
+    // Ein Fehler bei einer einzelnen Nachricht (z. B. eine Exception aus UMAP) soll nicht die ganze
+    // Speicherverwaltung beenden: Run() läuft per Task.Run, die Exception würde dort unbemerkt verschwinden
+    // und die UI bekäme nie wieder eine Antwort. Ein Abbruch von außen beendet die Schleife weiterhin.
+    private static async Task KeepRunningOnError(string what, Func<Task> action, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            Console.WriteLine($"Fehler bei {what}, DataControl läuft weiter: {exception}");
         }
     }
 
@@ -297,6 +312,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         };
 
         var existingFiles = new HashSet<string>();
+        var filesToHash = new List<(string Path, SampleRecord Sample)>();
 
         foreach (var path in Directory.EnumerateFiles(
             sampleRoot.Path, "*.wav", enumerationOptions))
@@ -326,14 +342,21 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             // Dateien (known wurde oben neu angelegt) oder wenn die Datei beim letzten Mal nicht lesbar war
             if (known.ContentHash is null)
             {
-                known.ContentHash = await TryComputeContentHashAsync(
-                    file.FullName, cancellationToken);
-
-                if (known.ContentHash is not null)
-                {
-                    plotDataChanged = true;
-                }
+                filesToHash.Add((file.FullName, known));
             }
+        }
+
+        // Hashen ist durch das Lesen der Dateien begrenzt, mehrere Dateien gleichzeitig sind deutlich schneller,
+        // vor allem beim ersten Scan eines großen Ordners. Jede Aufgabe schreibt nur in ihren eigenen
+        // SampleRecord, der restliche Zustand wird erst nach dem Warten wieder angefasst, daher keine Locks.
+        await Parallel.ForEachAsync(filesToHash, cancellationToken, async (file, token) =>
+        {
+            file.Sample.ContentHash = await TryComputeContentHashAsync(file.Path, token);
+        });
+
+        if (filesToHash.Any(file => file.Sample.ContentHash is not null))
+        {
+            plotDataChanged = true;
         }
 
         // Gelöschte Dateien entfernen
@@ -458,8 +481,24 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     // Speichert das Analyseergebnis einer Datei. Wird aufgerufen, sobald die Analyse ein Ergebnis zurückschickt.
     // Das Ergebnis gilt für alle Dateien mit demselben Inhalt.
     // TODO: Aus der Empfangsschleife aufrufen, sobald es die Antwort-Nachricht der Analyse gibt
-    public void StoreAnalysisResult(string fullPath, IReadOnlyDictionary<string, double[]> result)
+    //
+    // requestId: Id des AnalyseFileRequest, auf den die Analyse antwortet. Wurde die Datei geändert, während
+    // sie analysiert wurde, gibt es für sie inzwischen keinen oder einen neueren Auftrag. Das Ergebnis gehört
+    // dann zum alten Inhalt und darf nicht unter dem Hash des neuen gespeichert werden.
+    // Ohne requestId (nur in Tests) wird nicht geprüft.
+    public void StoreAnalysisResult(string fullPath, IReadOnlyDictionary<string, double[]> result, Guid? requestId = null)
     {
+        if (requestId is { } id)
+        {
+            if (!_sentRequests.TryGetValue(fullPath, out var request) || request.RequestId != id)
+            {
+                Console.WriteLine($"Veraltetes Analyseergebnis ignoriert: {fullPath}");
+                return;
+            }
+
+            _sentRequests.Remove(fullPath);
+        }
+
         if (!persistentData.Samples.TryGetValue(fullPath, out var sample) || sample.ContentHash is null)
         {
             Console.WriteLine($"Ergebnis für unbekannte Datei ignoriert: {fullPath}");
