@@ -9,6 +9,8 @@ public sealed class TopBar : Border
 {
     private readonly TextBox searchInput;
     private readonly TextBlock searchStatus;
+    private readonly Button settingsButton;
+    private readonly Popup settingsPopup;
     private readonly TextBox groupNameInput;
     private readonly StackPanel groupList;
     private readonly Button favoritesButton;
@@ -28,6 +30,48 @@ public sealed class TopBar : Border
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = Avalonia.Media.TextWrapping.Wrap
         };
+        settingsButton = new Button
+        {
+            Content = "⚙",
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        ToolTip.SetTip(settingsButton, "Settings");
+        settingsPopup = new Popup
+        {
+            PlacementTarget = settingsButton,
+            Placement = PlacementMode.Bottom,
+            IsLightDismissEnabled = true,
+            Child = new Border
+            {
+                Width = 240,
+                Padding = new Thickness(16),
+                Margin = new Thickness(0, 6, 0, 0),
+                Background = ThemeResources.GetOpaqueSurfaceBrush(),
+                BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Child = new StackPanel
+                {
+                    Spacing = 8,
+                    Children =
+                    {
+                        new TextBlock
+                        {
+                            Text = "Settings",
+                            FontSize = 16,
+                            FontWeight = Avalonia.Media.FontWeight.SemiBold
+                        },
+                        new TextBlock
+                        {
+                            Text = "Settings will be available here later.",
+                            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                            Foreground = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush")
+                        }
+                    }
+                }
+            }
+        };
+        settingsButton.Click += (_, _) => settingsPopup.IsOpen = !settingsPopup.IsOpen;
         groupNameInput = new TextBox { PlaceholderText = "e.g. Warm pads", MinWidth = 180 };
         groupList = new StackPanel { Spacing = 6 };
         groupCountLabel = new TextBlock
@@ -141,20 +185,24 @@ public sealed class TopBar : Border
         Child = new Grid
         {
             Margin = new Thickness(12, 8),
-            ColumnDefinitions = new ColumnDefinitions("*, Auto, Auto"),
+            ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto, Auto"),
             ColumnSpacing = 12,
             Children =
             {
+                settingsButton,
+                settingsPopup,
                 searchArea,
                 searchStatus,
                 favoritesButton,
                 favoritesPopup
             }
         };
-        Grid.SetColumn(searchArea, 0);
-        Grid.SetColumn(searchStatus, 1);
-        Grid.SetColumn(favoritesButton, 2);
-        Grid.SetColumn(favoritesPopup, 2);
+        Grid.SetColumn(settingsButton, 0);
+        Grid.SetColumn(settingsPopup, 0);
+        Grid.SetColumn(searchArea, 1);
+        Grid.SetColumn(searchStatus, 2);
+        Grid.SetColumn(favoritesButton, 3);
+        Grid.SetColumn(favoritesPopup, 3);
 
         SetFavoriteGroups(favoriteGroups);
     }

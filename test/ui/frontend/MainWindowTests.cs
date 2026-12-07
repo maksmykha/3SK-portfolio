@@ -39,16 +39,37 @@ public sealed class MainWindowTests
             var topBar = new TopBar(new Dictionary<string, List<string>>());
             var topBarContent = Assert.IsType<Grid>(topBar.Child);
 
-            
-            Assert.IsType<Button>(topBarContent.Children[2]);
+            Assert.IsType<Button>(topBarContent.Children[4]);
 
-            Assert.Equal(Grid.GetRow(topBarContent.Children[0]), Grid.GetRow(topBarContent.Children[2]));
-            Assert.Equal("★ Favorites", Assert.IsType<Button>(topBarContent.Children[2]).Content);
-            var popup = Assert.IsType<Popup>(topBarContent.Children[3]);
+            Assert.Equal(Grid.GetRow(topBarContent.Children[2]), Grid.GetRow(topBarContent.Children[4]));
+            Assert.Equal("★ Favorites", Assert.IsType<Button>(topBarContent.Children[4]).Content);
+            var popup = Assert.IsType<Popup>(topBarContent.Children[5]);
             Assert.False(popup.IsOpen);
             var popupBorder = Assert.IsType<Border>(popup.Child);
             var popupBackground = Assert.IsType<Avalonia.Media.SolidColorBrush>(popupBorder.Background);
             Assert.Equal(255, popupBackground.Color.A);
+        });
+
+    [Fact]
+    public Task SettingsButtonAtLeftOpensPlaceholderPopup() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var topBar = new TopBar(new Dictionary<string, List<string>>());
+            var topBarContent = Assert.IsType<Grid>(topBar.Child);
+            var settingsButton = Assert.IsType<Button>(topBarContent.Children[0]);
+            var popup = Assert.IsType<Popup>(topBarContent.Children[1]);
+            var popupContent = Assert.IsType<StackPanel>(Assert.IsType<Border>(popup.Child).Child);
+
+            Assert.Equal("⚙", settingsButton.Content);
+            Assert.False(popup.IsOpen);
+            Assert.Equal("Settings", Assert.IsType<TextBlock>(popupContent.Children[0]).Text);
+            Assert.Equal(
+                "Settings will be available here later.",
+                Assert.IsType<TextBlock>(popupContent.Children[1]).Text);
+
+            settingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Assert.True(popup.IsOpen);
         });
 
     [Fact]
