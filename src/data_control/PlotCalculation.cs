@@ -11,6 +11,8 @@ public static class PlotCalculation
 {
     // Legt die Ergebnisse aller Samples als Matrix ab: eine Zeile pro Sample, die Features nach Namen
     // sortiert hintereinander. Fehlt ein Feature oder ist es kürzer als bei anderen Samples, wird mit 0 aufgefüllt.
+    // Die feste Sortierung (Ordinal, unabhängig von der Spracheinstellung) sorgt dafür, dass jede Spalte
+    // bei allen Samples dasselbe Feature enthält.
     // featureWeights: Wichtung pro Feature-Name. Fehlende Features haben die Wichtung 1.
     public static (double[][] Rows, double[] ColumnWeights) BuildFeatureMatrix(
         IReadOnlyList<IReadOnlyDictionary<string, double[]>> results,
@@ -52,7 +54,9 @@ public static class PlotCalculation
         return (rows, columnWeights);
     }
 
-    // Bringt jede Spalte auf Mittelwert 0 und Varianz 1. Konstante Spalten werden zu 0.
+    // Bringt jede Spalte auf Mittelwert 0 und Varianz 1 (z-Standardisierung: https://de.wikipedia.org/wiki/Standardisierung_(Statistik)).
+    // Konstante Spalten werden zu 0. Der Schwellwert 1e-12 statt == 0 fängt Rundungsfehler ab,
+    // durch die eine konstante Spalte eine winzige Standardabweichung bekommen kann.
     public static void Standardize(double[][] rows)
     {
         if (rows.Length == 0)
@@ -72,7 +76,6 @@ public static class PlotCalculation
         }
     }
 
-    // Multipliziert jede Spalte mit ihrer Wichtung.
     public static void ApplyWeights(double[][] rows, double[] columnWeights)
     {
         foreach (var row in rows)
@@ -88,6 +91,11 @@ public static class PlotCalculation
     // Für jedes Sample die k nächsten anderen Samples (euklidischer Abstand), aufsteigend sortiert.
     // Statt einer vollen Distanzmatrix werden nur die Nachbarn behalten, damit der Speicherbedarf
     // bei vielen Samples nicht quadratisch wächst.
+    //
+    // Die Rechenzeit ist trotzdem O(n² · Features), weil jedes Paar verglichen wird. Für einige tausend Samples
+    // reicht das. Suchbäume wie ein KD-Baum bringen bei vielen Feature-Dimensionen kaum Vorteil
+    // (Fluch der Dimensionalität: https://de.wikipedia.org/wiki/Fluch_der_Dimensionalit%C3%A4t),
+    // erst bei sehr großen Bibliotheken wäre eine approximative Suche sinnvoll.
     public static (int Index, double Distance)[][] NearestNeighbours(
         double[][] rows, int k, CancellationToken cancellationToken = default)
     {
@@ -106,7 +114,6 @@ public static class PlotCalculation
             return result;
         }
 
-        // Ermöglicht den Abbruch der parallelen Nachbarberechnung.
         var options = new ParallelOptions
         {
             CancellationToken = cancellationToken
@@ -114,7 +121,10 @@ public static class PlotCalculation
 
         Parallel.For(0, n, options, i =>
         {
-            // Behält nur die k nächsten Nachbarn des aktuellen Samples
+            // Behält nur die k nächsten Nachbarn des aktuellen Samples. PriorityQueue gibt immer das Element mit
+            // der kleinsten Priorität zuerst heraus. Durch die negierte Distanz ist das der am weitesten entfernte
+            // Kandidat, der so als Erster verdrängt wird. Bei gleicher Distanz wird über den negierten
+            // Index der größere Index verdrängt, so ist das Ergebnis immer gleich.
             var nearest = new PriorityQueue<
                 (int Index, double Distance),
                 (double NegativeDistance, int NegativeIndex)>();
@@ -145,7 +155,8 @@ public static class PlotCalculation
                 }
             }
 
-            // Übernimmt die Nachbarn in aufsteigender Distanzreihenfolge
+            // Die Queue gibt den entferntesten zuerst heraus, deshalb wird das Array von hinten befüllt,
+            // damit es aufsteigend nach Distanz sortiert ist
             var neighbours = new (int Index, double Distance)[nearest.Count];
 
             for (var index = neighbours.Length - 1; index >= 0; index--)
@@ -168,6 +179,7 @@ public static class PlotCalculation
     
     // Projiziert die mehrdimensionalen Feature-Vektoren mittels UMAP auf zwei Dimensionen.
     // Die Reihenfolge der Samples bleibt erhalten, damit die Koordinaten den Dateien zugeordnet werden können.
+    // UMAP-Verfahren: https://arxiv.org/abs/1802.03426, verwendete Bibliothek: https://www.nuget.org/packages/UMAP
     public static (double x, double y)[] ReduceTo2D(double[][] rows, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -175,7 +187,8 @@ public static class PlotCalculation
         {
             return Array.Empty<(double x, double y)>();
         }
-        // beim programmieren immer über ausnahmefälle denken wenn die daten/variablen doch falschen ankmmen!!!!!!!!
+        // Sonderfälle vorab, weil UMAP dafür keine sinnvolle Projektion liefert:
+        // ohne Features, mit nur einem Sample oder wenn alle Vektoren gleich sind (alle Abstände 0) → Ursprung
         if (rows[0].Length == 0)
         {
             return new (double x, double y)[rows.Length];
@@ -185,13 +198,13 @@ public static class PlotCalculation
         {
             return new[] { (0.0, 0.0) };
         }
-        // Identische Feature-Vektoren besitzen keine unterscheidbare Struktur
         if (rows.All(row => row.SequenceEqual(rows[0])))
         {
             return new (double x, double y)[rows.Length];
         }
 
-        // Bei zwei Samples entspricht der Abstand im Plot ihrem euklidischen Abstand.
+        // Zwei Punkte lassen sich exakt in 2D darstellen, UMAP ist dafür nicht nötig:
+        // der Abstand im Plot entspricht ihrem euklidischen Abstand.
         if (rows.Length == 2)
         {
             var distance = EuclideanDistance(rows[0], rows[1]);
@@ -203,7 +216,9 @@ public static class PlotCalculation
             .Select(row => row.Select(value => (float)value).ToArray())
             .ToArray();
 
-        // Begrenzt die Nachbarschaftsgröße bei kleinen Sample-Bibliotheken.
+        // Anzahl Nachbarn, die UMAP pro Punkt betrachtet: klein = lokale Struktur, groß = globale Struktur.
+        // Mehr als n - 1 Nachbarn gibt es nicht, deshalb bei kleinen Bibliotheken begrenzt.
+        // TODO: Wahl von 13 begründen, der Default der UMAP-Referenzimplementierung ist 15
         const int defaultNeighbors = 13;
         var numberOfNeighbors = Math.Min(defaultNeighbors, rows.Length - 1);
 
@@ -213,7 +228,8 @@ public static class PlotCalculation
             dimensions: 2,
             numberOfNeighbors: numberOfNeighbors);
 
-        // Initialisiert die Projektion und ermittelt die Anzahl der Optimierungsdurchläufe.
+        // Schrittweise statt in einem Aufruf, damit zwischen den Optimierungsdurchläufen abgebrochen werden kann
+        // (z. B. wenn schon eine neuere Plot-Anfrage wartet)
         cancellationToken.ThrowIfCancellationRequested();
         var epochs = umap.InitializeFit(vectors);
 
@@ -223,7 +239,6 @@ public static class PlotCalculation
             umap.Step();
         }
 
-        // Wandelt das Embedding in das von DataControl erwartete Koordinatenformat um.
         return umap.GetEmbedding()
             .Select(point => (x: (double)point[0], y: (double)point[1]))
             .ToArray();

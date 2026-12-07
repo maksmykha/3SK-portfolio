@@ -5,26 +5,23 @@ using System.Security.Cryptography;
 namespace _3SK.DATA_CONTROL;
 
 /*
-    Grober Grundriss der Speicherverwaltung (siehe KomponentenKommunikation.md).
+    Speicherverwaltung, Design siehe 3SK-docu/Milestone3/KomponentenKommunikation.md und Softwaredesign.md.
 
     Alle Nachrichten werden nacheinander von genau einem Thread verarbeitet.
     Dadurch braucht der Zustand dieser Klasse keine Locks.
 
     Noch offen:
-    - Channels zur Analyse (Aufträge hin, Ergebnisse zurück), sobald die Contracts dafür feststehen
-    - Rescan des Sample-Ordners (inkl. Duplikaterkennung)
-    - Plot-Berechnung (standardisieren, wichten, UMAP, nächste Nachbarn)
+    - Antworten der Analyse empfangen (Contract AnalyseFileSucceeded/Failed fehlt noch)
+    - Duplikate und SamplesMetaData an die UI melden
 */
 public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                          ChannelWriter<IDataControl2UI>  datacontrol2ui,
                          ChannelWriter<AnalyseFileRequest>? toAnalysis = null,
                          string? dataDirectory = null) // Ordner für settings.json und die 3SK-Dateien, ohne Angabe %APPDATA%/3SK
 {
-    // DefaultDataDirectory ist der Ordner, in dem 3SK seine Daten speichert, wenn kein anderer angegeben wird.
     public static readonly string DefaultDataDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "3SK");
 
-    // Ordner, in dem settings.json und die 3SK-Dateien liegen. Wird beim Start aus dataDirectory oder DefaultDataDirectory gesetzt.
     private readonly string dataFolder = dataDirectory ?? DefaultDataDirectory;
 
     // Version der Analyse. Ändert sie sich, werden gespeicherte Ergebnisse verworfen und alle Samples neu analysiert.
@@ -37,6 +34,8 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     // 3SK-Datei des aktuell gewählten Sample-Ordners. Solange keiner gewählt ist, wird nichts gespeichert.
     private PersistentData persistentData = new();
 
+    // Verschickte, noch unbeantwortete Analyseaufträge pro Dateipfad. Verhindert, dass bei jedem Scan
+    // dieselbe Datei erneut angefordert wird, solange die Analyse noch läuft.
     private readonly Dictionary<string, AnalyseFileRequest> _sentRequests = new();
 
     // Letzte Plot-Anfrage der UI. Ändern sich die Daten, wird der Plot mit ihrer Wichtung neu berechnet.
@@ -54,7 +53,6 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
         try
         {
-            // Zuletzt gewählten Ordner mit seiner 3SK-Datei wieder öffnen
             if (settings.LastSampleRoot is { } lastSampleRoot)
             {
                 await OpenSampleRoot(lastSampleRoot, cancellationToken);
@@ -70,7 +68,9 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         }
     }
 
-    // Abstand, in dem der Sample-Root zusätzlich zu UpdateSampleRoot geprüft wird
+    // Findet Änderungen, über die die UI nichts weiß, z. B. im Explorer kopierte oder gelöschte Samples.
+    // Ein Scan vergleicht nur Größe und Änderungszeit und hasht nur geänderte Dateien, ist also auch
+    // bei großen Ordnern billig. Deshalb darf das Intervall kurz sein.
     private static readonly TimeSpan RescanInterval = TimeSpan.FromMinutes(5);
 
     // Verarbeitet die Nachrichten der UI nacheinander, bis die UI ihren Sender schließt.
@@ -85,6 +85,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             // Auf die nächste Nachricht warten, aber höchstens bis der nächste Rescan fällig ist
             using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var timeUntilRescan = nextRescan - DateTime.UtcNow;
+            // CancelAfter wirft bei negativer Zeit, war der Rescan schon fällig, also sofort abbrechen
             waitCancellation.CancelAfter(timeUntilRescan > TimeSpan.Zero ? timeUntilRescan : TimeSpan.Zero);
 
             bool channelIsOpen;
@@ -94,7 +95,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                // Rescan ist fällig
+                // Nur unser Timeout hat abgebrochen, nicht der Aufrufer: Rescan ist fällig
                 if (persistentData.SampleRoot is { } sampleRoot)
                 {
                     await RescanSampleRoot(sampleRoot, cancellationToken);
@@ -221,6 +222,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             return;
         }
 
+        // Die alte Bibliothek gibt es weder als Datei noch ist sie gerade geöffnet (ungespeichert): nichts umzuziehen
         if (!File.Exists(oldFile) && persistentData.File3SK != oldFile)
         {
             Console.WriteLine($"Keine 3SK-Datei für {oldSampleRoot} gefunden");
@@ -236,7 +238,8 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         var library = PersistentData.LoadOrCreate(oldFile);
         library.DiscardResultsIfAnalysisChanged(CurrentAnalysisVersion);
 
-        // Pfade der Samples vom alten auf den neuen Ordner umschreiben
+        // Pfade der Samples vom alten auf den neuen Ordner umschreiben. Verglichen wird mit angehängtem Trennzeichen,
+        // damit z. B. "D:\Samples2\Kick.wav" nicht als Datei in "D:\Samples" erkannt wird.
         var oldPrefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(oldSampleRoot.Path));
         var newPrefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(newSampleRoot.Path));
         var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
@@ -261,7 +264,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         File.Delete(oldFile);
         Console.WriteLine($"3SK-Datei von {oldSampleRoot} auf {newSampleRoot} übertragen");
 
-        // Neuen Ordner öffnen, damit direkt damit weitergearbeitet wird
+        // Wie OpenSampleRoot, aber ohne erneutes Laden: library ist schon die Bibliothek des neuen Ordners
         persistentData = library;
         _sentRequests.Clear();
         plotDataChanged = true;
@@ -272,8 +275,9 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     }
 
     
-    // Gleicht den Sample-Root mit den bekannten Samples ab: neue und geänderte Dateien werden eingetragen,
-    // gelöschte entfernt.
+    // Gleicht den Sample-Root mit den bekannten Samples ab: neue und geänderte Dateien werden eingetragen
+    // und gehasht, gelöschte und ihre nicht mehr benötigten Ergebnisse entfernt. Danach werden fehlende
+    // Analysen angefordert und die 3SK-Datei gespeichert.
     private async Task RescanSampleRoot(
         FolderPath? sampleRoot, CancellationToken cancellationToken)
     {
@@ -318,7 +322,8 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                 Console.WriteLine($"Neues oder geändertes Sample: {file.FullName}");
             }
 
-            // Hash nur berechnen, wenn noch keiner vorhanden ist
+            // Hashen liest die ganze Datei, deshalb nur, wenn noch keiner da ist: bei neuen oder geänderten
+            // Dateien (known wurde oben neu angelegt) oder wenn die Datei beim letzten Mal nicht lesbar war
             if (known.ContentHash is null)
             {
                 known.ContentHash = await TryComputeContentHashAsync(
@@ -354,7 +359,8 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             persistentData.AnalysisResults.Remove(hash);
         }
 
-        // Identische Samples anhand ihres Inhalts erkennen
+        // Identische Samples anhand ihres Inhalts erkennen (Feature 3)
+        // TODO: Duplikate an die UI melden statt nur zu loggen, dafür fehlt noch ein Contract
         var duplicates = persistentData.Samples
             .Where(sample => sample.Value.ContentHash is not null)
             .GroupBy(sample => sample.Value.ContentHash)
@@ -367,7 +373,6 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             Console.WriteLine($"Identische Samples: {string.Join(", ", paths)}");
         }
 
-        // Nur Samples ohne vorhandenes Analyseergebnis zur Analyse schicken
         await SendMissingAnalysisRequests(cancellationToken);
 
         // Nach jedem Scan speichern, damit bei einem Absturz nicht alles verloren ist
@@ -389,7 +394,8 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
         var pendingHashes = new HashSet<string>();
 
-        // Bereits verschickte Aufträge prüfen
+        // Aufträge zu gelöschten oder seitdem geänderten Dateien vergessen, die Antwort wäre veraltet.
+        // Die übrigen sind noch unterwegs, für ihre Inhalte wird nichts neu angefordert.
         foreach (var (path, request) in _sentRequests.ToArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -399,7 +405,6 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                 || sample.Length != request.Length
                 || sample.LastWriteTimeUtc != request.LastWriteTimeUtc)
             {
-                // Der Auftrag gehört zu einer gelöschten oder geänderten Datei
                 _sentRequests.Remove(path);
                 continue;
             }
@@ -416,13 +421,12 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                 continue;
             }
 
-            // Vorhandenes Analyseergebnis wiederverwenden
+            // Schon analysiert, oder derselbe Inhalt (Duplikat) ist bereits in Arbeit
             if (persistentData.AnalysisResults.ContainsKey(hash))
             {
                 continue;
             }
 
-            // Identische Inhalte nicht mehrfach zur Analyse schicken
             if (pendingHashes.Contains(hash))
             {
                 continue;
@@ -490,19 +494,21 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             .OrderBy(sample => sample.File)
             .ToArray();
 
-        // Übernimmt die von der UI gewählten Wichtungen
+        // Die Wichtungen der UI gelten pro Feature, BuildFeatureMatrix verteilt sie auf die Matrix-Spalten
         var (rows, columnWeights) = PlotCalculation.BuildFeatureMatrix(
             samples.Select(sample => sample.Result).ToArray(),
             request.Weights.FeatureWeights);
 
-        // Standardisiert die Features und wendet die Wichtungen an    
+        // Erst standardisieren, dann wichten: Sonst würden Features mit großem Wertebereich die Abstände
+        // dominieren, und die Wichtung der UI hätte kaum Einfluss
         PlotCalculation.Standardize(rows);
         PlotCalculation.ApplyWeights(rows, columnWeights);
 
-        // 2D-Koordinaten und Nachbarsuche sind unabhängig voneinander und laufen parallel.
+        // NearestNeighboursCount ist uint und kann größer als int.MaxValue sein
         var nearestNeighboursCount = (int)Math.Min(
             request.NearestNeighboursCount, int.MaxValue);
 
+        // 2D-Koordinaten und Nachbarsuche sind unabhängig voneinander und laufen parallel
         var coordinatesTask = Task.Run(
             () => PlotCalculation.ReduceTo2D(rows, cancellationToken),
             cancellationToken);
@@ -532,12 +538,16 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     {
         if (!datacontrol2ui.TryWrite(message))
         {
-            // if writing did not work, trying again or something else can be handled here
+            // Der Channel ist unbounded (Program.cs), TryWrite scheitert also nur, wenn er geschlossen ist,
+            // d. h. die UI beendet sich gerade. Erneut versuchen bringt dann nichts.
             Console.WriteLine($"Nachricht an die UI konnte nicht gesendet werden: {message.GetType().Name}");
         }
     }
 
 
+    // SHA256 des Dateiinhalts als Hex-String (Standard FIPS 180-4: https://doi.org/10.6028/NIST.FIPS.180-4).
+    // null, wenn die Datei gerade nicht lesbar ist (z. B. noch von einem anderen Programm geöffnet),
+    // dann wird es beim nächsten Scan erneut versucht.
     private static async Task<string?> TryComputeContentHashAsync(
         string path, CancellationToken cancellationToken)
     {

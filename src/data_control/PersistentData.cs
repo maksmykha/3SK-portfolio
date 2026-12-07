@@ -28,6 +28,8 @@ public class PersistentData
     public Dictionary<string, Dictionary<string, double[]>> AnalysisResults { get; set; } = new();
 
     // Pfad der 3SK-Datei für einen Sample-Ordner, z. B. <Datenordner>/libraries/3F9A1B2C4D5E6F70.3sk
+    // Der Pfad selbst taugt nicht als Dateiname (Sonderzeichen, Länge). Die ersten 16 Hex-Zeichen (64 Bit)
+    // des Hashes sind kurz und eine Kollision bei der Handvoll Ordner eines Nutzers praktisch ausgeschlossen.
     public static string FileFor(string dataDirectory, FolderPath sampleRoot)
     {
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(NormalizeFolderPath(sampleRoot.Path)));

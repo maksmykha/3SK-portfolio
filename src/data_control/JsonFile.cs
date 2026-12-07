@@ -50,7 +50,7 @@ internal static class JsonFile
     }
 
     // Sichert eine nicht lesbare Datei, bevor sie beim nächsten Speichern überschrieben wird,
-    // z. B. als data.3sk.defekt-20261204-153012. So lassen sich die Daten notfalls noch retten.
+    // z. B. als settings.json.defekt-20261204-153012. So lassen sich die Daten notfalls noch retten.
     private static void BackUpUnreadableFile(string file)
     {
         var backupFile = $"{file}.defekt-{DateTime.Now:yyyyMMdd-HHmmss}";
