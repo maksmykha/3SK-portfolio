@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using _3SK.CONTRACTS;
+using _3SK.UI;
 using System.Security.Cryptography;
 
 namespace _3SK.DATA_CONTROL;
@@ -171,8 +172,8 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
             case RequestUIState:
 
-                // TODO: settings.UIState mitschicken, sobald SendUIState einen UIState enthält
-                Send(new SendUIState());
+                // Beim ersten Start gibt es noch keinen gespeicherten UIState, dann bekommt die UI die Standardwerte
+                Send(new SendUIState(settings.UIState ?? new UIState()));
 
                 break;
 
