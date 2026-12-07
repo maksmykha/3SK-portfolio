@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using _3SK.ANALYSIS;
 using _3SK.CONTRACTS;
 
 namespace _3SK.DATA_CONTROL;
@@ -25,6 +26,31 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     /// </summary>
     public async Task Run(CancellationToken cancellationToken = default)
     {
+        // analysis usage ...
+
+        var exampleFile = new FileIdentifier();
+
+        // start the analysis in a seperate thread
+        Task<FeatureTemplate> exampleEnalysisThread = Task.Run(() => FileAnalysis.AnalyzeFile(exampleFile));
+
+        // do something while the analysis runs
+
+        // wait for the analysis thread to finish
+        FeatureTemplate exampleResult = await exampleEnalysisThread;
+
+        // get the numbers per feature dictionary
+        var numbersDict = exampleResult.Result;
+
+        // get the numbers for one feature
+        if(numbersDict.TryGetValue(IAudioFeature.Enum.ShortTimeFourierTransform, out var numbersSTFT))
+        {
+            Console.WriteLine(numbersSTFT[0]);
+        }
+
+
+        // ... analysis usage
+
+
         persistentData = PersistentData.LoadOrCreate();
 
         try
@@ -67,7 +93,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                 case RequestUIState:
 
                     // TODO: persistentData.UIState mitschicken, sobald SendUIState einen UIState enthält
-                    Send(new SendUIState());
+                    Send(new SendUIState(persistentData.UIState!));
 
                     break;
 
