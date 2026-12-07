@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using _3SK.CONTRACTS;
+using _3SK.UI;
 
 namespace _3SK.DATA_CONTROL;
 
@@ -66,8 +67,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
                 case RequestUIState:
 
-                    // TODO: persistentData.UIState mitschicken, sobald SendUIState einen UIState enthält
-                    // Send(new SendUIState());
+                    Send(new SendUIState(persistentData.UIState ?? new UIState()));
 
                     break;
 

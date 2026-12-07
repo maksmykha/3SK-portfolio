@@ -18,6 +18,10 @@ public sealed class MainScreen : UserControl
     public event Action<VisualisationWeights>? WeightsChanged;
     public event Action<string>? SearchRequested;
     public event Action<string>? FavoriteGroupRequested;
+    public event Action<string>? FavoriteSampleRequested;
+    public event Action<string?>? FavoriteGroupFilterRequested;
+    public event Action? ClearFavoritesRequested;
+    public event Action? ResetRequested;
     public event Action<FileIdentifier, bool>? SampleClicked;
     public event Action<bool>? PlaybackRequested;
 
@@ -35,6 +39,7 @@ public sealed class MainScreen : UserControl
         centerArea = new CenterArea2DPlot(initialState.NearestNeighboursCount);
         rightSidebar = new RightSidebar();
         topBar = new TopBar(initialState.FavoriteGroups);
+        rightSidebar.SetFavoriteGroups(initialState.FavoriteGroups);
 
         leftSidebar.SampleRootChanged += path => SampleRootChanged?.Invoke(path);
         leftSidebar.PlotUpdateRequested += (weights, count) => PlotUpdateRequested?.Invoke(weights, count);
@@ -44,6 +49,11 @@ public sealed class MainScreen : UserControl
         rightSidebar.PlaybackRequested += shouldPlay => PlaybackRequested?.Invoke(shouldPlay);
         topBar.SearchRequested += query => SearchRequested?.Invoke(query);
         topBar.FavoriteGroupRequested += name => FavoriteGroupRequested?.Invoke(name);
+        topBar.FavoriteGroupFilterRequested += groupName =>
+            FavoriteGroupFilterRequested?.Invoke(groupName);
+        topBar.ClearFavoritesRequested += () => ClearFavoritesRequested?.Invoke();
+        topBar.ResetRequested += () => ResetRequested?.Invoke();
+        rightSidebar.FavoriteSampleRequested += groupName => FavoriteSampleRequested?.Invoke(groupName);
         leftSidebar.SetSampleRoot(string.Empty);
         UpdateGridChildren();
 
@@ -65,6 +75,7 @@ public sealed class MainScreen : UserControl
         leftSidebar.ApplyState(updatedState.VisualisationWeights, updatedState.NearestNeighboursCount);
         centerArea.SetNeighbourCount(updatedState.NearestNeighboursCount);
         topBar.SetFavoriteGroups(updatedState.FavoriteGroups);
+        rightSidebar.SetFavoriteGroups(updatedState.FavoriteGroups);
         mainGrid.ColumnDefinitions[0].Width = new GridLength(updatedState.LeftSidebarWidth);
         mainGrid.ColumnDefinitions[4].Width = new GridLength(updatedState.RightSidebarWidth);
     }
@@ -102,8 +113,16 @@ public sealed class MainScreen : UserControl
 
     public void SetSearchResult(string message) => topBar.SetSearchResult(message);
 
-    public void SetFavoriteGroups(Dictionary<string, List<string>> groups) =>
+    public void SetFavoriteGroups(Dictionary<string, List<string>> groups)
+    {
         topBar.SetFavoriteGroups(groups);
+        rightSidebar.SetFavoriteGroups(groups);
+    }
+
+    public void SetFavoriteStatus(string message) => rightSidebar.SetFavoriteStatus(message);
+
+    public void SetActiveFavoriteGroup(string? groupName) =>
+        topBar.SetActiveFavoriteGroup(groupName);
 
     private void UpdateGridChildren()
     {

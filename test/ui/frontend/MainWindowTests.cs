@@ -51,7 +51,45 @@ public sealed class MainWindowTests
         });
 
     [Fact]
-    public Task SettingsButtonAtLeftOpensPlaceholderPopup() =>
+    public Task FavoriteGroupFiltersCanBeClearedAndFavoritesNeedConfirmationToDelete() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var topBar = new TopBar(new Dictionary<string, List<string>>
+            {
+                ["Hi-Hats"] = [@"C:\samples\hat.wav"]
+            });
+            var popup = Assert.IsType<Popup>(Assert.IsType<Grid>(topBar.Child).Children[5]);
+            var popupContent = Assert.IsType<StackPanel>(Assert.IsType<Border>(popup.Child).Child);
+            var groupList = Assert.IsType<StackPanel>(
+                Assert.IsType<ScrollViewer>(popupContent.Children[3]).Content);
+            var clearButton = Assert.IsType<Button>(popupContent.Children[4]);
+            var confirmation = Assert.IsType<StackPanel>(popupContent.Children[5]);
+            string? filteredGroup = "unexpected";
+            var clearRequested = false;
+            topBar.FavoriteGroupFilterRequested += groupName => filteredGroup = groupName;
+            topBar.ClearFavoritesRequested += () => clearRequested = true;
+
+            Assert.IsType<Button>(groupList.Children[1])
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal("Hi-Hats", filteredGroup);
+            topBar.SetActiveFavoriteGroup("Hi-Hats");
+            Assert.Equal("★ Hi-Hats", Assert.IsType<Button>(Assert.IsType<Grid>(topBar.Child).Children[4]).Content);
+
+            Assert.IsType<Button>(groupList.Children[0])
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Null(filteredGroup);
+
+            clearButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(confirmation.IsVisible);
+            Assert.False(clearRequested);
+            var confirmationButtons = Assert.IsType<StackPanel>(confirmation.Children[1]);
+            Assert.IsType<Button>(confirmationButtons.Children[0])
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(clearRequested);
+        });
+
+    [Fact]
+    public Task SettingsButtonOpensDefaultResetOption() =>
         AvaloniaTestSession.Dispatch(() =>
         {
             var topBar = new TopBar(new Dictionary<string, List<string>>());
@@ -59,17 +97,53 @@ public sealed class MainWindowTests
             var settingsButton = Assert.IsType<Button>(topBarContent.Children[0]);
             var popup = Assert.IsType<Popup>(topBarContent.Children[1]);
             var popupContent = Assert.IsType<StackPanel>(Assert.IsType<Border>(popup.Child).Child);
+            var resetButton = Assert.IsType<Button>(popupContent.Children[2]);
+            var resetRequested = false;
+            var clearFavoritesRequested = false;
+            topBar.ResetRequested += () => resetRequested = true;
+            topBar.ClearFavoritesRequested += () => clearFavoritesRequested = true;
 
             Assert.Equal("⚙", settingsButton.Content);
             Assert.False(popup.IsOpen);
             Assert.Equal("Settings", Assert.IsType<TextBlock>(popupContent.Children[0]).Text);
             Assert.Equal(
-                "Settings will be available here later.",
+                "Restore the interface to its default layout and settings.",
                 Assert.IsType<TextBlock>(popupContent.Children[1]).Text);
+            Assert.Equal("Restore defaults", resetButton.Content);
 
             settingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-
             Assert.True(popup.IsOpen);
+            resetButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(resetRequested);
+            Assert.False(clearFavoritesRequested);
+            Assert.False(popup.IsOpen);
+        });
+
+    [Fact]
+    public Task SelectedSampleCanBeAddedToFavoriteGroup() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var sidebar = new RightSidebar();
+            var content = Assert.IsType<StackPanel>(
+                Assert.IsType<ScrollViewer>(sidebar.Child).Content);
+            var groupSelector = Assert.IsType<ComboBox>(content.Children[9]);
+            var addButton = Assert.IsType<Button>(content.Children[10]);
+            var groups = new Dictionary<string, List<string>> { ["Drums"] = new() };
+            string? requestedGroup = null;
+            sidebar.FavoriteSampleRequested += groupName => requestedGroup = groupName;
+
+            sidebar.SetFavoriteGroups(groups);
+            Assert.False(addButton.IsEnabled);
+            sidebar.SetSelectedSample(new global::_3SK.DATA_CONTROL.FileIdentifier
+            {
+                FullPath = @"C:\samples\kick.wav"
+            });
+            Assert.True(addButton.IsEnabled);
+            Assert.Equal("Drums", groupSelector.SelectedItem);
+
+            addButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Assert.Equal("Drums", requestedGroup);
         });
 
     [Fact]

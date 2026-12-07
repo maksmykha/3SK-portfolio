@@ -21,10 +21,14 @@ public class RightSidebar : Sidebar
     private readonly TextBlock metadataSize;
     private readonly TextBlock metadataModified;
     private readonly TextBlock metadataStatus;
+    private readonly ComboBox favoriteGroupSelector;
+    private readonly Button addFavoriteButton;
+    private readonly TextBlock favoriteStatus;
     private IStorageFile? selectedSampleFile;
     private long sampleFileGeneration;
 
     public event Action<bool>? PlaybackRequested;
+    public event Action<string>? FavoriteSampleRequested;
 
     public RightSidebar()
     {
@@ -153,12 +157,30 @@ public class RightSidebar : Sidebar
                 metadataStatus
             }
         };
-        var addFavoriteButton = new Button
+        favoriteGroupSelector = new ComboBox
+        {
+            PlaceholderText = "Select a favorite group",
+            IsEnabled = false
+        };
+        addFavoriteButton = new Button
         {
             Content = "Add to favorite group",
             IsEnabled = false
         };
-        ToolTip.SetTip(addFavoriteButton, "Favorite groups are not available yet.");
+        addFavoriteButton.Click += (_, _) =>
+        {
+            if (favoriteGroupSelector.SelectedItem is string groupName)
+            {
+                FavoriteSampleRequested?.Invoke(groupName);
+            }
+        };
+        favoriteStatus = new TextBlock
+        {
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        };
+        favoriteGroupSelector.SelectionChanged += (_, _) =>
+            addFavoriteButton.IsEnabled = sampleDragSource.IsEnabled
+                && favoriteGroupSelector.SelectedItem is string;
 
         Child = new ScrollViewer
         {
@@ -193,7 +215,10 @@ public class RightSidebar : Sidebar
                     playbackStatus,
                     new TextBlock { Text = "Metadata", FontWeight = Avalonia.Media.FontWeight.SemiBold },
                     metadataPanel,
-                    addFavoriteButton
+                    new TextBlock { Text = "Favorite group", FontWeight = Avalonia.Media.FontWeight.SemiBold },
+                    favoriteGroupSelector,
+                    addFavoriteButton,
+                    favoriteStatus
                 }
             }
         };
@@ -211,6 +236,9 @@ public class RightSidebar : Sidebar
         dragStatus.IsVisible = false;
         playbackButton.IsEnabled = sample is not null;
         playbackButton.IsChecked = false;
+        addFavoriteButton.IsEnabled = sample is not null
+            && favoriteGroupSelector.SelectedItem is string;
+        favoriteStatus.Text = string.Empty;
         playbackStatus.Text = string.Empty;
         metadataPath.Text = string.Empty;
         metadataSize.Text = string.Empty;
@@ -350,5 +378,20 @@ public class RightSidebar : Sidebar
         playbackButton.IsChecked = isPlaying;
         // playbackStatus.Text = message ?? (isPlaying ? "Playing sample." : string.Empty);
     }
+
+    public void SetFavoriteGroups(Dictionary<string, List<string>> groups)
+    {
+        var selectedGroup = favoriteGroupSelector.SelectedItem as string;
+        var groupNames = groups.Keys.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToList();
+        favoriteGroupSelector.ItemsSource = groupNames;
+        favoriteGroupSelector.SelectedItem = selectedGroup is not null && groupNames.Contains(selectedGroup)
+            ? selectedGroup
+            : groupNames.FirstOrDefault();
+        favoriteGroupSelector.IsEnabled = groupNames.Count > 0;
+        addFavoriteButton.IsEnabled = sampleDragSource.IsEnabled
+            && favoriteGroupSelector.SelectedItem is string;
+    }
+
+    public void SetFavoriteStatus(string message) => favoriteStatus.Text = message;
 
 }

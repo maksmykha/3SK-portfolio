@@ -13,8 +13,11 @@ public class MainWindow : Window
     private readonly UIState state = new();
     private readonly MainScreen mainScreen;
     private readonly SampleAudioPlayer audioPlayer = new();
-    private Dictionary<FileIdentifier, (double x, double y)> points = new();
+    private Dictionary<FileIdentifier, (double x, double y)> allPoints = new();
+    private Dictionary<FileIdentifier, (double x, double y)> visiblePoints = new();
+    private Dictionary<FileIdentifier, (FileIdentifier, double)[]> sortedDistancesPerSample = new();
     private FileIdentifier? selectedSample;
+    private string? activeFavoriteGroup;
     private long playbackGeneration;
     private long sampleDetailsGeneration;
 
@@ -35,6 +38,10 @@ public class MainWindow : Window
         mainScreen.WeightsChanged += weights => state.VisualisationWeights = weights;
         mainScreen.SearchRequested += SearchSample;
         mainScreen.FavoriteGroupRequested += AddFavoriteGroup;
+        mainScreen.FavoriteSampleRequested += AddSampleToFavoriteGroup;
+        mainScreen.FavoriteGroupFilterRequested += SetFavoriteGroupFilter;
+        mainScreen.ClearFavoritesRequested += ClearFavorites;
+        mainScreen.ResetRequested += ResetState;
         mainScreen.SampleClicked += (sample, isLeftClick) =>
             SelectSample(sample, setNeighbourAnchor: !isLeftClick, playSample: isLeftClick);
         mainScreen.PlaybackRequested += SetPlaybackState;
@@ -69,13 +76,14 @@ public class MainWindow : Window
                 ApplyState(savedState.UIState);
                 break;
             case UpdatePlotVariables plot:
-                points = plot.ScatterPlotData;
-                if (selectedSample is not null && !points.ContainsKey(selectedSample))
+                allPoints = plot.ScatterPlotData;
+                sortedDistancesPerSample = plot.SortedDistancesPerSample;
+                if (selectedSample is not null && !allPoints.ContainsKey(selectedSample))
                 {
                     SelectSample(null, false);
                 }
 
-                mainScreen.UpdatePlot(plot.ScatterPlotData, plot.SortedDistancesPerSample);
+                RefreshPlot();
                 break;
         }
     }
@@ -99,7 +107,7 @@ public class MainWindow : Window
             return;
         }
 
-        var match = points.Keys.FirstOrDefault(sample =>
+        var match = visiblePoints.Keys.FirstOrDefault(sample =>
             sample.FullPath.Contains(query, StringComparison.OrdinalIgnoreCase));
         if (match is null)
         {
@@ -275,6 +283,86 @@ public class MainWindow : Window
         mainScreen.SetFavoriteGroups(state.FavoriteGroups);
     }
 
+    private void AddSampleToFavoriteGroup(string groupName)
+    {
+        if (selectedSample is null
+            || !state.FavoriteGroups.TryGetValue(groupName, out var samples))
+        {
+            return;
+        }
+
+        if (!samples.Contains(selectedSample.FullPath, StringComparer.OrdinalIgnoreCase))
+        {
+            samples.Add(selectedSample.FullPath);
+        }
+
+        mainScreen.SetFavoriteGroups(state.FavoriteGroups);
+        mainScreen.SetFavoriteStatus($"Added to {groupName}.");
+    }
+
+    private void SetFavoriteGroupFilter(string? groupName)
+    {
+        activeFavoriteGroup = groupName is not null && state.FavoriteGroups.ContainsKey(groupName)
+            ? groupName
+            : null;
+        mainScreen.SetActiveFavoriteGroup(activeFavoriteGroup);
+        RefreshPlot();
+    }
+
+    private void ClearFavorites()
+    {
+        state.FavoriteGroups = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        activeFavoriteGroup = null;
+        mainScreen.SetFavoriteGroups(state.FavoriteGroups);
+        mainScreen.SetActiveFavoriteGroup(null);
+        RefreshPlot();
+        Send(new SaveUIState(CaptureState()));
+    }
+
+    private void RefreshPlot()
+    {
+        if (activeFavoriteGroup is null)
+        {
+            visiblePoints = allPoints;
+        }
+        else if (state.FavoriteGroups.TryGetValue(activeFavoriteGroup, out var samples))
+        {
+            var favoritePaths = new HashSet<string>(samples, StringComparer.OrdinalIgnoreCase);
+            visiblePoints = allPoints
+                .Where(point => favoritePaths.Contains(point.Key.FullPath))
+                .ToDictionary(point => point.Key, point => point.Value);
+        }
+        else
+        {
+            visiblePoints = allPoints;
+        }
+
+        if (selectedSample is not null && !visiblePoints.ContainsKey(selectedSample))
+        {
+            SelectSample(null, false);
+        }
+
+        mainScreen.UpdatePlot(visiblePoints, sortedDistancesPerSample);
+    }
+
+    private void ResetState()
+    {
+        var defaultWeights = state.VisualisationWeights.Values.Keys.ToDictionary(
+            name => name,
+            _ => 50d,
+            StringComparer.Ordinal);
+        ApplyState(new UIState
+        {
+            VisualisationWeights = new VisualisationWeights { Values = defaultWeights },
+            FavoriteGroups = state.FavoriteGroups.ToDictionary(
+                group => group.Key,
+                group => group.Value.ToList(),
+                StringComparer.Ordinal)
+        });
+        SetFavoriteGroupFilter(null);
+        Send(new SaveUIState(CaptureState()));
+    }
+
     private void ApplyState(UIState updatedState)
     {
         state.VisualisationWeights = updatedState.VisualisationWeights ?? new VisualisationWeights();
@@ -292,7 +380,22 @@ public class MainWindow : Window
         state.RightSidebarWidth = ValidWidth(rightWidth, 280);
         state.NearestNeighboursCount = mainScreen.NearestNeighboursCount;
         state.VisualisationWeights = mainScreen.GetVisualisationWeights();
-        return state;
+        return new UIState
+        {
+            VisualisationWeights = new VisualisationWeights
+            {
+                Values = new Dictionary<string, double>(
+                    state.VisualisationWeights.Values,
+                    StringComparer.Ordinal)
+            },
+            NearestNeighboursCount = state.NearestNeighboursCount,
+            FavoriteGroups = state.FavoriteGroups.ToDictionary(
+                group => group.Key,
+                group => group.Value.ToList(),
+                StringComparer.Ordinal),
+            LeftSidebarWidth = state.LeftSidebarWidth,
+            RightSidebarWidth = state.RightSidebarWidth
+        };
     }
 
     private static double ValidWidth(double width, double fallback) =>

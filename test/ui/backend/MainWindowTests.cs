@@ -1,4 +1,7 @@
 using System.Threading.Channels;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
 using _3SK.CONTRACTS;
 using _3SK.UI;
 using Xunit;
@@ -30,4 +33,81 @@ public sealed class MainWindowTests
             dataControlToUi.Writer.TryComplete();
         }
     });
+
+    [Fact]
+    public Task ClosingWindowSendsCurrentUIStateToDataControl() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var uiToDataControl = Channel.CreateUnbounded<IUI2DataControl>();
+            var dataControlToUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var window = new MainWindow(dataControlToUi.Reader, uiToDataControl.Writer);
+            try
+            {
+                Assert.True(uiToDataControl.Reader.TryRead(out _));
+                Assert.True(uiToDataControl.Reader.TryRead(out _));
+
+                var screen = Assert.IsType<MainScreen>(window.Content);
+                var dock = Assert.IsType<DockPanel>(screen.Content);
+                var layout = Assert.IsType<Grid>(dock.Children[1]);
+                var sidebar = Assert.IsType<LeftSidebar>(layout.Children[0]);
+                var content = Assert.IsType<StackPanel>(
+                    Assert.IsType<ScrollViewer>(sidebar.Child).Content);
+                Assert.IsType<ComboBox>(content.Children[6]).SelectedItem = 42u;
+                Assert.IsType<Button>(content.Children[7])
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                Assert.True(uiToDataControl.Reader.TryRead(out var updateRequest));
+                Assert.Equal(42u, Assert.IsType<RequestPlotUpdate>(updateRequest).NearestNeighboursCount);
+
+                window.Close();
+
+                Assert.True(uiToDataControl.Reader.TryRead(out var saveRequest));
+                var savedState = Assert.IsType<SaveUIState>(saveRequest).UIState;
+                Assert.Equal(42u, savedState.NearestNeighboursCount);
+                Assert.Equal(260, savedState.LeftSidebarWidth);
+                Assert.Equal(280, savedState.RightSidebarWidth);
+            }
+            finally
+            {
+                uiToDataControl.Writer.TryComplete();
+                dataControlToUi.Writer.TryComplete();
+            }
+        });
+
+    [Fact]
+    public Task SettingsButtonRestoresAndPersistsDefaultState() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var uiToDataControl = Channel.CreateUnbounded<IUI2DataControl>();
+            var dataControlToUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var window = new MainWindow(dataControlToUi.Reader, uiToDataControl.Writer);
+            try
+            {
+                Assert.True(uiToDataControl.Reader.TryRead(out _));
+                Assert.True(uiToDataControl.Reader.TryRead(out _));
+                var screen = Assert.IsType<MainScreen>(window.Content);
+                var topBar = Assert.IsType<TopBar>(
+                    Assert.IsType<DockPanel>(screen.Content).Children[0]);
+                var topBarGrid = Assert.IsType<Grid>(topBar.Child);
+                var settingsButton = Assert.IsType<Button>(topBarGrid.Children[0]);
+                var popup = Assert.IsType<Popup>(topBarGrid.Children[1]);
+                var resetButton = Assert.IsType<Button>(
+                    Assert.IsType<StackPanel>(Assert.IsType<Border>(popup.Child).Child).Children[2]);
+
+                settingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                resetButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                Assert.True(uiToDataControl.Reader.TryRead(out var saveRequest));
+                var savedState = Assert.IsType<SaveUIState>(saveRequest).UIState;
+                Assert.Equal(5u, savedState.NearestNeighboursCount);
+                Assert.Empty(savedState.FavoriteGroups);
+                Assert.Empty(savedState.VisualisationWeights.Values);
+            }
+            finally
+            {
+                uiToDataControl.Writer.TryComplete();
+                dataControlToUi.Writer.TryComplete();
+            }
+        });
+
 }
