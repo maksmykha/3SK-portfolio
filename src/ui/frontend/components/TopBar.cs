@@ -1,0 +1,357 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Layout;
+using Avalonia.Threading;
+
+namespace _3SK.UI;
+
+public sealed class TopBar : Border
+{
+    private readonly TextBox searchInput;
+    private readonly TextBlock searchStatus;
+    private readonly Button settingsButton;
+    private readonly Button resetButton;
+    private readonly Popup settingsPopup;
+    private readonly TextBox groupNameInput;
+    private readonly StackPanel groupList;
+    private readonly Button showAllSamplesButton;
+    private readonly Button clearFavoritesButton;
+    private readonly StackPanel clearFavoritesConfirmation;
+    private readonly Button favoritesButton;
+    private readonly Popup favoritesPopup;
+    private readonly TextBlock groupCountLabel;
+    private long searchStatusGeneration;
+    private Dictionary<string, List<string>> groups;
+    private string? activeFavoriteGroup;
+
+    public event Action<string>? SearchRequested;
+    public event Action<string>? FavoriteGroupRequested;
+    public event Action<string?>? FavoriteGroupFilterRequested;
+    public event Action? ClearFavoritesRequested;
+    public event Action? ResetRequested;
+
+    public TopBar(Dictionary<string, List<string>> favoriteGroups)
+    {
+        groups = favoriteGroups;
+        searchInput = new TextBox { PlaceholderText = "Search sample identifier", MinWidth = 220 };
+        searchStatus = new TextBlock
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        };
+        settingsButton = new Button
+        {
+            Content = "⚙",
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        ToolTip.SetTip(settingsButton, "Settings");
+        resetButton = new Button
+        {
+            Content = "Restore defaults",
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        settingsPopup = new Popup
+        {
+            PlacementTarget = settingsButton,
+            Placement = PlacementMode.Bottom,
+            IsLightDismissEnabled = true,
+            Child = new Border
+            {
+                Width = 240,
+                Padding = new Thickness(16),
+                Margin = new Thickness(0, 6, 0, 0),
+                Background = ThemeResources.GetOpaqueSurfaceBrush(),
+                BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Child = new StackPanel
+                {
+                    Spacing = 8,
+                    Children =
+                    {
+                        new TextBlock
+                        {
+                            Text = "Settings",
+                            FontSize = 16,
+                            FontWeight = Avalonia.Media.FontWeight.SemiBold
+                        },
+                        new TextBlock
+                        {
+                            Text = "Restore the interface to its default layout and settings.",
+                            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                            Foreground = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush")
+                        },
+                        resetButton
+                    }
+                }
+            }
+        };
+        settingsButton.Click += (_, _) => settingsPopup.IsOpen = !settingsPopup.IsOpen;
+        resetButton.Click += (_, _) =>
+        {
+            ResetRequested?.Invoke();
+            settingsPopup.IsOpen = false;
+        };
+        groupNameInput = new TextBox { PlaceholderText = "e.g. Warm pads", MinWidth = 180 };
+        groupList = new StackPanel { Spacing = 6 };
+        showAllSamplesButton = new Button
+        {
+            Content = "Show all samples",
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        showAllSamplesButton.Click += (_, _) => FavoriteGroupFilterRequested?.Invoke(null);
+        clearFavoritesButton = new Button
+        {
+            Content = "Clear all favorites",
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        var confirmClearButton = new Button { Content = "Clear favorites" };
+        var cancelClearButton = new Button { Content = "Cancel" };
+        clearFavoritesConfirmation = new StackPanel
+        {
+            Spacing = 6,
+            IsVisible = false,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = "Delete all favorite groups and sample assignments?",
+                    TextWrapping = Avalonia.Media.TextWrapping.Wrap
+                },
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 8,
+                    Children = { confirmClearButton, cancelClearButton }
+                }
+            }
+        };
+        clearFavoritesButton.Click += (_, _) => clearFavoritesConfirmation.IsVisible = true;
+        confirmClearButton.Click += (_, _) =>
+        {
+            ClearFavoritesRequested?.Invoke();
+            clearFavoritesConfirmation.IsVisible = false;
+        };
+        cancelClearButton.Click += (_, _) => clearFavoritesConfirmation.IsVisible = false;
+        groupCountLabel = new TextBlock
+        {
+            Foreground = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+            FontSize = 12
+        };
+
+        var searchButton = new Button { Content = "Search" };
+        searchButton.Click += (_, _) => SearchRequested?.Invoke(searchInput.Text ?? string.Empty);
+        searchInput.KeyDown += (_, args) =>
+        {
+            if (args.Key == Avalonia.Input.Key.Enter)
+            {
+                SearchRequested?.Invoke(searchInput.Text ?? string.Empty);
+            }
+        };
+
+        var addGroupButton = new Button { Content = "Create" };
+        void RequestCreateGroup()
+        {
+            FavoriteGroupRequested?.Invoke(groupNameInput.Text ?? string.Empty);
+            groupNameInput.Text = string.Empty;
+        }
+        addGroupButton.Click += (_, _) => RequestCreateGroup();
+        groupNameInput.KeyDown += (_, args) =>
+        {
+            if (args.Key == Avalonia.Input.Key.Enter)
+            {
+                RequestCreateGroup();
+            }
+        };
+
+        favoritesButton = new Button
+        {
+            Content = "★ Favorites",
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        ToolTip.SetTip(favoritesButton, "View and create favorite groups");
+
+        favoritesPopup = new Popup
+        {
+            PlacementTarget = favoritesButton,
+            Placement = PlacementMode.Bottom,
+            IsLightDismissEnabled = true,
+            Child = new Border
+            {
+                Width = 320,
+                MaxHeight = 440,
+                Padding = new Thickness(16),
+                Margin = new Thickness(0, 6, 0, 0),
+                Background = ThemeResources.GetOpaqueSurfaceBrush(),
+                BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Child = new StackPanel
+                {
+                    Spacing = 12,
+                    Children =
+                    {
+                        new StackPanel
+                        {
+                            Spacing = 2,
+                            Children =
+                            {
+                                new TextBlock
+                                {
+                                    Text = "Your favorite groups",
+                                    FontSize = 16,
+                                    FontWeight = Avalonia.Media.FontWeight.SemiBold
+                                },
+                                groupCountLabel
+                            }
+                        },
+                        new Grid
+                        {
+                            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
+                            ColumnSpacing = 8,
+                            Children = { groupNameInput, addGroupButton }
+                        },
+                        new Border
+                        {
+                            Height = 1,
+                            Background = ThemeResources.GetBrush("SystemControlForegroundBaseLowBrush")
+                        },
+                        new ScrollViewer
+                        {
+                            MaxHeight = 280,
+                            Content = groupList
+                        },
+                        clearFavoritesButton,
+                        clearFavoritesConfirmation
+                    }
+                }
+            }
+        };
+        Grid.SetColumn(addGroupButton, 1);
+        favoritesButton.Click += (_, _) => favoritesPopup.IsOpen = !favoritesPopup.IsOpen;
+
+        var searchArea = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
+            ColumnSpacing = 8,
+            Children =
+            {
+                searchInput,
+                searchButton
+            }
+        };
+        Grid.SetColumn(searchInput, 0);
+        Grid.SetColumn(searchButton, 1);
+
+        Child = new Grid
+        {
+            Margin = new Thickness(12, 8),
+            ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto, Auto"),
+            ColumnSpacing = 12,
+            Children =
+            {
+                settingsButton,
+                settingsPopup,
+                searchArea,
+                searchStatus,
+                favoritesButton,
+                favoritesPopup
+            }
+        };
+        Grid.SetColumn(settingsButton, 0);
+        Grid.SetColumn(settingsPopup, 0);
+        Grid.SetColumn(searchArea, 1);
+        Grid.SetColumn(searchStatus, 2);
+        Grid.SetColumn(favoritesButton, 3);
+        Grid.SetColumn(favoritesPopup, 3);
+
+        SetFavoriteGroups(favoriteGroups);
+    }
+
+    public void SetSearchResult(string message)
+    {
+        searchStatus.Text = message;
+        var generation = ++searchStatusGeneration;
+        _ = ClearSearchStatusAsync(generation);
+    }
+
+    private async Task ClearSearchStatusAsync(long generation)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (generation == searchStatusGeneration)
+            {
+                searchStatus.Text = string.Empty;
+            }
+        });
+    }
+
+    public void SetFavoriteGroups(Dictionary<string, List<string>> favoriteGroups)
+    {
+        groups = favoriteGroups;
+        if (activeFavoriteGroup is not null && !groups.ContainsKey(activeFavoriteGroup))
+        {
+            activeFavoriteGroup = null;
+        }
+
+        groupList.Children.Clear();
+        groupList.Children.Add(showAllSamplesButton);
+        clearFavoritesButton.IsEnabled = groups.Count > 0;
+        favoritesButton.Content = activeFavoriteGroup is null
+            ? "★ Favorites"
+            : $"★ {activeFavoriteGroup}";
+        groupCountLabel.Text = $"{groups.Count} {(groups.Count == 1 ? "group" : "groups")}";
+        if (groups.Count == 0)
+        {
+            groupList.Children.Add(new TextBlock
+            {
+                Text = "No groups yet. Create one above to start organizing samples.",
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                Foreground = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+                Margin = new Thickness(0, 4)
+            });
+            return;
+        }
+
+        foreach (var group in groups.OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            var sampleCount = group.Value?.Count ?? 0;
+            var groupCardContent = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("*, Auto"),
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = $"{(group.Key == activeFavoriteGroup ? "✓ " : string.Empty)}{group.Key}",
+                        FontWeight = Avalonia.Media.FontWeight.SemiBold,
+                        VerticalAlignment = VerticalAlignment.Center
+                    },
+                    new TextBlock
+                    {
+                        Text = $"{sampleCount} {(sampleCount == 1 ? "sample" : "samples")}",
+                        Foreground = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+                        VerticalAlignment = VerticalAlignment.Center
+                    }
+                }
+            };
+            Grid.SetColumn(groupCardContent.Children[1], 1);
+            var groupButton = new Button
+            {
+                Content = groupCardContent,
+                HorizontalAlignment = HorizontalAlignment.Stretch
+            };
+            groupButton.Click += (_, _) => FavoriteGroupFilterRequested?.Invoke(group.Key);
+            groupList.Children.Add(groupButton);
+        }
+    }
+
+    public void SetActiveFavoriteGroup(string? groupName)
+    {
+        activeFavoriteGroup = groupName;
+        SetFavoriteGroups(groups);
+    }
+
+}

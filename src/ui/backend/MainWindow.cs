@@ -1,13 +1,25 @@
 using System.Threading.Channels;
 using _3SK.CONTRACTS;
+using _3SK.DATA_CONTROL;
 using Avalonia.Controls;
+using Avalonia.Threading;
 
 namespace _3SK.UI;
 
-public partial class MainWindow : Window
+public class MainWindow : Window
 {
     private readonly ChannelWriter<IUI2DataControl> ui2datacontrol;
     private readonly ChannelReader<IDataControl2UI> datacontrol2ui;
+    private readonly UIState state = new();
+    private readonly MainScreen mainScreen;
+    private readonly SampleAudioPlayer audioPlayer = new();
+    private Dictionary<FileIdentifier, (double x, double y)> allPoints = new();
+    private Dictionary<FileIdentifier, (double x, double y)> visiblePoints = new();
+    private Dictionary<FileIdentifier, (FileIdentifier, double)[]> sortedDistancesPerSample = new();
+    private FileIdentifier? selectedSample;
+    private string? activeFavoriteGroup;
+    private long playbackGeneration;
+    private long sampleDetailsGeneration;
 
     public MainWindow(ChannelReader<IDataControl2UI> _datacontrol2ui,
                       ChannelWriter<IUI2DataControl> _ui2datacontrol)
@@ -15,36 +27,382 @@ public partial class MainWindow : Window
         ui2datacontrol = _ui2datacontrol;
         datacontrol2ui = _datacontrol2ui;
 
-        var cancellationToken = new CancellationToken();
-
-        // start thread that reacts to ui
-        var dataControlReactor = Task.Run(() => ReactToCommunicationFromDataControl(cancellationToken));
-
         Title = "SimpleSampleSeaKing";
-        Width = 900;
-        Height = 600;
-        InitializeFrontend();
+        MinWidth = 900;
+        MinHeight = 600;
+        WindowState = WindowState.Maximized;
+
+        mainScreen = new MainScreen(state);
+        mainScreen.SampleRootChanged += UpdateSampleRoot;
+        mainScreen.PlotUpdateRequested += RequestPlotUpdate;
+        mainScreen.WeightsChanged += weights => state.VisualisationWeights = weights;
+        mainScreen.SearchRequested += SearchSample;
+        mainScreen.FavoriteGroupRequested += AddFavoriteGroup;
+        mainScreen.FavoriteSampleRequested += AddSampleToFavoriteGroup;
+        mainScreen.FavoriteGroupFilterRequested += SetFavoriteGroupFilter;
+        mainScreen.ClearFavoritesRequested += ClearFavorites;
+        mainScreen.ResetRequested += ResetState;
+        mainScreen.SampleClicked += (sample, isLeftClick) =>
+            SelectSample(sample, setNeighbourAnchor: !isLeftClick, playSample: isLeftClick);
+        mainScreen.PlaybackRequested += SetPlaybackState;
+        Content = mainScreen;
+
+        Closed += (_, _) =>
+        {
+            Send(new SaveUIState(CaptureState()));
+        };
+
+        Send(new RequestSampleRoot());
+        Send(new RequestUIState());
+        _ = Task.Run(() => ReactToCommunicationFromDataControl(CancellationToken.None));
     }
 
     public async Task ReactToCommunicationFromDataControl(CancellationToken cancellationToken)
     {
         await foreach (var message in datacontrol2ui.ReadAllAsync(cancellationToken))
         {
-            switch (message)
+            Dispatcher.UIThread.Post(() => ApplyMessage(message));
+        }
+    }
+
+    private void ApplyMessage(IDataControl2UI message)
+    {
+        switch (message)
+        {
+            case SendSampleRoot root:
+                mainScreen.SetSampleRoot(root.SampleRootPath.Path);
+                break;
+            case SendUIState savedState:
+                ApplyState(savedState.UIState);
+                break;
+            case UpdatePlotVariables plot:
+                allPoints = plot.ScatterPlotData;
+                sortedDistancesPerSample = plot.SortedDistancesPerSample;
+                if (selectedSample is not null && !allPoints.ContainsKey(selectedSample))
+                {
+                    SelectSample(null, false);
+                }
+
+                RefreshPlot();
+                break;
+        }
+    }
+
+    private void UpdateSampleRoot(string path) =>
+        Send(new UpdateSampleRoot(new FolderPath { Path = path }));
+
+    private void RequestPlotUpdate(VisualisationWeights weights, uint nearestNeighboursCount)
+    {
+        state.VisualisationWeights = weights;
+        state.NearestNeighboursCount = nearestNeighboursCount;
+        mainScreen.SetNearestNeighboursCount(nearestNeighboursCount);
+        Send(new RequestPlotUpdate(weights, nearestNeighboursCount));
+    }
+
+    private void SearchSample(string query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            mainScreen.SetSearchResult("Enter a sample identifier to search.");
+            return;
+        }
+
+        var match = visiblePoints.Keys.FirstOrDefault(sample =>
+            sample.FullPath.Contains(query, StringComparison.OrdinalIgnoreCase));
+        if (match is null)
+        {
+            mainScreen.SetSearchResult("No matching sample identifier was found.");
+            return;
+        }
+
+        SelectSample(match, setNeighbourAnchor: false);
+        mainScreen.SetSearchResult("Sample selected.");
+    }
+
+    private void SelectSample(FileIdentifier? sample, bool setNeighbourAnchor, bool playSample = false)
+    {
+        StopPlayback();
+        selectedSample = sample;
+        mainScreen.SetSelectedSample(sample, setNeighbourAnchor);
+        var generation = ++sampleDetailsGeneration;
+        if (sample is not null)
+        {
+            _ = LoadSampleMetadataAsync(sample.FullPath, generation);
+            _ = LoadWaveformAsync(sample.FullPath, generation);
+        }
+
+        if (playSample && sample is not null)
+        {
+            StartPlayback(sample);
+        }
+    }
+
+    private async Task LoadSampleMetadataAsync(string path, long generation)
+    {
+        try
+        {
+            var metadata = await Task.Run(() =>
             {
-                case SendSampleRoot sendSampleRootMsg:
+                var file = new FileInfo(path);
+                file.Refresh();
+                return file.Exists
+                    ? new SampleMetadata(file.FullName, file.Length, file.LastWriteTimeUtc)
+                    : null;
+            }).ConfigureAwait(false);
 
-                    break;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (generation == sampleDetailsGeneration)
+                {
+                    mainScreen.SetSampleMetadata(metadata);
+                }
+            });
+        }
+        catch (Exception exception) when (
+            exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or NotSupportedException)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (generation == sampleDetailsGeneration)
+                {
+                    mainScreen.SetSampleMetadata(null, exception.Message);
+                }
+            });
+        }
+    }
 
-                case SendUIState sendUIStateMsg:
+    private async Task LoadWaveformAsync(string path, long generation)
+    {
+        try
+        {
+            var waveform = await Task.Run(() => WaveformReader.Read(path)).ConfigureAwait(false);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (generation == sampleDetailsGeneration)
+                {
+                    mainScreen.SetWaveform(waveform.Amplitudes, waveform.Duration);
+                }
+            });
+        }
+        catch (Exception exception) when (
+            exception is IOException
+            or InvalidDataException
+            or UnauthorizedAccessException
+            or NotSupportedException
+            or ArgumentException)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (generation == sampleDetailsGeneration)
+                {
+                    mainScreen.SetWaveformError(exception.Message);
+                }
+            });
+        }
+    }
 
-                    break;
+    private void SetPlaybackState(bool shouldPlay)
+    {
+        if (shouldPlay && selectedSample is not null)
+        {
+            StartPlayback(selectedSample);
+        }
+        else
+        {
+            StopPlayback();
+        }
+    }
 
-                case UpdatePlotVariables updatePlotVariablesMsg:
+    private void StartPlayback(FileIdentifier sample)
+    {
+        try
+        {
+            var playbackTask = audioPlayer.Play(sample);
+            var generation = ++playbackGeneration;
+            mainScreen.SetPlaybackState(isPlaying: true);
+            _ = ResetPlaybackStateWhenComplete(playbackTask, generation);
+        }
+        catch (Exception exception) when (
+            exception is PlatformNotSupportedException
+            or FileNotFoundException
+            or InvalidOperationException)
+        {
+            mainScreen.SetPlaybackState(isPlaying: false, exception.Message);
+        }
+    }
 
-                    break;
+    private void StopPlayback()
+    {
+        playbackGeneration++;
+        try
+        {
+            audioPlayer.Stop();
+        }
+        catch (InvalidOperationException exception)
+        {
+            mainScreen.SetPlaybackState(isPlaying: false, exception.Message);
+            return;
+        }
 
+        mainScreen.SetPlaybackState(isPlaying: false);
+    }
+
+    private async Task ResetPlaybackStateWhenComplete(Task playbackTask, long generation)
+    {
+        string? errorMessage = null;
+        try
+        {
+            await playbackTask.ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException)
+        {
+            errorMessage = exception.Message;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (generation == playbackGeneration)
+            {
+                mainScreen.SetPlaybackState(isPlaying: false, message: errorMessage);
             }
+        });
+    }
+
+    private void AddFavoriteGroup(string name)
+    {
+        name = name.Trim();
+        if (string.IsNullOrWhiteSpace(name) || state.FavoriteGroups.ContainsKey(name))
+        {
+            return;
+        }
+
+        state.FavoriteGroups[name] = new List<string>();
+        mainScreen.SetFavoriteGroups(state.FavoriteGroups);
+    }
+
+    private void AddSampleToFavoriteGroup(string groupName)
+    {
+        if (selectedSample is null
+            || !state.FavoriteGroups.TryGetValue(groupName, out var samples))
+        {
+            return;
+        }
+
+        if (!samples.Contains(selectedSample.FullPath, StringComparer.OrdinalIgnoreCase))
+        {
+            samples.Add(selectedSample.FullPath);
+        }
+
+        mainScreen.SetFavoriteGroups(state.FavoriteGroups);
+        mainScreen.SetFavoriteStatus($"Added to {groupName}.");
+    }
+
+    private void SetFavoriteGroupFilter(string? groupName)
+    {
+        activeFavoriteGroup = groupName is not null && state.FavoriteGroups.ContainsKey(groupName)
+            ? groupName
+            : null;
+        mainScreen.SetActiveFavoriteGroup(activeFavoriteGroup);
+        RefreshPlot();
+    }
+
+    private void ClearFavorites()
+    {
+        state.FavoriteGroups = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        activeFavoriteGroup = null;
+        mainScreen.SetFavoriteGroups(state.FavoriteGroups);
+        mainScreen.SetActiveFavoriteGroup(null);
+        RefreshPlot();
+        Send(new SaveUIState(CaptureState()));
+    }
+
+    private void RefreshPlot()
+    {
+        if (activeFavoriteGroup is null)
+        {
+            visiblePoints = allPoints;
+        }
+        else if (state.FavoriteGroups.TryGetValue(activeFavoriteGroup, out var samples))
+        {
+            var favoritePaths = new HashSet<string>(samples, StringComparer.OrdinalIgnoreCase);
+            visiblePoints = allPoints
+                .Where(point => favoritePaths.Contains(point.Key.FullPath))
+                .ToDictionary(point => point.Key, point => point.Value);
+        }
+        else
+        {
+            visiblePoints = allPoints;
+        }
+
+        if (selectedSample is not null && !visiblePoints.ContainsKey(selectedSample))
+        {
+            SelectSample(null, false);
+        }
+
+        mainScreen.UpdatePlot(visiblePoints, sortedDistancesPerSample);
+    }
+
+    private void ResetState()
+    {
+        var defaultWeights = state.VisualisationWeights.FeatureWeights.Keys.ToDictionary(
+            name => name,
+            _ => 50d,
+            StringComparer.Ordinal);
+        ApplyState(new UIState
+        {
+            VisualisationWeights = new VisualisationWeights(defaultWeights),
+            FavoriteGroups = state.FavoriteGroups.ToDictionary(
+                group => group.Key,
+                group => group.Value.ToList(),
+                StringComparer.Ordinal)
+        });
+        SetFavoriteGroupFilter(null);
+        Send(new SaveUIState(CaptureState()));
+    }
+
+    private void ApplyState(UIState updatedState)
+    {
+        state.VisualisationWeights = updatedState.VisualisationWeights ?? new VisualisationWeights();
+        state.NearestNeighboursCount = updatedState.NearestNeighboursCount;
+        state.FavoriteGroups = updatedState.FavoriteGroups ?? new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        state.LeftSidebarWidth = ValidWidth(updatedState.LeftSidebarWidth, 260);
+        state.RightSidebarWidth = ValidWidth(updatedState.RightSidebarWidth, 280);
+        mainScreen.ApplyState(state);
+    }
+
+    private UIState CaptureState()
+    {
+        var (leftWidth, rightWidth) = mainScreen.GetSidebarWidths();
+        state.LeftSidebarWidth = ValidWidth(leftWidth, 260);
+        state.RightSidebarWidth = ValidWidth(rightWidth, 280);
+        state.NearestNeighboursCount = mainScreen.NearestNeighboursCount;
+        state.VisualisationWeights = mainScreen.GetVisualisationWeights();
+        return new UIState
+        {
+            // VisualisationWeights ist unveränderlich, deshalb ist keine Kopie nötig
+            VisualisationWeights = state.VisualisationWeights,
+            NearestNeighboursCount = state.NearestNeighboursCount,
+            FavoriteGroups = state.FavoriteGroups.ToDictionary(
+                group => group.Key,
+                group => group.Value.ToList(),
+                StringComparer.Ordinal),
+            LeftSidebarWidth = state.LeftSidebarWidth,
+            RightSidebarWidth = state.RightSidebarWidth
+        };
+    }
+
+    private static double ValidWidth(double width, double fallback) =>
+        double.IsFinite(width) && width >= 160 && width <= 800 ? width : fallback;
+
+    private void Send(IUI2DataControl message)
+    {
+        if (!ui2datacontrol.TryWrite(message))
+        {
+            throw new InvalidOperationException(
+                $"Could not send {message.GetType().Name} to DataControl.");
         }
     }
 }

@@ -1,4 +1,10 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Layout;
+using Avalonia;
+using Avalonia.Interactivity;
+using System.Threading.Channels;
+using _3SK.CONTRACTS;
 using _3SK.UI;
 using Xunit;
 using System.Threading.Channels;
@@ -9,24 +15,202 @@ namespace TESTS._3SK.UI.FRONTEND;
 [Collection("Avalonia UI")]
 public sealed class MainWindowTests
 {
-    // Only as example - checks for hardcoded temporary stuff
-    // has to be removed when ui development starts
     [Fact]
     public Task ConstructorCreatesExpectedFrontendContent() =>
         AvaloniaTestSession.Dispatch(() =>
     {
-        var dataControlToUi = Channel.CreateUnbounded<IDataControl2UI>();
         var uiToDataControl = Channel.CreateUnbounded<IUI2DataControl>();
-
-        dataControlToUi.Writer.Complete();
+        var dataControlToUi = Channel.CreateUnbounded<IDataControl2UI>();
         var window = new MainWindow(dataControlToUi.Reader, uiToDataControl.Writer);
-
-        var content = Assert.IsType<StackPanel>(window.Content);
-        Assert.Equal(2, content.Children.Count);
-        Assert.Equal(
-            ["SimpleSampleSeaKing", "simply seek in the sea of samples like a king"],
-            content.Children
-                .OfType<TextBlock>()
-                .Select(textBlock => textBlock.Text));
+        try
+        {
+            Assert.IsType<MainScreen>(window.Content);
+            Assert.Equal(WindowState.Maximized, window.WindowState);
+        }
+        finally
+        {
+            uiToDataControl.Writer.TryComplete();
+            dataControlToUi.Writer.TryComplete();
+        }
     });
+
+    [Fact]
+    public Task FavoriteGroupsExpanderSharesTheSearchRow() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var topBar = new TopBar(new Dictionary<string, List<string>>());
+            var topBarContent = Assert.IsType<Grid>(topBar.Child);
+
+            Assert.IsType<Button>(topBarContent.Children[4]);
+
+            Assert.Equal(Grid.GetRow(topBarContent.Children[2]), Grid.GetRow(topBarContent.Children[4]));
+            Assert.Equal("★ Favorites", Assert.IsType<Button>(topBarContent.Children[4]).Content);
+            var popup = Assert.IsType<Popup>(topBarContent.Children[5]);
+            Assert.False(popup.IsOpen);
+            var popupBorder = Assert.IsType<Border>(popup.Child);
+            var popupBackground = Assert.IsType<Avalonia.Media.SolidColorBrush>(popupBorder.Background);
+            Assert.Equal(255, popupBackground.Color.A);
+        });
+
+    [Fact]
+    public Task FavoriteGroupFiltersCanBeClearedAndFavoritesNeedConfirmationToDelete() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var topBar = new TopBar(new Dictionary<string, List<string>>
+            {
+                ["Hi-Hats"] = [@"C:\samples\hat.wav"]
+            });
+            var popup = Assert.IsType<Popup>(Assert.IsType<Grid>(topBar.Child).Children[5]);
+            var popupContent = Assert.IsType<StackPanel>(Assert.IsType<Border>(popup.Child).Child);
+            var groupList = Assert.IsType<StackPanel>(
+                Assert.IsType<ScrollViewer>(popupContent.Children[3]).Content);
+            var clearButton = Assert.IsType<Button>(popupContent.Children[4]);
+            var confirmation = Assert.IsType<StackPanel>(popupContent.Children[5]);
+            string? filteredGroup = "unexpected";
+            var clearRequested = false;
+            topBar.FavoriteGroupFilterRequested += groupName => filteredGroup = groupName;
+            topBar.ClearFavoritesRequested += () => clearRequested = true;
+
+            Assert.IsType<Button>(groupList.Children[1])
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal("Hi-Hats", filteredGroup);
+            topBar.SetActiveFavoriteGroup("Hi-Hats");
+            Assert.Equal("★ Hi-Hats", Assert.IsType<Button>(Assert.IsType<Grid>(topBar.Child).Children[4]).Content);
+
+            Assert.IsType<Button>(groupList.Children[0])
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Null(filteredGroup);
+
+            clearButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(confirmation.IsVisible);
+            Assert.False(clearRequested);
+            var confirmationButtons = Assert.IsType<StackPanel>(confirmation.Children[1]);
+            Assert.IsType<Button>(confirmationButtons.Children[0])
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(clearRequested);
+        });
+
+    [Fact]
+    public Task SettingsButtonOpensDefaultResetOption() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var topBar = new TopBar(new Dictionary<string, List<string>>());
+            var topBarContent = Assert.IsType<Grid>(topBar.Child);
+            var settingsButton = Assert.IsType<Button>(topBarContent.Children[0]);
+            var popup = Assert.IsType<Popup>(topBarContent.Children[1]);
+            var popupContent = Assert.IsType<StackPanel>(Assert.IsType<Border>(popup.Child).Child);
+            var resetButton = Assert.IsType<Button>(popupContent.Children[2]);
+            var resetRequested = false;
+            var clearFavoritesRequested = false;
+            topBar.ResetRequested += () => resetRequested = true;
+            topBar.ClearFavoritesRequested += () => clearFavoritesRequested = true;
+
+            Assert.Equal("⚙", settingsButton.Content);
+            Assert.False(popup.IsOpen);
+            Assert.Equal("Settings", Assert.IsType<TextBlock>(popupContent.Children[0]).Text);
+            Assert.Equal(
+                "Restore the interface to its default layout and settings.",
+                Assert.IsType<TextBlock>(popupContent.Children[1]).Text);
+            Assert.Equal("Restore defaults", resetButton.Content);
+
+            settingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(popup.IsOpen);
+            resetButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(resetRequested);
+            Assert.False(clearFavoritesRequested);
+            Assert.False(popup.IsOpen);
+        });
+
+    [Fact]
+    public Task SelectedSampleCanBeAddedToFavoriteGroup() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var sidebar = new RightSidebar();
+            var content = Assert.IsType<StackPanel>(
+                Assert.IsType<ScrollViewer>(sidebar.Child).Content);
+            var groupSelector = Assert.IsType<ComboBox>(content.Children[9]);
+            var addButton = Assert.IsType<Button>(content.Children[10]);
+            var groups = new Dictionary<string, List<string>> { ["Drums"] = new() };
+            string? requestedGroup = null;
+            sidebar.FavoriteSampleRequested += groupName => requestedGroup = groupName;
+
+            sidebar.SetFavoriteGroups(groups);
+            Assert.False(addButton.IsEnabled);
+            sidebar.SetSelectedSample(new global::_3SK.DATA_CONTROL.FileIdentifier
+            {
+                FullPath = @"C:\samples\kick.wav"
+            });
+            Assert.True(addButton.IsEnabled);
+            Assert.Equal("Drums", groupSelector.SelectedItem);
+
+            addButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Assert.Equal("Drums", requestedGroup);
+        });
+
+    [Fact]
+    public Task PlaybackIsOneCenteredIconToggle() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var sidebar = new RightSidebar();
+            var scrollViewer = Assert.IsType<ScrollViewer>(sidebar.Child);
+            var content = Assert.IsType<StackPanel>(scrollViewer.Content);
+            var playbackRow = Assert.IsType<Grid>(content.Children[4]);
+            var playbackButton = Assert.IsType<ToggleButton>(Assert.Single(playbackRow.Children));
+
+            Assert.Equal(HorizontalAlignment.Center, playbackButton.HorizontalAlignment);
+            Assert.False(playbackButton.IsEnabled);
+        });
+
+    [Fact]
+    public Task NearestNeighbourCountUsesNonEditableDropdown() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var sidebar = new LeftSidebar(new VisualisationWeights(), 5);
+            var content = Assert.IsType<StackPanel>(
+                Assert.IsType<ScrollViewer>(sidebar.Child).Content);
+            var selector = Assert.IsType<ComboBox>(content.Children[6]);
+            var counts = Assert.IsType<List<uint>>(selector.ItemsSource);
+
+            Assert.False(selector.IsEditable);
+            Assert.Equal(Enumerable.Range(0, 101).Select(count => (uint)count), counts);
+            Assert.Equal(5u, sidebar.NearestNeighboursCount);
+
+            selector.SelectedItem = 42u;
+            Assert.Equal(42u, sidebar.NearestNeighboursCount);
+        });
+
+    [Fact]
+    public Task UpdateButtonIsHandledByBackendAndSendsSelectedCount() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var uiToDataControl = Channel.CreateUnbounded<IUI2DataControl>();
+            var dataControlToUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var window = new MainWindow(dataControlToUi.Reader, uiToDataControl.Writer);
+            try
+            {
+                var screen = Assert.IsType<MainScreen>(window.Content);
+                var dock = Assert.IsType<DockPanel>(screen.Content);
+                var layout = Assert.IsType<Grid>(dock.Children[1]);
+                var sidebar = Assert.IsType<LeftSidebar>(layout.Children[0]);
+                var content = Assert.IsType<StackPanel>(
+                    Assert.IsType<ScrollViewer>(sidebar.Child).Content);
+                var selector = Assert.IsType<ComboBox>(content.Children[6]);
+                selector.SelectedItem = 42u;
+
+                Assert.True(uiToDataControl.Reader.TryRead(out _));
+                Assert.True(uiToDataControl.Reader.TryRead(out _));
+                Assert.IsType<Button>(content.Children[7])
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                Assert.True(uiToDataControl.Reader.TryRead(out var request));
+                var update = Assert.IsType<RequestPlotUpdate>(request);
+                Assert.Equal(42u, update.NearestNeighboursCount);
+            }
+            finally
+            {
+                uiToDataControl.Writer.TryComplete();
+                dataControlToUi.Writer.TryComplete();
+            }
+        });
 }

@@ -12,6 +12,8 @@ public class FileIdentifier : IComparable<FileIdentifier>, IEquatable<FileIdenti
 
     public string FileName => Path.GetFileName(FullPath);
 
+    public string FileNameWithoutExtension => Path.GetFileNameWithoutExtension(FullPath);
+
     public int CompareTo(FileIdentifier? other) =>
         other is null ? 1 : PathComparer.Compare(FullPath, other.FullPath);
 

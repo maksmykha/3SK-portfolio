@@ -20,6 +20,7 @@
     <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
     <PackageReference Include="UMAP" Version="1.0.62830" />
+    <PackageReference Include="ScottPlot.Avalonia" Version="5.1.59" />
   </ItemGroup>
 
   <Target Name="ExcludeDebugSymbolsFromSingleFilePublish" AfterTargets="ComputeFilesToPublish" Condition="'$(PublishSingleFile)' == 'true'">
