@@ -12,13 +12,13 @@ namespace _3SK.DATA_CONTROL;
     Dadurch braucht der Zustand dieser Klasse keine Locks.
 
     Noch offen:
-    - Antworten der Analyse empfangen (Contract AnalyseFileSucceeded/Failed fehlt noch)
     - Duplikate und SamplesMetaData an die UI melden
 */
 public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                          ChannelWriter<IDataControl2UI>  datacontrol2ui,
                          ChannelWriter<AnalyseFileRequest>? toAnalysis = null,
-                         string? dataDirectory = null) // Ordner für settings.json und die 3SK-Dateien, ohne Angabe %APPDATA%/3SK
+                         string? dataDirectory = null, // Ordner für settings.json und die 3SK-Dateien, ohne Angabe %APPDATA%/3SK
+                         ChannelReader<IAnalysis2DataControl>? fromAnalysis = null)
 {
     public static readonly string DefaultDataDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "3SK");
@@ -66,6 +66,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             persistentData.Save();
             settings.Save();
             datacontrol2ui.TryComplete();
+            toAnalysis?.TryComplete();
         }
     }
 
@@ -74,43 +75,60 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     // bei großen Ordnern billig. Deshalb darf das Intervall kurz sein.
     private static readonly TimeSpan RescanInterval = TimeSpan.FromMinutes(5);
 
-    // Verarbeitet die Nachrichten der UI nacheinander, bis die UI ihren Sender schließt.
+    // Verarbeitet die Nachrichten der UI und die Antworten der Analyse nacheinander, bis die UI ihren Sender schließt.
     // Kommt länger keine Nachricht, wird zwischendurch der Sample-Root neu geprüft.
-    // Beides passiert im selben Thread, deshalb braucht der Zustand keine Locks.
+    // Alles passiert im selben Thread, deshalb braucht der Zustand keine Locks.
     public async Task ReactToCommunicationFromUI(CancellationToken cancellationToken)
     {
         var nextRescan = DateTime.UtcNow + RescanInterval;
+        var analysisIsOpen = fromAnalysis is not null;
 
         while (true)
         {
-            // Auf die nächste Nachricht warten, aber höchstens bis der nächste Rescan fällig ist
+            // Auf die nächste Nachricht von UI oder Analyse warten, aber höchstens bis der nächste Rescan fällig ist
             using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var timeUntilRescan = nextRescan - DateTime.UtcNow;
             // CancelAfter wirft bei negativer Zeit, war der Rescan schon fällig, also sofort abbrechen
             waitCancellation.CancelAfter(timeUntilRescan > TimeSpan.Zero ? timeUntilRescan : TimeSpan.Zero);
 
-            bool channelIsOpen;
-            try
+            var uiWait = ui2datacontrol.WaitToReadAsync(waitCancellation.Token).AsTask();
+            // Ohne (offene) Analyse ein Task, der nie fertig wird, damit nur auf die UI gewartet wird
+            var analysisWait = analysisIsOpen
+                ? fromAnalysis!.WaitToReadAsync(waitCancellation.Token).AsTask()
+                : new TaskCompletionSource<bool>().Task;
+
+            await Task.WhenAny(uiWait, analysisWait);
+
+            // Das andere, noch laufende Warten beenden, sonst bliebe es bis zum nächsten Timeout hängen
+            waitCancellation.Cancel();
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (uiWait.IsCompletedSuccessfully && !uiWait.Result)
             {
-                channelIsOpen = await ui2datacontrol.WaitToReadAsync(waitCancellation.Token);
+                // Die UI hat ihren Sender mit Complete() geschlossen
+                return;
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+
+            if (analysisIsOpen && analysisWait.IsCompletedSuccessfully && !analysisWait.Result)
             {
-                // Nur unser Timeout hat abgebrochen, nicht der Aufrufer: Rescan ist fällig
+                // Alle Worker sind beendet, ab jetzt nur noch auf die UI warten
+                analysisIsOpen = false;
+            }
+
+            if (!uiWait.IsCompletedSuccessfully && !analysisWait.IsCompletedSuccessfully)
+            {
+                // Keine Nachricht, nur unser Timeout: Rescan ist fällig
                 if (persistentData.SampleRoot is { } sampleRoot)
                 {
                     await KeepRunningOnError("Rescan", () => RescanSampleRoot(sampleRoot, cancellationToken), cancellationToken);
                 }
 
                 nextRescan = DateTime.UtcNow + RescanInterval;
-                await KeepRunningOnError("Plot-Update", () => SendPlotUpdateIfDataChanged(cancellationToken), cancellationToken);
-                continue;
             }
 
-            if (!channelIsOpen)
+            while (fromAnalysis is not null && fromAnalysis.TryRead(out var response))
             {
-                // Die UI hat ihren Sender mit Complete() geschlossen
-                return;
+                HandleMessageFromAnalysis(response);
             }
 
             while (ui2datacontrol.TryRead(out var message))
@@ -135,6 +153,22 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             Console.WriteLine($"Fehler bei {what}, DataControl läuft weiter: {exception}");
+        }
+    }
+
+    private void HandleMessageFromAnalysis(IAnalysis2DataControl response)
+    {
+        switch (response)
+        {
+            case AnalyseFileSucceeded succeeded:
+                StoreAnalysisResult(succeeded.FullPath, succeeded.Result, succeeded.RequestId);
+                break;
+
+            case AnalyseFileFailed failed:
+                // Der Auftrag bleibt in _sentRequests, damit die Datei nicht bei jedem Scan erneut angefordert wird.
+                // Erst wenn sie sich ändert, verwirft SendMissingAnalysisRequests den Auftrag und fordert neu an.
+                Console.WriteLine($"Analyse fehlgeschlagen: {failed.FullPath} ({failed.Error})");
+                break;
         }
     }
 
@@ -481,8 +515,6 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
     // Speichert das Analyseergebnis einer Datei. Wird aufgerufen, sobald die Analyse ein Ergebnis zurückschickt.
     // Das Ergebnis gilt für alle Dateien mit demselben Inhalt.
-    // TODO: Aus der Empfangsschleife aufrufen, sobald es die Antwort-Nachricht der Analyse gibt
-    //
     // requestId: Id des AnalyseFileRequest, auf den die Analyse antwortet. Wurde die Datei geändert, während
     // sie analysiert wurde, gibt es für sie inzwischen keinen oder einen neueren Auftrag. Das Ergebnis gehört
     // dann zum alten Inhalt und darf nicht unter dem Hash des neuen gespeichert werden.

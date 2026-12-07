@@ -284,4 +284,45 @@ public sealed class DataControlTests
         }
     }
 
+    [Fact]
+    public async Task AnalysisResponseEndsUpInPlot()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("3sk-roundtrip-");
+
+        try
+        {
+            await File.WriteAllBytesAsync(Path.Combine(folder.FullName, "kick.wav"), [1], token);
+
+            var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+            var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var toAnalysis = Channel.CreateUnbounded<AnalyseFileRequest>();
+            var fromAnalysis = Channel.CreateUnbounded<IAnalysis2DataControl>();
+            var dataControl = new DataControl(fromUi.Reader, toUi.Writer, toAnalysis.Writer,
+                                              Path.Combine(folder.FullName, "3sk-data"), fromAnalysis.Reader);
+            var running = dataControl.ReactToCommunicationFromUI(token);
+
+            // Erst ein Plot ohne Ergebnisse, danach weiß DataControl, dass die UI Plots haben möchte
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(new FolderPath { Path = folder.FullName }), token);
+            await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1), token);
+            Assert.Empty(Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadAsync(token)).ScatterPlotData);
+
+            // Fake-Worker statt der echten Analyse: beantwortet den Auftrag
+            var request = await toAnalysis.Reader.ReadAsync(token);
+            await fromAnalysis.Writer.WriteAsync(new AnalyseFileSucceeded(
+                request.RequestId, request.FullPath, new Dictionary<string, double[]> { ["Feature"] = [1] }), token);
+
+            // DataControl speichert das Ergebnis und schickt von sich aus einen neuen Plot
+            var plot = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadAsync(token));
+
+            fromUi.Writer.Complete();
+            await running;
+
+            Assert.Equal("kick.wav", Assert.Single(plot.ScatterPlotData.Keys).FileName);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
 }
