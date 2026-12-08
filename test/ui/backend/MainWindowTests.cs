@@ -54,18 +54,17 @@ public sealed class MainWindowTests
                 var dock = Assert.IsType<DockPanel>(screen.Content);
                 var layout = Assert.IsType<Grid>(dock.Children[1]);
                 var sidebar = Assert.IsType<LeftSidebar>(layout.Children[0]);
-                var content = Assert.IsType<StackPanel>(
-                    Assert.IsType<ScrollViewer>(sidebar.Child).Content);
                 var savedWeights = new VisualisationWeights(new Dictionary<string, double>
                 {
                     [nameof(DominantPitchDetection)] = 4
                 });
                 sidebar.ApplyState(savedWeights, 5);
-                var pitches = Assert.Single(content.GetLogicalDescendants().OfType<FeatureControl>(),
+                var sidebarControls = sidebar.GetLogicalDescendants().ToArray();
+                var pitches = Assert.Single(sidebarControls.OfType<FeatureControl>(),
                     feature => feature.FeatureName == nameof(DominantPitchDetection));
                 Assert.Equal(4d, pitches.Weight);
-                Assert.Single(content.Children.OfType<NumericUpDown>()).Text = "42";
-                Assert.Single(content.Children.OfType<Button>())
+                Assert.Single(sidebarControls.OfType<NumericUpDown>()).Text = "42";
+                Assert.Single(sidebarControls.OfType<Button>(), button => Equals(button.Content, "Update visualization"))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
                 Assert.True(uiToDataControl.Reader.TryRead(out var updateRequest));

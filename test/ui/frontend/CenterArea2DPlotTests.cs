@@ -1,0 +1,70 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using ScottPlot.Avalonia;
+using _3SK.DATA_CONTROL;
+using _3SK.UI;
+using Xunit;
+
+namespace TESTS._3SK.UI.FRONTEND;
+
+[Collection("Avalonia UI")]
+public sealed class CenterArea2DPlotTests
+{
+    [Fact]
+    public Task PointClickAndDragDoNotInterfereWithPlotNavigation() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var sample = new FileIdentifier { FullPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.wav") };
+            var center = new CenterArea2DPlot(5);
+            center.UpdatePlot(new() { [sample] = (0, 0) }, new());
+            var window = new Window { Width = 400, Height = 300, Content = center };
+            var clicks = new List<(FileIdentifier Sample, bool IsLeftClick)>();
+            center.SampleClicked += (file, isLeftClick) => clicks.Add((file, isLeftClick));
+            window.Show();
+            try
+            {
+                var content = Assert.IsType<Grid>(center.Child);
+                var plot = Assert.IsType<AvaPlot>(content.Children[0]);
+                plot.Plot.RenderInMemory((int)plot.Bounds.Width, (int)plot.Bounds.Height);
+                var pixel = plot.Plot.GetPixel(new ScottPlot.Coordinates(0, 0));
+                var point = plot.TranslatePoint(new Point(pixel.X / plot.DisplayScale, pixel.Y / plot.DisplayScale), window);
+                Assert.NotNull(point);
+                var origin = point.Value;
+
+                window.MouseDown(origin, MouseButton.Left);
+                Assert.Empty(clicks);
+                window.MouseUp(origin + new Vector(2, 0), MouseButton.Left);
+                Assert.Equal((sample, true), Assert.Single(clicks));
+
+                window.MouseDown(origin, MouseButton.Right);
+                window.MouseUp(origin, MouseButton.Right);
+                Assert.Equal((sample, false), clicks[1]);
+
+                var originalLimits = plot.Plot.Axes.GetLimits();
+                var pressedOnPlot = 0;
+                plot.AddHandler(InputElement.PointerPressedEvent, (_, _) => pressedOnPlot++, RoutingStrategies.Tunnel);
+                var dragged = origin + new Vector(24, 0);
+                window.MouseDown(origin, MouseButton.Left);
+                window.MouseMove(dragged, RawInputModifiers.LeftMouseButton);
+                window.MouseUp(dragged, MouseButton.Left);
+                Assert.Equal(2, clicks.Count);
+                Assert.Equal(originalLimits, plot.Plot.Axes.GetLimits());
+                Assert.Equal(0, pressedOnPlot);
+
+                var empty = origin + new Vector(80, 0);
+                window.MouseDown(empty, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+                window.MouseMove(empty + new Vector(12, 0), RawInputModifiers.LeftMouseButton);
+                window.MouseMove(empty + new Vector(24, 0), RawInputModifiers.LeftMouseButton);
+                window.MouseUp(empty + new Vector(24, 0), MouseButton.Left);
+                Assert.Equal(2, clicks.Count);
+                Assert.Equal(1, pressedOnPlot);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+}

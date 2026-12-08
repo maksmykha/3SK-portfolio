@@ -1,7 +1,7 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using Avalonia;
 
 namespace _3SK.UI;
 public class FeatureControl : UserControl
@@ -15,16 +15,7 @@ public class FeatureControl : UserControl
     public FeatureControl(string name, double weight = 1, string? displayName = null)
     {
         FeatureName = name;
-        var featureBorder = new Border
-        {
-            BorderBrush = ThemeResources.Border,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(8),
-            Margin = new Thickness(8),
-            Child = CreateGrid(weight, displayName ?? name)
-        };
-        Content = featureBorder;
+        Content = CreateGrid(weight, displayName ?? name);
     }
 
     private Grid CreateGrid(double weight, string displayName)
@@ -60,8 +51,7 @@ public class FeatureControl : UserControl
             SmallChange = 0.1,
             LargeChange = 0.5,
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 6, 0, 0)
+            VerticalAlignment = VerticalAlignment.Center
         };
         AutomationProperties.SetName(slider, displayName);
         slider.ValueChanged += (_, _) =>

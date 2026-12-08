@@ -169,9 +169,7 @@ public sealed class MainWindowTests
         AvaloniaTestSession.Dispatch(() =>
         {
             var sidebar = new LeftSidebar(new VisualisationWeights(), 5);
-            var content = Assert.IsType<StackPanel>(
-                Assert.IsType<ScrollViewer>(sidebar.Child).Content);
-            var input = Assert.Single(content.Children.OfType<NumericUpDown>());
+            var input = Assert.Single(sidebar.GetLogicalDescendants().OfType<NumericUpDown>());
 
             Assert.False(input.IsReadOnly);
             Assert.True(input.ShowButtonSpinner);
@@ -190,6 +188,32 @@ public sealed class MainWindowTests
         });
 
     [Fact]
+    public Task UpdateButtonStaysVisibleWhenFeatureWeightsNeedScrolling() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var sidebar = new LeftSidebar(new VisualisationWeights(), 5);
+            var window = new Window { Width = 180, Height = 240, Content = sidebar };
+            window.Show();
+            try
+            {
+                var scroll = Assert.Single(sidebar.GetLogicalDescendants().OfType<ScrollViewer>());
+                var update = Assert.Single(sidebar.GetLogicalDescendants().OfType<Button>(),
+                    button => Equals(button.Content, "Update visualization"));
+
+                Assert.True(scroll.Extent.Height > scroll.Viewport.Height);
+                Assert.DoesNotContain(scroll, update.GetLogicalAncestors());
+                Assert.Contains("Flat", update.Classes);
+                var buttonBottom = update.TranslatePoint(new Point(0, update.Bounds.Height), sidebar);
+                Assert.NotNull(buttonBottom);
+                Assert.InRange(buttonBottom.Value.Y, 1, sidebar.Bounds.Height);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+    [Fact]
     public Task UpdateButtonSendsEnteredCountAndFeatureWeights() =>
         AvaloniaTestSession.Dispatch(() =>
         {
@@ -202,11 +226,10 @@ public sealed class MainWindowTests
                 var dock = Assert.IsType<DockPanel>(screen.Content);
                 var layout = Assert.IsType<Grid>(dock.Children[1]);
                 var sidebar = Assert.IsType<LeftSidebar>(layout.Children[0]);
-                var content = Assert.IsType<StackPanel>(
-                    Assert.IsType<ScrollViewer>(sidebar.Child).Content);
-                var input = Assert.Single(content.Children.OfType<NumericUpDown>());
+                var sidebarControls = sidebar.GetLogicalDescendants().ToArray();
+                var input = Assert.Single(sidebarControls.OfType<NumericUpDown>());
                 input.Text = "42";
-                var features = content.GetLogicalDescendants().OfType<FeatureControl>().ToArray();
+                var features = sidebarControls.OfType<FeatureControl>().ToArray();
                 Assert.Equal(FeatureTemplate.AnalysisQueue.Length, features.Length);
                 Assert.All(features, feature => Assert.Equal(1d, feature.Weight));
                 var amplitude = Assert.Single(features,
@@ -215,7 +238,7 @@ public sealed class MainWindowTests
 
                 Assert.True(uiToDataControl.Reader.TryRead(out _));
                 Assert.True(uiToDataControl.Reader.TryRead(out _));
-                Assert.Single(content.Children.OfType<Button>())
+                Assert.Single(sidebarControls.OfType<Button>(), button => Equals(button.Content, "Update visualization"))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
                 Assert.True(uiToDataControl.Reader.TryRead(out var request));

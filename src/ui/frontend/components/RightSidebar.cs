@@ -279,16 +279,9 @@ public class RightSidebar : Sidebar
 
             dragStatus.Text = string.Empty;
             dragStatus.IsVisible = false;
-            var transfer = new DataTransfer();
-            transfer.Add(DataTransferItem.CreateFile(selectedSampleFile));
-            await DragDrop.DoDragDropAsync(args, transfer, DragDropEffects.Copy);
+            await SampleFileDrag.StartAsync(args, selectedSampleFile);
         }
-        catch (Exception exception) when (
-            exception is IOException
-            or UnauthorizedAccessException
-            or ArgumentException
-            or NotSupportedException
-            or InvalidOperationException)
+        catch (Exception exception) when (SampleFileDrag.IsFileDragError(exception))
         {
             ShowDragError($"Could not drag sample: {exception.Message}");
         }
@@ -325,12 +318,7 @@ public class RightSidebar : Sidebar
             dragStatus.Text = string.Empty;
             dragStatus.IsVisible = false;
         }
-        catch (Exception exception) when (
-            exception is IOException
-            or UnauthorizedAccessException
-            or ArgumentException
-            or NotSupportedException
-            or InvalidOperationException)
+        catch (Exception exception) when (SampleFileDrag.IsFileDragError(exception))
         {
             if (generation == sampleFileGeneration)
             {

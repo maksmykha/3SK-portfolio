@@ -3,6 +3,7 @@ using _3SK.ANALYSIS;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia;
 
 namespace _3SK.UI;
@@ -26,7 +27,7 @@ public class LeftSidebar : Sidebar
     public LeftSidebar(VisualisationWeights weights, uint nearestNeighboursCount)
     {
         pathInput = new PathInputField(path => SampleRootChanged?.Invoke(path));
-        featureList = new StackPanel { Spacing = 2 };
+        featureList = new StackPanel { Spacing = 4 };
         neighbourCountInput = new NumericUpDown
         {
             Minimum = 0,
@@ -34,7 +35,8 @@ public class LeftSidebar : Sidebar
             FormatString = "0",
             ParsingNumberStyle = NumberStyles.Integer,
             ClipValueToMinMax = true,
-            ShowButtonSpinner = true
+            ShowButtonSpinner = true,
+            Width = 84
         };
         AutomationProperties.SetName(neighbourCountInput, "Nearest neighbours");
         neighbourCountInput.ValueChanged += (_, _) =>
@@ -49,29 +51,64 @@ public class LeftSidebar : Sidebar
         var updateButton = new Button
         {
             Content = "Update visualization",
-            HorizontalAlignment = HorizontalAlignment.Stretch
+            Classes = { "Flat" },
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center
         };
         updateButton.Click += (_, _) =>
             PlotUpdateRequested?.Invoke(GetWeights(), NearestNeighboursCount);
 
         BuildFeatureControls(weights.FeatureWeights);
-        Child = new ScrollViewer
+        var scrollableControls = new ScrollViewer
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(12),
-                Spacing = 10,
+                Margin = new Thickness(12, 12, 12, 8),
+                Spacing = 8,
                 Children =
                 {
-                    new TextBlock { Text = "Sample folder", FontWeight = Avalonia.Media.FontWeight.SemiBold },
+                    new TextBlock { Text = "Sample folder", FontWeight = FontWeight.SemiBold },
                     pathInput,
-                    new TextBlock { Text = "Feature weights", FontWeight = Avalonia.Media.FontWeight.SemiBold },
-                    featureList,
-                    new TextBlock { Text = "Nearest neighbours", FontWeight = Avalonia.Media.FontWeight.SemiBold },
-                    neighbourCountInput,
-                    updateButton
+                    new TextBlock { Text = "Feature weights", FontWeight = FontWeight.SemiBold },
+                    featureList
                 }
             }
+        };
+
+        var neighbourControls = new WrapPanel
+        {
+            ItemSpacing = 8,
+            LineSpacing = 4,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = "Nearest neighbours",
+                    FontWeight = FontWeight.SemiBold,
+                    TextWrapping = TextWrapping.Wrap,
+                    VerticalAlignment = VerticalAlignment.Center
+                },
+                neighbourCountInput
+            }
+        };
+
+        var footer = new Border
+        {
+            BorderBrush = ThemeResources.Border,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(12, 8, 12, 12),
+            Child = new StackPanel
+            {
+                Spacing = 8,
+                Children = { neighbourControls, updateButton }
+            }
+        };
+        Grid.SetRow(footer, 1);
+
+        Child = new Grid
+        {
+            RowDefinitions = new RowDefinitions("*, Auto"),
+            Children = { scrollableControls, footer }
         };
     }
 

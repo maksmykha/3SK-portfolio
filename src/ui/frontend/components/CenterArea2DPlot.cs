@@ -2,6 +2,8 @@ using _3SK.DATA_CONTROL;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using ScottPlot;
 using ScottPlot.Avalonia;
 
@@ -9,13 +11,23 @@ namespace _3SK.UI;
 
 public sealed class CenterArea2DPlot : Border
 {
+    private const double SampleHitRadius = 20;
+    private const double SampleDragThreshold = 6;
     private readonly AvaPlot plot;
     private readonly TextBlock emptyMessage;
+    private readonly TextBlock dragError = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private readonly Border dragFeedback;
     private Dictionary<FileIdentifier, (double x, double y)> points = new();
     private Dictionary<FileIdentifier, (FileIdentifier, double)[]> neighbours = new();
     private FileIdentifier? selectedSample;
     private FileIdentifier? neighbourSample;
     private uint neighbourCount;
+    private SamplePress? samplePress;
+
+    private sealed record SamplePress(FileIdentifier Sample, Point Origin, PointerPressedEventArgs Event)
+    {
+        public bool DragRequested { get; set; }
+    }
 
     public event Action<FileIdentifier, bool>? SampleClicked;
 
@@ -41,16 +53,39 @@ public sealed class CenterArea2DPlot : Border
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             IsHitTestVisible = false
         };
+        dragFeedback = new Border
+        {
+            Child = dragError,
+            Background = ThemeResources.Surface,
+            Padding = new Thickness(10, 6),
+            Margin = new Thickness(12),
+            CornerRadius = new CornerRadius(6),
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom,
+            IsHitTestVisible = false,
+            IsVisible = false
+        };
         Child = new Grid
         {
             Children =
             {
                 plot,
-                emptyMessage
+                emptyMessage,
+                dragFeedback
             }
         };
 
-        plot.PointerPressed += OnPointerPressed;
+        // A left drag that starts on a sample belongs to the file, not to ScottPlot's pan gesture.
+        AddHandler(PointerPressedEvent, OnSamplePointerPressed, RoutingStrategies.Tunnel);
+        AddHandler(PointerMovedEvent, OnSamplePointerMoved, RoutingStrategies.Tunnel);
+        AddHandler(PointerReleasedEvent, OnSamplePointerReleased, RoutingStrategies.Tunnel);
+        plot.PointerCaptureLost += (_, args) =>
+        {
+            if (samplePress?.Event.Pointer == args.Pointer)
+            {
+                samplePress = null;
+            }
+        };
         plot.AttachedToVisualTree += (_, _) => RenderPlot(autoScale: true);
     }
 
@@ -66,6 +101,10 @@ public sealed class CenterArea2DPlot : Border
     {
         points = scatterPlotData;
         neighbours = sortedDistancesPerSample;
+        if (samplePress is { } press && !points.ContainsKey(press.Sample))
+        {
+            EndSamplePress(press);
+        }
         if (neighbourSample is not null && !points.ContainsKey(neighbourSample))
         {
             neighbourSample = null;
@@ -86,36 +125,146 @@ public sealed class CenterArea2DPlot : Border
         RenderPlot();
     }
 
-    private void OnPointerPressed(object? sender, PointerPressedEventArgs args)
+    private void OnSamplePointerPressed(object? sender, PointerPressedEventArgs args)
     {
-        if (points.Count == 0)
+        if (samplePress is not null)
         {
             return;
         }
 
-        var properties = args.GetCurrentPoint(plot).Properties;
-        if (!properties.IsLeftButtonPressed && !properties.IsRightButtonPressed)
+        var button = args.GetCurrentPoint(plot).Properties.PointerUpdateKind;
+        if (button is not (PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.RightButtonPressed))
         {
             return;
         }
 
+        dragFeedback.IsVisible = false;
         var position = args.GetPosition(plot);
-        var nearestPoint = points
-            .Select(point =>
-            {
-                var pixel = plot.Plot.GetPixel(new Coordinates(point.Value.x, point.Value.y));
-                var deltaX = pixel.X - position.X;
-                var deltaY = pixel.Y - position.Y;
-                return (point.Key, DistanceSquared: deltaX * deltaX + deltaY * deltaY);
-            })
-            .MinBy(point => point.DistanceSquared);
-
-        if (nearestPoint.DistanceSquared > 400)
+        if (FindSample(position) is not { } sample)
         {
             return;
         }
 
-        SampleClicked?.Invoke(nearestPoint.Key, properties.IsLeftButtonPressed);
+        if (button == PointerUpdateKind.RightButtonPressed)
+        {
+            SampleClicked?.Invoke(sample, false);
+            return;
+        }
+
+        args.Handled = true;
+        plot.Focus();
+        args.Pointer.Capture(plot);
+        samplePress = new SamplePress(sample, position, args);
+    }
+
+    private async void OnSamplePointerMoved(object? sender, PointerEventArgs args)
+    {
+        if (samplePress is not { } press || args.Pointer != press.Event.Pointer)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        if (!args.GetCurrentPoint(plot).Properties.IsLeftButtonPressed)
+        {
+            EndSamplePress(press);
+            return;
+        }
+
+        Vector movement = args.GetPosition(plot) - press.Origin;
+        if (press.DragRequested || movement.SquaredLength < SampleDragThreshold * SampleDragThreshold)
+        {
+            return;
+        }
+
+        press.DragRequested = true;
+        try
+        {
+            var storageProvider = TopLevel.GetTopLevel(plot)?.StorageProvider;
+            var file = storageProvider is null ? null : await storageProvider.TryGetFileFromPathAsync(press.Sample.FullPath);
+            if (!ReferenceEquals(samplePress, press))
+            {
+                return;
+            }
+
+            if (file is null)
+            {
+                ShowDragError("The sample file could not be opened for dragging.");
+                return;
+            }
+
+            await SampleFileDrag.StartAsync(press.Event, file);
+        }
+        catch (Exception exception) when (SampleFileDrag.IsFileDragError(exception))
+        {
+            ShowDragError($"Could not drag sample: {exception.Message}");
+        }
+        finally
+        {
+            if (ReferenceEquals(samplePress, press))
+            {
+                EndSamplePress(press);
+            }
+        }
+    }
+
+    private void OnSamplePointerReleased(object? sender, PointerReleasedEventArgs args)
+    {
+        if (samplePress is not { } press || args.Pointer != press.Event.Pointer
+            || args.InitialPressMouseButton != MouseButton.Left)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        EndSamplePress(press);
+        Vector movement = args.GetPosition(plot) - press.Origin;
+        if (!press.DragRequested && movement.SquaredLength < SampleDragThreshold * SampleDragThreshold)
+        {
+            SampleClicked?.Invoke(press.Sample, true);
+        }
+    }
+
+    private void EndSamplePress(SamplePress press)
+    {
+        samplePress = null;
+        if (press.Event.Pointer.Captured == plot)
+        {
+            press.Event.Pointer.Capture(null);
+        }
+    }
+
+    private FileIdentifier? FindSample(Point position)
+    {
+        FileIdentifier? nearest = null;
+        var nearestDistance = SampleHitRadius * SampleHitRadius;
+        var displayScale = plot.DisplayScale;
+        var dataRect = plot.Plot.LastRender.DataRect;
+        foreach (var (sample, (x, y)) in points)
+        {
+            var pixel = plot.Plot.GetPixel(new Coordinates(x, y));
+            if (!dataRect.Contains(pixel))
+            {
+                continue;
+            }
+
+            var dx = pixel.X / displayScale - position.X;
+            var dy = pixel.Y / displayScale - position.Y;
+            var distance = dx * dx + dy * dy;
+            if (distance <= nearestDistance && (nearest is null || distance < nearestDistance))
+            {
+                nearest = sample;
+                nearestDistance = distance;
+            }
+        }
+
+        return nearest;
+    }
+
+    private void ShowDragError(string message)
+    {
+        dragError.Text = message;
+        dragFeedback.IsVisible = true;
     }
 
     private void RenderPlot(bool autoScale = false)
