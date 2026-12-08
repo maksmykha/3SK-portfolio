@@ -58,6 +58,15 @@ public class LeftSidebar : Sidebar
         updateButton.Click += (_, _) =>
             PlotUpdateRequested?.Invoke(GetWeights(), NearestNeighboursCount);
 
+        var resetWeightsButton = new Button { Content = "Reset weights" };
+        resetWeightsButton.Click += (_, _) =>
+        {
+            var resetWeights = GetWeights().FeatureWeights.Keys
+                .ToDictionary(featureName => featureName, _ => 1.0, StringComparer.Ordinal);
+            BuildFeatureControls(resetWeights);
+            WeightsChanged?.Invoke(GetWeights());
+        };
+
         BuildFeatureControls(weights.FeatureWeights);
         var scrollableControls = new ScrollViewer
         {
@@ -72,6 +81,7 @@ public class LeftSidebar : Sidebar
                     new Border { Height = 12 },
                     ThemeResources.SectionTitle("Feature weights"),
                     Hint("How much each feature counts when samples are placed on the map."),
+                    resetWeightsButton,
                     featureList
                 }
             }

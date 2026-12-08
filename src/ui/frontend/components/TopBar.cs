@@ -2,12 +2,16 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 
 namespace _3SK.UI;
 
 public sealed class TopBar : Border
 {
+    private static readonly Uri LogoUri = new("avares://3SK/assets/logo/logo3SK-topbar.png");
+
     private readonly TextBox searchInput;
     private readonly TextBlock searchStatus;
     private readonly Button settingsButton;
@@ -259,6 +263,7 @@ public sealed class TopBar : Border
 
         // Wortmarke links, Einstellungen ganz rechts. Die Wortmarke steht als letztes Kind in der Liste,
         // damit die Reihenfolge der übrigen Kinder (und damit die Tests) gleich bleibt.
+        using var logoStream = AssetLoader.Open(LogoUri);
         var wordmark = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -267,13 +272,11 @@ public sealed class TopBar : Border
             Margin = new Thickness(4, 0, 16, 0),
             Children =
             {
-                new TextBlock
+                new Image
                 {
-                    Text = "3SK",
-                    FontFamily = ThemeResources.DisplayFont,
-                    FontSize = 22,
-                    FontWeight = Avalonia.Media.FontWeight.Bold,
-                    Foreground = ThemeResources.Beacon,
+                    Source = new Bitmap(logoStream),
+                    Width = 64,
+                    Height = 38,
                     VerticalAlignment = VerticalAlignment.Center
                 },
                 new TextBlock

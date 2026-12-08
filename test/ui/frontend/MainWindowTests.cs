@@ -188,6 +188,30 @@ public sealed class MainWindowTests
         });
 
     [Fact]
+    public Task ResetWeightsRestoresEveryFeatureAndKeepsNeighbourCount() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var weights = new VisualisationWeights(new Dictionary<string, double>
+            {
+                ["ShortTimeFourierTransform"] = 0.25,
+                ["Saved custom feature"] = 3.0
+            });
+            var sidebar = new LeftSidebar(weights, 12);
+            var reset = Assert.Single(sidebar.GetLogicalDescendants().OfType<Button>(),
+                button => Equals(button.Content, "Reset weights"));
+            var changes = new List<VisualisationWeights>();
+            sidebar.WeightsChanged += changes.Add;
+
+            reset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            var currentWeights = sidebar.GetWeights().FeatureWeights;
+            Assert.All(currentWeights.Values, weight => Assert.Equal(1.0, weight));
+            Assert.Equal(1.0, currentWeights["Saved custom feature"]);
+            Assert.All(Assert.Single(changes).FeatureWeights.Values, weight => Assert.Equal(1.0, weight));
+            Assert.Equal(12u, sidebar.NearestNeighboursCount);
+        });
+
+    [Fact]
     public Task UpdateButtonStaysVisibleWhenFeatureWeightsNeedScrolling() =>
         AvaloniaTestSession.Dispatch(() =>
         {

@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <Compile Include="..\src\**\*.cs" />
+    <AvaloniaResource Include="..\assets\logo\logo3SK-topbar.png" Link="assets\logo\logo3SK-topbar.png" />
   </ItemGroup>
 
   <ItemGroup>
