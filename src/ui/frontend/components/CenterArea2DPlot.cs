@@ -34,6 +34,11 @@ public sealed class CenterArea2DPlot : Border
     public CenterArea2DPlot(uint neighbourCount)
     {
         this.neighbourCount = neighbourCount;
+        Background = ThemeResources.Water;
+        BorderBrush = ThemeResources.Border;
+        BorderThickness = new Thickness(1);
+        CornerRadius = new CornerRadius(10);
+        ClipToBounds = true;
         plot = new AvaPlot();
         plot.Menu?.Clear();
         plot.Plot.Axes.Bottom.TickLabelStyle.IsVisible = false;
@@ -48,7 +53,10 @@ public sealed class CenterArea2DPlot : Border
         plot.Plot.Axes.Left.LockSize(24);
         emptyMessage = new TextBlock
         {
-            Text = "No visualization data received yet.",
+            Text = "No samples on the map yet. Choose a sample folder on the left.",
+            FontFamily = ThemeResources.DisplayFont,
+            FontSize = 16,
+            Foreground = ThemeResources.SecondaryText,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             IsHitTestVisible = false
@@ -277,14 +285,12 @@ public sealed class CenterArea2DPlot : Border
             var xValues = orderedPoints.Select(item => item.Value.x).ToArray();
             var yValues = orderedPoints.Select(item => item.Value.y).ToArray();
             var scatter = plot.Plot.Add.Scatter(xValues, yValues);
-            var accent = ThemeResources.AccentColor;
-            scatter.Color = new ScottPlot.Color(accent.R, accent.G, accent.B);
-            scatter.MarkerSize = 8;
+            // Leicht transparent, damit dichte Cluster dunkler wirken als einzelne Punkte
+            scatter.Color = ToPlotColor(ThemeResources.SeaglassColor).WithAlpha(0.8);
+            scatter.MarkerSize = 7;
             scatter.LineWidth = 0;
 
-            var darkMode = Application.Current?.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
-            plot.Plot.Add.Plottable(new VisiblePointLabels(
-                orderedPoints, darkMode ? ScottPlot.Colors.White : ScottPlot.Colors.Black));
+            plot.Plot.Add.Plottable(new VisiblePointLabels(orderedPoints, ToPlotColor(ThemeResources.MistColor)));
 
             if (neighbourSample is not null)
             {
@@ -293,8 +299,12 @@ public sealed class CenterArea2DPlot : Border
 
             if (selectedSample is not null && points.TryGetValue(selectedSample, out var selected))
             {
+                plot.Plot.Add.Plottable(new SonarRings(new Coordinates(selected.x, selected.y), ThemeResources.BeaconColor));
                 var highlight = plot.Plot.Add.Scatter(new[] { selected.x }, new[] { selected.y });
-                highlight.MarkerSize = 13;
+                highlight.Color = ToPlotColor(ThemeResources.BeaconColor);
+                highlight.MarkerSize = 12;
+                highlight.MarkerStyle.LineColor = ToPlotColor(ThemeResources.DeepColor);
+                highlight.MarkerStyle.LineWidth = 2;
                 highlight.LineWidth = 0;
             }
         }
@@ -315,6 +325,7 @@ public sealed class CenterArea2DPlot : Border
             return;
         }
 
+        var beacon = ToPlotColor(ThemeResources.BeaconColor);
         foreach (var (neighbour, _) in sorted.Take((int)Math.Min(neighbourCount, (uint)sorted.Length)))
         {
             if (points.TryGetValue(neighbour, out var location)
@@ -322,19 +333,27 @@ public sealed class CenterArea2DPlot : Border
             {
                 var line = plot.Plot.Add.Line(selected.x, selected.y, location.x, location.y);
                 line.LineWidth = 1.5f;
+                line.LineColor = beacon.WithAlpha(0.55);
+                line.MarkerSize = 0;
+
+                // Nachbarn bekommen einen Ring, damit man sie auch ohne Linie wiederfindet
+                var ring = plot.Plot.Add.Marker(location.x, location.y, MarkerShape.OpenCircle, 12, beacon);
+                ring.MarkerStyle.LineWidth = 1.5f;
             }
         }
     }
 
+    private static ScottPlot.Color ToPlotColor(Avalonia.Media.Color color) => new(color.R, color.G, color.B, color.A);
+
+    // Die Map ist das Meer: Wasser-Verlauf wie das Fenster, Gitter nur als schwaches Kartennetz
     private void ApplyTheme()
     {
-        var darkMode = Application.Current?.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
-        var background = ScottPlot.Color.FromHex(darkMode ? "#282B32" : "#FAFAFA");
-        plot.Plot.FigureBackground.Color = background;
-        plot.Plot.DataBackground.Color = darkMode
-            ? ScottPlot.Color.FromHex("#20232A")
-            : ScottPlot.Color.FromHex("#FFFFFF");
-        plot.Plot.Axes.Color(darkMode ? ScottPlot.Colors.White : ScottPlot.Colors.Black);
-        plot.Plot.Grid.MajorLineColor = ScottPlot.Color.FromHex(darkMode ? "#3C414B" : "#D0D0D0");
+        // Transparent, damit der Wasser-Verlauf des Rahmens durchscheint
+        plot.Plot.FigureBackground.Color = ScottPlot.Colors.Transparent;
+        plot.Plot.DataBackground.Color = ScottPlot.Colors.Transparent;
+        plot.Plot.Axes.Color(ScottPlot.Colors.Transparent);
+        plot.Plot.Axes.Frame(false);
+        plot.Plot.Grid.MajorLineColor = ToPlotColor(ThemeResources.SeamColor).WithAlpha(0.7);
+        plot.Plot.Grid.MajorLinePattern = LinePattern.Dotted;
     }
 }

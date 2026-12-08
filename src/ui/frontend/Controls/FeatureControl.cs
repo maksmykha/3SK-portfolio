@@ -37,6 +37,8 @@ public class FeatureControl : UserControl
         var weightLabel = new TextBlock
         {
             Text = $"{weight:0.##}×",
+            FontFamily = ThemeResources.DisplayFont,
+            Foreground = new Avalonia.Media.SolidColorBrush(ThemeResources.SeaglassColor),
             Margin = new Thickness(8, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center
         };

@@ -56,7 +56,7 @@ public class PathInputField : UserControl
             ColumnDefinitions = new ColumnDefinitions("*, 8, Auto"),
             Children =
             {
-                pathTextBox,
+                ThemeResources.Framed(pathTextBox),
                 browseButton
             }
         };

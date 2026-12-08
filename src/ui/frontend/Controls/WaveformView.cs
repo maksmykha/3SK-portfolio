@@ -26,8 +26,20 @@ internal sealed class WaveformView : Control
         var centerY = Bounds.Height / 2;
         var amplitudeScale = Math.Max(0, (Bounds.Height - 16) / 2);
         var slotWidth = Bounds.Width / amplitudes.Length;
-        var pen = new Pen(Brushes.CornflowerBlue, 1);
-        var baselinePen = new Pen(Brushes.Gray, 1);
+        // Vertikaler Verlauf: kräftig an den Spitzen, blasser zur Mittellinie hin, wie eine Welle
+        var waveBrush = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+            GradientStops =
+            {
+                new GradientStop(ThemeResources.SeaglassColor, 0),
+                new GradientStop(ThemeResources.PrimaryColor, 0.5),
+                new GradientStop(ThemeResources.SeaglassColor, 1)
+            }
+        };
+        var pen = new Pen(waveBrush, Math.Max(1, slotWidth * 0.6));
+        var baselinePen = new Pen(ThemeResources.Border, 1);
 
         context.DrawLine(baselinePen, new Point(0, centerY), new Point(Bounds.Width, centerY));
         for (var index = 0; index < amplitudes.Length; index++)

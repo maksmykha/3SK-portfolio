@@ -35,7 +35,7 @@ public sealed class TopBar : Border
     public TopBar(Dictionary<string, List<string>> favoriteGroups)
     {
         groups = favoriteGroups;
-        searchInput = new TextBox { PlaceholderText = "Search sample identifier", MinWidth = 220 };
+        searchInput = new TextBox { PlaceholderText = "Find a sample by name", MinWidth = 340 };
         searchStatus = new TextBlock
         {
             VerticalAlignment = VerticalAlignment.Center,
@@ -55,7 +55,7 @@ public sealed class TopBar : Border
         settingsPopup = new Popup
         {
             PlacementTarget = settingsButton,
-            Placement = PlacementMode.Bottom,
+            Placement = PlacementMode.BottomEdgeAlignedRight,
             IsLightDismissEnabled = true,
             Child = new Border
             {
@@ -65,7 +65,7 @@ public sealed class TopBar : Border
                 Background = ThemeResources.Surface,
                 BorderBrush = ThemeResources.Border,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = new CornerRadius(12),
                 Child = new StackPanel
                 {
                     Spacing = 8,
@@ -74,7 +74,8 @@ public sealed class TopBar : Border
                         new TextBlock
                         {
                             Text = "Settings",
-                            FontSize = 16,
+                            FontFamily = ThemeResources.DisplayFont,
+                            FontSize = 17,
                             FontWeight = Avalonia.Media.FontWeight.SemiBold
                         },
                         new TextBlock
@@ -176,7 +177,7 @@ public sealed class TopBar : Border
         favoritesPopup = new Popup
         {
             PlacementTarget = favoritesButton,
-            Placement = PlacementMode.Bottom,
+            Placement = PlacementMode.BottomEdgeAlignedRight,
             IsLightDismissEnabled = true,
             Child = new Border
             {
@@ -187,7 +188,7 @@ public sealed class TopBar : Border
                 Background = ThemeResources.Surface,
                 BorderBrush = ThemeResources.Border,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = new CornerRadius(12),
                 Child = new StackPanel
                 {
                     Spacing = 12,
@@ -201,7 +202,8 @@ public sealed class TopBar : Border
                                 new TextBlock
                                 {
                                     Text = "Your favorite groups",
-                                    FontSize = 16,
+                                    FontFamily = ThemeResources.DisplayFont,
+                                    FontSize = 17,
                                     FontWeight = Avalonia.Media.FontWeight.SemiBold
                                 },
                                 groupCountLabel
@@ -211,7 +213,7 @@ public sealed class TopBar : Border
                         {
                             ColumnDefinitions = new ColumnDefinitions("*, Auto"),
                             ColumnSpacing = 8,
-                            Children = { groupNameInput, addGroupButton }
+                            Children = { ThemeResources.Framed(groupNameInput), addGroupButton }
                         },
                         new Border
                         {
@@ -234,11 +236,13 @@ public sealed class TopBar : Border
 
         var searchArea = new Grid
         {
+            MaxWidth = 560,
+            HorizontalAlignment = HorizontalAlignment.Left,
             ColumnDefinitions = new ColumnDefinitions("*, Auto"),
             ColumnSpacing = 8,
             Children =
             {
-                searchInput,
+                ThemeResources.Framed(searchInput),
                 searchButton
             }
         };
@@ -247,17 +251,50 @@ public sealed class TopBar : Border
 
         var duplicatesButton = new Button
         {
-            Content = "⧉ Duplicates",
+            Content = "Duplicates",
             VerticalAlignment = VerticalAlignment.Center
         };
         ToolTip.SetTip(duplicatesButton, "Show and delete identical samples");
         duplicatesButton.Click += (_, _) => DuplicatesRequested?.Invoke();
 
+        // Wortmarke links, Einstellungen ganz rechts. Die Wortmarke steht als letztes Kind in der Liste,
+        // damit die Reihenfolge der übrigen Kinder (und damit die Tests) gleich bleibt.
+        var wordmark = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 16, 0),
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = "3SK",
+                    FontFamily = ThemeResources.DisplayFont,
+                    FontSize = 22,
+                    FontWeight = Avalonia.Media.FontWeight.Bold,
+                    Foreground = ThemeResources.Beacon,
+                    VerticalAlignment = VerticalAlignment.Center
+                },
+                new TextBlock
+                {
+                    Text = "SimpleSampleSeaKing",
+                    FontFamily = ThemeResources.DisplayFont,
+                    FontSize = 14,
+                    Foreground = ThemeResources.SecondaryText,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            }
+        };
+
+        Background = ThemeResources.Surface;
+        BorderBrush = ThemeResources.Border;
+        BorderThickness = new Thickness(0, 0, 0, 1);
         Child = new Grid
         {
-            Margin = new Thickness(12, 8),
-            ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto, Auto, Auto"),
-            ColumnSpacing = 12,
+            Margin = new Thickness(14, 10),
+            ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto, Auto, Auto, Auto"),
+            ColumnSpacing = 10,
             Children =
             {
                 settingsButton,
@@ -266,16 +303,18 @@ public sealed class TopBar : Border
                 searchStatus,
                 favoritesButton,
                 favoritesPopup,
-                duplicatesButton
+                duplicatesButton,
+                wordmark
             }
         };
-        Grid.SetColumn(duplicatesButton, 4);
-        Grid.SetColumn(settingsButton, 0);
-        Grid.SetColumn(settingsPopup, 0);
+        Grid.SetColumn(wordmark, 0);
         Grid.SetColumn(searchArea, 1);
         Grid.SetColumn(searchStatus, 2);
         Grid.SetColumn(favoritesButton, 3);
         Grid.SetColumn(favoritesPopup, 3);
+        Grid.SetColumn(duplicatesButton, 4);
+        Grid.SetColumn(settingsButton, 5);
+        Grid.SetColumn(settingsPopup, 5);
 
         SetFavoriteGroups(favoriteGroups);
     }

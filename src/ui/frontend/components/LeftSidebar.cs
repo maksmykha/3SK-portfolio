@@ -27,7 +27,7 @@ public class LeftSidebar : Sidebar
     public LeftSidebar(VisualisationWeights weights, uint nearestNeighboursCount)
     {
         pathInput = new PathInputField(path => SampleRootChanged?.Invoke(path));
-        featureList = new StackPanel { Spacing = 4 };
+        featureList = new StackPanel { Spacing = 10 };
         neighbourCountInput = new NumericUpDown
         {
             Minimum = 0,
@@ -63,43 +63,41 @@ public class LeftSidebar : Sidebar
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(12, 12, 12, 8),
+                Margin = new Thickness(16, 16, 16, 12),
                 Spacing = 8,
                 Children =
                 {
-                    new TextBlock { Text = "Sample folder", FontWeight = FontWeight.SemiBold },
+                    ThemeResources.SectionTitle("Sample folder"),
                     pathInput,
-                    new TextBlock { Text = "Feature weights", FontWeight = FontWeight.SemiBold },
+                    new Border { Height = 12 },
+                    ThemeResources.SectionTitle("Feature weights"),
+                    Hint("How much each feature counts when samples are placed on the map."),
                     featureList
                 }
             }
         };
 
-        var neighbourControls = new WrapPanel
+        var neighbourLabel = ThemeResources.SectionTitle("Nearest neighbours");
+        neighbourLabel.TextWrapping = TextWrapping.Wrap;
+        neighbourLabel.VerticalAlignment = VerticalAlignment.Center;
+        var neighbourControls = new Grid
         {
-            ItemSpacing = 8,
-            LineSpacing = 4,
-            Children =
-            {
-                new TextBlock
-                {
-                    Text = "Nearest neighbours",
-                    FontWeight = FontWeight.SemiBold,
-                    TextWrapping = TextWrapping.Wrap,
-                    VerticalAlignment = VerticalAlignment.Center
-                },
-                neighbourCountInput
-            }
+            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
+            ColumnSpacing = 8,
+            Children = { neighbourLabel }
         };
+        var neighbourFrame = ThemeResources.Framed(neighbourCountInput);
+        Grid.SetColumn(neighbourFrame, 1);
+        neighbourControls.Children.Add(neighbourFrame);
 
         var footer = new Border
         {
             BorderBrush = ThemeResources.Border,
             BorderThickness = new Thickness(0, 1, 0, 0),
-            Padding = new Thickness(12, 8, 12, 12),
+            Padding = new Thickness(16, 12, 16, 16),
             Child = new StackPanel
             {
-                Spacing = 8,
+                Spacing = 12,
                 Children = { neighbourControls, updateButton }
             }
         };
@@ -111,6 +109,15 @@ public class LeftSidebar : Sidebar
             Children = { scrollableControls, footer }
         };
     }
+
+    private static TextBlock Hint(string text) => new()
+    {
+        Text = text,
+        FontSize = 12,
+        TextWrapping = TextWrapping.Wrap,
+        Foreground = ThemeResources.SecondaryText,
+        Margin = new Thickness(0, -4, 0, 4)
+    };
 
     public void SetSampleRoot(string path) => pathInput.SetPath(path);
 

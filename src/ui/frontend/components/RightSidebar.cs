@@ -35,22 +35,28 @@ public class RightSidebar : Sidebar
         selectionLabel = new TextBlock
         {
             Text = "Select a point in the visualization.",
+            FontFamily = ThemeResources.DisplayFont,
+            FontSize = 15,
+            FontWeight = Avalonia.Media.FontWeight.SemiBold,
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center
         };
         var dragGlyph = new TextBlock
         {
             Text = "⧉",
-            FontSize = 20,
+            FontSize = 18,
+            Foreground = ThemeResources.SecondaryText,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
         sampleDragSource = new Border
         {
-            Padding = new Thickness(8, 6),
+            Padding = new Thickness(12, 10),
+            Background = ThemeResources.Raised,
             BorderThickness = new Thickness(1),
-            BorderBrush = ThemeResources.Border,
-            CornerRadius = new CornerRadius(4),
+            BorderBrush = ThemeResources.ControlBorder,
+            CornerRadius = new CornerRadius(8),
+            Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.DragMove),
             IsEnabled = false,
             Child = new Grid
             {
@@ -83,15 +89,21 @@ public class RightSidebar : Sidebar
         var playbackGlyph = new TextBlock
         {
             Text = "▶",
-            FontSize = 20,
+            // Segoe UI Symbol zeichnet ▶ einfarbig, sonst nimmt Windows das bunte Emoji
+            FontFamily = new Avalonia.Media.FontFamily("Segoe UI Symbol"),
+            FontSize = 22,
+            Foreground = ThemeResources.Beacon,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
         playbackButton = new ToggleButton
         {
             Content = playbackGlyph,
-            Width = 44,
-            Height = 40,
+            Width = 56,
+            Height = 56,
+            CornerRadius = new CornerRadius(28),
+            BorderThickness = new Thickness(1.5),
+            BorderBrush = ThemeResources.Beacon,
             IsEnabled = false,
             HorizontalAlignment = HorizontalAlignment.Center
         };
@@ -102,6 +114,8 @@ public class RightSidebar : Sidebar
             if (args.Property == ToggleButton.IsCheckedProperty)
             {
                 playbackGlyph.Text = playbackButton.IsChecked == true ? "Ⅱ" : "▶";
+                // Beim Abspielen ist der Button bernsteinfarben gefüllt, das Symbol muss dann dunkel sein
+                playbackGlyph.Foreground = playbackButton.IsChecked == true ? ThemeResources.Deep : ThemeResources.Beacon;
             }
         };
         ToolTip.SetTip(playbackButton, "Start or stop playback");
@@ -121,10 +135,13 @@ public class RightSidebar : Sidebar
         waveformLength = new TextBlock
         {
             Text = "Sample length unavailable.",
+            FontSize = 12,
+            Foreground = ThemeResources.SecondaryText,
             HorizontalAlignment = HorizontalAlignment.Center
         };
         metadataPath = new TextBox
         {
+            Classes = { ThemeResources.PlainClass },
             IsReadOnly = true,
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             AcceptsReturn = true,
@@ -140,6 +157,7 @@ public class RightSidebar : Sidebar
         metadataModified = new TextBlock();
         metadataStatus = new TextBlock
         {
+            Foreground = ThemeResources.SecondaryText,
             Text = "Select a sample to display its metadata.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap
         };
@@ -148,22 +166,25 @@ public class RightSidebar : Sidebar
             Spacing = 4,
             Children =
             {
-                new TextBlock { Text = "Path", FontWeight = Avalonia.Media.FontWeight.SemiBold },
+                FieldLabel("Path"),
                 metadataPath,
-                new TextBlock { Text = "File size", FontWeight = Avalonia.Media.FontWeight.SemiBold },
+                FieldLabel("File size"),
                 metadataSize,
-                new TextBlock { Text = "Last modified", FontWeight = Avalonia.Media.FontWeight.SemiBold },
+                FieldLabel("Last modified"),
                 metadataModified,
                 metadataStatus
             }
         };
         favoriteGroupSelector = new ComboBox
         {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             PlaceholderText = "Select a favorite group",
             IsEnabled = false
         };
         addFavoriteButton = new Button
         {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
             Content = "Add to favorite group",
             IsEnabled = false
         };
@@ -186,18 +207,20 @@ public class RightSidebar : Sidebar
         {
             Content = new StackPanel
             {
-                Margin = new Thickness(12),
+                Margin = new Thickness(16),
                 Spacing = 10,
                 Children =
                 {
-                    new TextBlock { Text = "Selected sample", FontSize = 18, FontWeight = Avalonia.Media.FontWeight.SemiBold },
+                    new TextBlock { Text = "Selected sample", FontFamily = ThemeResources.DisplayFont, FontSize = 18, FontWeight = Avalonia.Media.FontWeight.SemiBold },
                     selectionPanel,
                     new Border
                     {
-                        MinHeight = 180,
+                        MinHeight = 150,
+                        Background = ThemeResources.Deep,
                         BorderThickness = new Thickness(1),
                         BorderBrush = ThemeResources.Border,
-                        CornerRadius = new CornerRadius(4),
+                        CornerRadius = new CornerRadius(8),
+                        ClipToBounds = true,
                         Child = new Grid
                         {
                             Children =
@@ -213,9 +236,9 @@ public class RightSidebar : Sidebar
                         Children = { playbackButton }
                     },
                     playbackStatus,
-                    new TextBlock { Text = "Metadata", FontWeight = Avalonia.Media.FontWeight.SemiBold },
+                    ThemeResources.SectionTitle("File details"),
                     metadataPanel,
-                    new TextBlock { Text = "Favorite group", FontWeight = Avalonia.Media.FontWeight.SemiBold },
+                    ThemeResources.SectionTitle("Favorite group"),
                     favoriteGroupSelector,
                     addFavoriteButton,
                     favoriteStatus
@@ -223,6 +246,14 @@ public class RightSidebar : Sidebar
             }
         };
     }
+
+    private static TextBlock FieldLabel(string text) => new()
+    {
+        Text = text,
+        FontSize = 12,
+        Foreground = ThemeResources.SecondaryText,
+        Margin = new Thickness(0, 4, 0, 0)
+    };
 
     public void SetSelectedSample(FileIdentifier? sample)
     {

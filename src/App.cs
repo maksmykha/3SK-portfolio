@@ -3,7 +3,7 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Styling;
 using SukiUI;
-using SukiUI.Enums;
+using SukiUI.Models;
 
 namespace _3SK;
 
@@ -12,7 +12,15 @@ public sealed class App : Application
     public override void Initialize()
     {
         RequestedThemeVariant = ThemeVariant.Dark;
-        Styles.Add(new SukiTheme { ThemeColor = SukiColor.Blue });
+        var theme = new SukiTheme();
+        Styles.Add(theme);
+
+        // Buttons, Slider und Eingabefelder von SukiUI in den Farben der Tiefsee-Palette statt im Standard-Grau/Blau
+        var deepSea = new SukiColorTheme("Deep sea", ThemeResources.PrimaryColor, ThemeResources.BeaconColor);
+        theme.AddColorTheme(deepSea);
+        theme.ChangeColorTheme(deepSea);
+        ThemeResources.ApplySukiOverrides(Resources);
+        Styles.Add(ThemeResources.CreateInputStyles());
     }
 
     public override void OnFrameworkInitializationCompleted()

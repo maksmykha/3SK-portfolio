@@ -17,11 +17,17 @@ public sealed class MainScreen : UserControl
     private readonly Border loadingOverlay;
     private readonly TextBlock loadingText = new()
     {
-        FontSize = 16,
+        FontFamily = ThemeResources.DisplayFont,
+        FontSize = 18,
         FontWeight = Avalonia.Media.FontWeight.SemiBold,
-        HorizontalAlignment = HorizontalAlignment.Center
+        HorizontalAlignment = HorizontalAlignment.Left
     };
-    private readonly TextBlock loadingDetails = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly TextBlock loadingDetails = new()
+    {
+        FontFamily = ThemeResources.DisplayFont,
+        Foreground = ThemeResources.SecondaryText,
+        HorizontalAlignment = HorizontalAlignment.Left
+    };
     private readonly ProgressBar loadingBar = new() { Width = 320, Minimum = 0 };
 
     public bool IsLoading => loadingOverlay.IsVisible;
@@ -124,13 +130,14 @@ public sealed class MainScreen : UserControl
         IsVisible = false,
         // Halbtransparent abgedunkelt: Die alte Karte bleibt erkennbar, wirkt aber gesperrt.
         // Der Hintergrund sorgt dafür, dass das Overlay alle Klicks abfängt.
-        Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromArgb(0x99, 0, 0, 0)),
+        Background = new Avalonia.Media.SolidColorBrush(ThemeResources.DeepColor, 0.8),
+        CornerRadius = new CornerRadius(10),
         Child = new Border
         {
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            Padding = new Thickness(24, 20),
-            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(28, 24),
+            CornerRadius = new CornerRadius(12),
             BorderThickness = new Thickness(1),
             Background = ThemeResources.Surface,
             BorderBrush = ThemeResources.Border,
@@ -207,11 +214,11 @@ public sealed class MainScreen : UserControl
 
     private static Grid CreateMainGrid(UIState initialState)
     {
-        var grid = new Grid();
+        var grid = new Grid { Margin = new Thickness(10) };
         grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(initialState.LeftSidebarWidth)));
-        grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(4)));
+        grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(10)));
         grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(1, GridUnitType.Star)));
-        grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(4)));
+        grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(10)));
         grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(initialState.RightSidebarWidth)));
         return grid;
     }
