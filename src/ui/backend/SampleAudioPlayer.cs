@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using _3SK.DATA_CONTROL;
 
@@ -10,12 +12,13 @@ internal sealed class SampleAudioPlayer
     private readonly object playbackLock = new();
     private bool isPlaying;
     private Task? playbackTask;
+    private Process? macPlayback;
 
     public Task Play(FileIdentifier sample)
     {
-        if (!OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
         {
-            throw new PlatformNotSupportedException("Sample playback is currently supported on Windows only.");
+            throw new PlatformNotSupportedException("Sample playback is currently supported on Windows and macOS.");
         }
 
         if (!File.Exists(sample.FullPath))
@@ -24,6 +27,11 @@ internal sealed class SampleAudioPlayer
         }
 
         Stop();
+
+        if (OperatingSystem.IsMacOS())
+        {
+            return PlayOnMac(sample);
+        }
 
         var playbackStarted = new TaskCompletionSource<bool>(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -68,6 +76,12 @@ internal sealed class SampleAudioPlayer
 
     public void Stop()
     {
+        if (OperatingSystem.IsMacOS())
+        {
+            StopOnMac();
+            return;
+        }
+
         Task? currentPlayback;
         lock (playbackLock)
         {
@@ -93,6 +107,87 @@ internal sealed class SampleAudioPlayer
         {
             isPlaying = false;
             playbackTask = null;
+        }
+    }
+
+    private Task PlayOnMac(FileIdentifier sample)
+    {
+        var startInfo = new ProcessStartInfo("/usr/bin/afplay") { UseShellExecute = false };
+        startInfo.ArgumentList.Add(sample.FullPath);
+
+        Process process;
+        try
+        {
+            process = Process.Start(startInfo)
+                ?? throw new InvalidOperationException("macOS could not start sample playback.");
+        }
+        catch (Win32Exception exception)
+        {
+            throw new InvalidOperationException("macOS could not start sample playback.", exception);
+        }
+
+        lock (playbackLock)
+        {
+            macPlayback = process;
+        }
+
+        return WaitForMacPlaybackAsync(process, sample.FileName);
+    }
+
+    private async Task WaitForMacPlaybackAsync(Process process, string fileName)
+    {
+        using (process)
+        {
+            try
+            {
+                await process.WaitForExitAsync().ConfigureAwait(false);
+                lock (playbackLock)
+                {
+                    if (ReferenceEquals(macPlayback, process) && process.ExitCode != 0)
+                    {
+                        throw new InvalidOperationException($"macOS could not play the sample '{fileName}'.");
+                    }
+                }
+            }
+            finally
+            {
+                lock (playbackLock)
+                {
+                    if (ReferenceEquals(macPlayback, process))
+                    {
+                        macPlayback = null;
+                    }
+                }
+            }
+        }
+    }
+
+    private void StopOnMac()
+    {
+        lock (playbackLock)
+        {
+            if (macPlayback is not { } process)
+            {
+                return;
+            }
+
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill();
+                }
+            }
+            catch (Win32Exception) when (process.HasExited)
+            {
+                // Playback finished between checking and stopping the process.
+            }
+            catch (Win32Exception exception)
+            {
+                throw new InvalidOperationException("macOS could not stop sample playback.", exception);
+            }
+
+            macPlayback = null;
         }
     }
 

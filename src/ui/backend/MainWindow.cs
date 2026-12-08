@@ -59,6 +59,7 @@ public class MainWindow : Window
 
         Closed += (_, _) =>
         {
+            StopPlayback();
             Send(new SaveUIState(CaptureState()));
         };
 
@@ -166,6 +167,7 @@ public class MainWindow : Window
         state.NearestNeighboursCount = nearestNeighboursCount;
         mainScreen.SetNearestNeighboursCount(nearestNeighboursCount);
         Send(new RequestPlotUpdate(weights, nearestNeighboursCount));
+        mainScreen.ShowLoading("Calculating map ...");
     }
 
     private void SearchSample(string query)

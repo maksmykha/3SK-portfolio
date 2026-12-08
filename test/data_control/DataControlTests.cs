@@ -97,9 +97,13 @@ public sealed class DataControlTests
 
         await dataControl.ReactToCommunicationFromUI(token);
 
-        Assert.True(toUi.Reader.TryReadIgnoringProgress(out var response));
+        Assert.True(toUi.Reader.TryRead(out var started));
+        Assert.Equal(new SendLoadingProgress(LoadingPhase.Plotting, 0, 0), started);
+        Assert.True(toUi.Reader.TryRead(out var response));
         Assert.IsType<UpdatePlotVariables>(response);
-        Assert.False(toUi.Reader.TryReadIgnoringProgress(out _));
+        Assert.True(toUi.Reader.TryRead(out var finished));
+        Assert.Equal(new SendLoadingProgress(LoadingPhase.Finished, 0, 0), finished);
+        Assert.False(toUi.Reader.TryRead(out _));
     }
 
     [Fact]
@@ -397,9 +401,11 @@ public sealed class DataControlTests
                                               Path.Combine(folder.FullName, "3sk-data"), fromAnalysis.Reader);
             var running = dataControl.ReactToCommunicationFromUI(token);
 
-            // Die UI hat schon einmal einen Plot angefragt, danach wird der Ordner gewechselt
+            // Die erste Plot-Berechnung abschließen, bevor die UI den Ordner wechselt.
             await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1), token);
+            Assert.Equal(new SendLoadingProgress(LoadingPhase.Plotting, 0, 0), await toUi.Reader.ReadAsync(token));
             Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadAsync(token));
+            Assert.Equal(new SendLoadingProgress(LoadingPhase.Finished, 0, 0), await toUi.Reader.ReadAsync(token));
             await fromUi.Writer.WriteAsync(new UpdateSampleRoot(new FolderPath { Path = folder.FullName }), token);
 
             // Fake-Worker: beantwortet beide Aufträge nacheinander

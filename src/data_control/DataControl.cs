@@ -58,7 +58,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     // Jeder Worker beantwortet jeden Auftrag genau einmal (Erfolg oder Fehler).
     private int _requestsInFlight;
 
-    // Läuft ein vom Nutzer ausgelöster Ladevorgang (Ordnerwechsel, Öffnen des letzten Ordners beim Start)?
+    // Läuft ein Ladevorgang oder eine vom Nutzer angeforderte Plot-Berechnung?
     // Dann bekommt die UI Fortschrittsmeldungen und sperrt die Bedienung, bis Finished kommt.
     private bool _userLoadActive;
 
@@ -196,7 +196,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         Send(new SendLoadingProgress(phase, completed, total));
     }
 
-    // Ein Plot, der wegen laufender Analysen zurückgehalten wurde, und danach der Stand des Ladevorgangs.
+    // Berechnet einen noch ausstehenden Plot und meldet anschließend den Stand des Ladevorgangs.
     // Am Ende jedes Durchlaufs, wenn alle wartenden Nachrichten abgearbeitet sind.
     private async Task FinishPendingWork(CancellationToken cancellationToken)
     {
@@ -401,17 +401,22 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
                 lastPlotRequest = requestPlotUpdateMsg;
 
-                // Laufen noch Analysen, wird erst gerechnet, wenn alle fertig sind (SendPlotUpdateIfDataChanged)
-                if (AnalysesPending)
+                // Direkt aufeinanderfolgende Plot-Anfragen werden zusammengefasst.
+                if (ui2datacontrol.TryPeek(out var nextMessage) && nextMessage is RequestPlotUpdate)
                 {
-                    plotDataChanged = true;
                     break;
                 }
 
-                // Wartet schon die nächste Plot-Anfrage (z. B. beim Ziehen eines Wichtungsreglers),
-                // wird nur die neueste berechnet, damit UMAP nicht für veraltete Wichtungen läuft.
-                if (ui2datacontrol.TryPeek(out var nextMessage) && nextMessage is RequestPlotUpdate)
+                if (!_userLoadActive)
                 {
+                    _userLoadActive = true;
+                    _loadCompleted = 0;
+                }
+
+                // Laufen noch Analysen, wird erst gerechnet, wenn alle fertig sind (SendPlotUpdateIfDataChanged).
+                if (AnalysesPending)
+                {
+                    plotDataChanged = true;
                     break;
                 }
 
@@ -818,17 +823,17 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     {
         if (plotDataChanged && lastPlotRequest is not null && !AnalysesPending)
         {
-            if (_userLoadActive)
-            {
-                SendProgress(LoadingPhase.Plotting, 0, 0, force: true);
-            }
-
             await SendPlotUpdate(lastPlotRequest, cancellationToken);
         }
     }
 
     private async Task SendPlotUpdate(RequestPlotUpdate request, CancellationToken cancellationToken)
     {
+        if (_userLoadActive)
+        {
+            SendProgress(LoadingPhase.Plotting, 0, 0, force: true);
+        }
+
         // Ein Punkt pro Inhalt: Bei Duplikaten wird die Datei mit dem alphabetisch kleinsten Pfad gezeigt
         var samples = persistentData.Samples
             .Where(sample => sample.Value.ContentHash is { } hash && persistentData.AnalysisResults.ContainsKey(hash))

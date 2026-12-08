@@ -207,6 +207,9 @@ public sealed class MainWindowTests
                 Assert.True(uiToDataControl.Reader.TryRead(out var request));
                 var update = Assert.IsType<RequestPlotUpdate>(request);
                 Assert.Equal(42u, update.NearestNeighboursCount);
+                Assert.True(screen.IsLoading);
+                var overlay = Assert.IsType<Border>(layout.Children[^1]);
+                Assert.True(overlay.GetLogicalDescendants().OfType<ProgressBar>().Single().IsIndeterminate);
             }
             finally
             {

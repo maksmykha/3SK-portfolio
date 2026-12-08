@@ -10,7 +10,7 @@ public sealed record SendUIState(UIState UIState) : IDataControl2UI;
 public sealed record UpdatePlotVariables(Dictionary<FileIdentifier, (double x, double y)> ScatterPlotData, 
                                          Dictionary<FileIdentifier, (FileIdentifier, double)[]> SortedDistancesPerSample) : IDataControl2UI;
 
-// Fortschritt eines vom Nutzer ausgelösten Ladevorgangs (Ordnerwechsel oder Öffnen des letzten Ordners beim Start).
+// Fortschritt beim Laden eines Ordners oder bei einer angeforderten Neuberechnung der Karte.
 // Solange er läuft, sperrt die UI die Bedienung und zeigt einen Ladebalken. Plot-Updates kommen erst, wenn alle
 // Analysen fertig sind, die Karte wird also nicht bei jedem einzelnen Ergebnis neu gezeichnet.
 // Completed/Total: erledigte und gesamte Schritte der Phase. Total = 0 heißt, die Gesamtzahl ist (noch) unbekannt.
