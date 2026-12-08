@@ -27,7 +27,8 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
     // Version der Analyse. Ändert sie sich, werden gespeicherte Ergebnisse verworfen und alle Samples neu analysiert.
     // TODO: Mit dem Analyse-Team klären, woher die Version kommt (z. B. Versionsnummer oder Hash der AnalysisQueue im FeatureTemplate)
-    public const string CurrentAnalysisVersion = "1";
+    // 3: STFT und Dominant Pitch Detection rechnen mit Zero-Padding auf Zweierpotenzen (schneller, feineres Frequenzraster)
+    public const string CurrentAnalysisVersion = "3";
 
     // Globale Einstellungen (zuletzt gewählter Ordner, UIState)
     private Settings settings = new() { SettingsFile = Settings.FileIn(dataDirectory ?? DefaultDataDirectory) };
@@ -38,6 +39,34 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     // Verschickte, noch unbeantwortete Analyseaufträge pro Dateipfad. Verhindert, dass bei jedem Scan
     // dieselbe Datei erneut angefordert wird, solange die Analyse noch läuft.
     private readonly Dictionary<string, AnalyseFileRequest> _sentRequests = new();
+
+    // Aufträge, deren Ergebnis noch gebraucht wird (wartend oder unterwegs). Solange es welche gibt, wird kein Plot
+    // geschickt: Die Karte soll nicht bei jedem einzelnen Ergebnis neu berechnet werden (UMAP über alle Samples),
+    // sondern einmal, wenn alles fertig ist. Fehlgeschlagene Aufträge bleiben in _sentRequests, aber nicht hier.
+    private readonly HashSet<Guid> _openRequestIds = new();
+
+    private bool AnalysesPending => _openRequestIds.Count > 0;
+
+    // Aufträge, die noch nicht an die Analyse verschickt wurden. Im Channel zur Analyse liegen höchstens
+    // MaxRequestsInFlight Aufträge, der Rest wartet hier. Wechselt der Nutzer den Ordner, wird diese Warteschlange
+    // verworfen, und die Worker arbeiten höchstens noch MaxRequestsInFlight veraltete Aufträge ab, statt zuerst
+    // den ganzen alten Ordner. Siehe KomponentenKommunikation.md.
+    private readonly Queue<AnalyseFileRequest> _queuedRequests = new();
+    private const int MaxRequestsInFlight = 64;
+
+    // Verschickte Aufträge, deren Antwort noch aussteht, auch veraltete, deren Antwort später ignoriert wird.
+    // Jeder Worker beantwortet jeden Auftrag genau einmal (Erfolg oder Fehler).
+    private int _requestsInFlight;
+
+    // Läuft ein vom Nutzer ausgelöster Ladevorgang (Ordnerwechsel, Öffnen des letzten Ordners beim Start)?
+    // Dann bekommt die UI Fortschrittsmeldungen und sperrt die Bedienung, bis Finished kommt.
+    private bool _userLoadActive;
+
+    // Während des Ladevorgangs beantwortete Aufträge, für die Anzeige "x von y analysiert"
+    private int _loadCompleted;
+
+    private LoadingPhase _lastProgressPhase;
+    private long _lastProgressSentAt;
 
     // Letzte Plot-Anfrage der UI. Ändern sich die Daten, wird der Plot mit ihrer Wichtung neu berechnet.
     private RequestPlotUpdate? lastPlotRequest;
@@ -56,15 +85,124 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
     // Schreibt die 3SK-Datei nur, wenn sich etwas geändert hat. Sonst würde der Rescan alle 5 Minuten
     // eine unveränderte, bei großen Bibliotheken mehrere MB große Datei neu schreiben.
+    // Während Analysen laufen, höchstens alle LibrarySaveInterval: Bei Tausenden Samples ist die Datei
+    // zig MB groß, sie nach jedem Ergebnis neu zu schreiben blockiert DataControl und erzeugt viel Garbage
+    // (lässt auch die UI ruckeln). Bei einem Absturz gehen so höchstens die Ergebnisse dieses Intervalls verloren.
+    private static readonly TimeSpan LibrarySaveInterval = TimeSpan.FromSeconds(15);
+    private long _lastLibrarySaveAt = Environment.TickCount64;
+
     private void SaveLibraryIfChanged()
     {
-        if (libraryChanged)
+        if (!libraryChanged)
         {
-            persistentData.Save();
-            libraryChanged = false;
+            return;
+        }
+
+        if (AnalysesPending && Environment.TickCount64 - _lastLibrarySaveAt < (long)LibrarySaveInterval.TotalMilliseconds)
+        {
+            return;
+        }
+
+        persistentData.Save();
+        libraryChanged = false;
+        _lastLibrarySaveAt = Environment.TickCount64;
+    }
+
+
+    // Vergisst den Auftrag für eine Datei, z. B. weil sie gelöscht oder geändert wurde. Eine spätere Antwort
+    // darauf wird ignoriert, und auf das Ergebnis wird nicht mehr gewartet.
+    private void ForgetRequest(string path)
+    {
+        if (_sentRequests.Remove(path, out var request))
+        {
+            _openRequestIds.Remove(request.RequestId);
         }
     }
 
+    // Beim Wechsel zu einer anderen Bibliothek: Kein Auftrag der alten wird mehr gebraucht
+    private void ForgetAllRequests()
+    {
+        _sentRequests.Clear();
+        _openRequestIds.Clear();
+        _queuedRequests.Clear();
+    }
+
+    // Verschickt wartende Aufträge, bis MaxRequestsInFlight unterwegs sind
+    private void SendQueuedAnalysisRequests()
+    {
+        while (toAnalysis is not null
+               && _requestsInFlight < MaxRequestsInFlight
+               && _queuedRequests.TryPeek(out var request))
+        {
+            // Inzwischen verworfen (Datei gelöscht, geändert oder Ordner gewechselt): nicht mehr verschicken
+            if (!_openRequestIds.Contains(request.RequestId))
+            {
+                _queuedRequests.Dequeue();
+                continue;
+            }
+
+            // Der Channel ist unbounded (Program.cs), TryWrite scheitert also nur, wenn er geschlossen ist
+            if (!toAnalysis.TryWrite(request))
+            {
+                break;
+            }
+
+            _queuedRequests.Dequeue();
+            _requestsInFlight++;
+            Console.WriteLine($"Analyseauftrag versendet: {request.FullPath}");
+        }
+    }
+
+    // Beginnt einen vom Nutzer ausgelösten Ladevorgang. Beendet wird er in ReportLoadingProgress,
+    // sobald keine Analyse mehr offen ist.
+    private void BeginUserLoad()
+    {
+        _userLoadActive = true;
+        _loadCompleted = 0;
+        SendProgress(LoadingPhase.Scanning, 0, 0, force: true);
+    }
+
+    // Meldet der UI den Stand der Analyse. Ist nichts mehr offen, ist der Ladevorgang beendet. Wird aufgerufen,
+    // nachdem ein eventuell fälliger Plot verschickt wurde, damit die UI erst danach wieder freigegeben wird.
+    private void ReportLoadingProgress()
+    {
+        if (!_userLoadActive)
+        {
+            return;
+        }
+
+        if (AnalysesPending)
+        {
+            SendProgress(LoadingPhase.Analysing, _loadCompleted, _loadCompleted + _openRequestIds.Count);
+            return;
+        }
+
+        _userLoadActive = false;
+        SendProgress(LoadingPhase.Finished, _loadCompleted, _loadCompleted, force: true);
+    }
+
+    // Höchstens alle 100 ms eine Meldung pro Phase, damit die UI bei tausenden Dateien nicht mit Nachrichten
+    // überschwemmt wird. Phasenwechsel und Abschluss (force) werden immer gemeldet.
+    private void SendProgress(LoadingPhase phase, int completed, int total, bool force = false)
+    {
+        var now = Environment.TickCount64;
+        if (!force && phase == _lastProgressPhase && now - _lastProgressSentAt < 100)
+        {
+            return;
+        }
+
+        _lastProgressPhase = phase;
+        _lastProgressSentAt = now;
+        Send(new SendLoadingProgress(phase, completed, total));
+    }
+
+    // Ein Plot, der wegen laufender Analysen zurückgehalten wurde, und danach der Stand des Ladevorgangs.
+    // Am Ende jedes Durchlaufs, wenn alle wartenden Nachrichten abgearbeitet sind.
+    private async Task FinishPendingWork(CancellationToken cancellationToken)
+    {
+        await KeepRunningOnError("Plot-Update", () => SendPlotUpdateIfDataChanged(cancellationToken), cancellationToken);
+        ReportLoadingProgress();
+    }
 
     // Läuft, bis die UI ihren Sender mit Complete() schließt oder abgebrochen wird.
     // Speichert beim Beenden und schließt danach den Sender zur UI.
@@ -76,7 +214,9 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         {
             if (settings.LastSampleRoot is { } lastSampleRoot)
             {
+                BeginUserLoad();
                 await KeepRunningOnError("Öffnen des letzten Sample-Ordners", () => OpenSampleRoot(lastSampleRoot, cancellationToken), cancellationToken);
+                await FinishPendingWork(cancellationToken);
             }
 
             await ReactToCommunicationFromUI(cancellationToken);
@@ -151,6 +291,9 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                 HandleMessageFromAnalysis(response);
             }
 
+            // Für jede Antwort ist im Channel wieder Platz für einen wartenden Auftrag
+            SendQueuedAnalysisRequests();
+
             // Neue Ergebnisse sofort speichern, damit sie bei einem Absturz nicht verloren gehen.
             // Ergebnisse, die gleichzeitig ankommen, werden dabei zusammen in einem Schreibvorgang gespeichert.
             SaveLibraryIfChanged();
@@ -161,7 +304,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             }
 
             // Erst wenn alle wartenden Nachrichten abgearbeitet sind, damit bei vielen Änderungen nur einmal gerechnet wird
-            await KeepRunningOnError("Plot-Update", () => SendPlotUpdateIfDataChanged(cancellationToken), cancellationToken);
+            await FinishPendingWork(cancellationToken);
         }
     }
 
@@ -182,6 +325,22 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
     private void HandleMessageFromAnalysis(IAnalysis2DataControl response)
     {
+        // Jede Antwort, auch eine veraltete, macht im Channel Platz für den nächsten Auftrag
+        _requestsInFlight = Math.Max(0, _requestsInFlight - 1);
+
+        var requestId = response switch
+        {
+            AnalyseFileSucceeded succeeded => succeeded.RequestId,
+            AnalyseFileFailed failed => failed.RequestId,
+            _ => Guid.Empty,
+        };
+
+        // Nur Antworten auf noch gebrauchte Aufträge zählen für den Fortschritt
+        if (_openRequestIds.Remove(requestId) && _userLoadActive)
+        {
+            _loadCompleted++;
+        }
+
         switch (response)
         {
             case AnalyseFileSucceeded succeeded:
@@ -201,11 +360,14 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         switch (message)
         {
             case UpdateSampleRoot updateSampleRootMsg:
+                // Auch wenn der Ordner nicht existiert, bekommt die UI am Ende Finished (ReportLoadingProgress)
+                BeginUserLoad();
                 await OpenSampleRoot(
                     updateSampleRootMsg.SampleRootPath, cancellationToken);
                 break;
 
             case RebaseSampleRoot rebaseSampleRootMsg:
+                BeginUserLoad();
                 await RebaseLibrary(
                     rebaseSampleRootMsg.OldSampleRoot, rebaseSampleRootMsg.NewSampleRoot, cancellationToken);
                 break;
@@ -238,6 +400,13 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             case RequestPlotUpdate requestPlotUpdateMsg:
 
                 lastPlotRequest = requestPlotUpdateMsg;
+
+                // Laufen noch Analysen, wird erst gerechnet, wenn alle fertig sind (SendPlotUpdateIfDataChanged)
+                if (AnalysesPending)
+                {
+                    plotDataChanged = true;
+                    break;
+                }
 
                 // Wartet schon die nächste Plot-Anfrage (z. B. beim Ziehen eines Wichtungsreglers),
                 // wird nur die neueste berechnet, damit UMAP nicht für veraltete Wichtungen läuft.
@@ -309,7 +478,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         // Sofort austragen, damit die aktualisierte Liste stimmt. Der Rescan beim Verlassen des
         // Duplikat-Bildschirms gleicht danach den ganzen Ordner ab.
         persistentData.Samples.Remove(fullPath);
-        _sentRequests.Remove(fullPath);
+        ForgetRequest(fullPath);
         MarkDataChanged();
         Console.WriteLine($"Duplikat gelöscht: {fullPath}");
         return null;
@@ -331,7 +500,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             persistentData.Save();
             persistentData = PersistentData.LoadOrCreate(file3SK);
             persistentData.DiscardResultsIfAnalysisChanged(CurrentAnalysisVersion);
-            _sentRequests.Clear();
+            ForgetAllRequests();
             MarkDataChanged();
         }
 
@@ -403,7 +572,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
         // Wie OpenSampleRoot, aber ohne erneutes Laden: library ist schon die Bibliothek des neuen Ordners
         persistentData = library;
-        _sentRequests.Clear();
+        ForgetAllRequests();
         MarkDataChanged();
         settings.LastSampleRoot = newSampleRoot;
         settings.Save();
@@ -444,6 +613,11 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             var file = new FileInfo(path);
             existingFiles.Add(file.FullName);
 
+            if (_userLoadActive)
+            {
+                SendProgress(LoadingPhase.Scanning, existingFiles.Count, 0);
+            }
+
             if (!persistentData.Samples.TryGetValue(file.FullName, out var known)
                 || known.Length != file.Length
                 || known.LastWriteTimeUtc != file.LastWriteTimeUtc)
@@ -471,9 +645,24 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         // Hashen ist durch das Lesen der Dateien begrenzt, mehrere Dateien gleichzeitig sind deutlich schneller,
         // vor allem beim ersten Scan eines großen Ordners. Jede Aufgabe schreibt nur in ihren eigenen
         // SampleRecord, der restliche Zustand wird erst nach dem Warten wieder angefasst, daher keine Locks.
+        // Fortschritt: höchstens etwa 100 Meldungen. Send ist thread-sicher (Channel mit mehreren Schreibern),
+        // _userLoadActive wird während des Wartens nur gelesen.
+        var hashed = 0;
+        var reportEvery = Math.Max(1, filesToHash.Count / 100);
+        if (_userLoadActive && filesToHash.Count > 0)
+        {
+            SendProgress(LoadingPhase.Hashing, 0, filesToHash.Count, force: true);
+        }
+
         await Parallel.ForEachAsync(filesToHash, cancellationToken, async (file, token) =>
         {
             file.Sample.ContentHash = await TryComputeContentHashAsync(file.Path, token);
+
+            var done = Interlocked.Increment(ref hashed);
+            if (_userLoadActive && done % reportEvery == 0)
+            {
+                Send(new SendLoadingProgress(LoadingPhase.Hashing, done, filesToHash.Count));
+            }
         });
 
         if (filesToHash.Any(file => file.Sample.ContentHash is not null))
@@ -486,7 +675,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             .Where(path => !existingFiles.Contains(path)).ToList())
         {
             persistentData.Samples.Remove(path);
-            _sentRequests.Remove(path);
+            ForgetRequest(path);
 
             MarkDataChanged();
 
@@ -510,7 +699,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             Console.WriteLine($"Identische Samples: {string.Join(", ", group)}");
         }
 
-        await SendMissingAnalysisRequests(cancellationToken);
+        SendMissingAnalysisRequests(cancellationToken);
 
         SaveLibraryIfChanged();
     }
@@ -518,9 +707,9 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
 
 
-    // Versendet Analyseaufträge nur für Inhalte, zu denen noch kein Ergebnis vorliegt
-    // und für die noch kein gültiger Auftrag verschickt wurde.
-    private async Task SendMissingAnalysisRequests(
+    // Erstellt Analyseaufträge nur für Inhalte, zu denen noch kein Ergebnis vorliegt
+    // und für die noch kein gültiger Auftrag existiert. Verschickt werden sie über SendQueuedAnalysisRequests.
+    private void SendMissingAnalysisRequests(
         CancellationToken cancellationToken)
     {
         if (toAnalysis is null)
@@ -541,7 +730,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                 || sample.Length != request.Length
                 || sample.LastWriteTimeUtc != request.LastWriteTimeUtc)
             {
-                _sentRequests.Remove(path);
+                ForgetRequest(path);
                 continue;
             }
 
@@ -574,14 +763,14 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                 sample.Length,
                 sample.LastWriteTimeUtc);
 
-            await toAnalysis.WriteAsync(request, cancellationToken);
-
+            _queuedRequests.Enqueue(request);
+            _openRequestIds.Add(request.RequestId);
             _sentRequests[path] = request;
             pendingHashes.Add(hash);
-
-            Console.WriteLine($"Analyseauftrag versendet: {path}");
         }
-}
+
+        SendQueuedAnalysisRequests();
+    }
 
 
 
@@ -607,7 +796,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                 return;
             }
 
-            _sentRequests.Remove(fullPath);
+            ForgetRequest(fullPath);
         }
 
         if (!persistentData.Samples.TryGetValue(fullPath, out var sample) || sample.ContentHash is null)
@@ -624,10 +813,16 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
     // Schickt der UI von sich aus neue Plot-Daten, wenn sich seit dem letzten Plot etwas geändert hat.
     // Verwendet Wichtung und Nachbaranzahl der letzten Plot-Anfrage. Hat die UI noch nie angefragt, passiert nichts.
+    // Solange noch Analysen laufen, wird gewartet: Die Karte wird einmal am Ende berechnet, nicht nach jedem Ergebnis.
     private async Task SendPlotUpdateIfDataChanged(CancellationToken cancellationToken)
     {
-        if (plotDataChanged && lastPlotRequest is not null)
+        if (plotDataChanged && lastPlotRequest is not null && !AnalysesPending)
         {
+            if (_userLoadActive)
+            {
+                SendProgress(LoadingPhase.Plotting, 0, 0, force: true);
+            }
+
             await SendPlotUpdate(lastPlotRequest, cancellationToken);
         }
     }

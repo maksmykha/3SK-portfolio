@@ -1,3 +1,4 @@
+using Avalonia.LogicalTree;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
@@ -212,5 +213,40 @@ public sealed class MainWindowTests
                 uiToDataControl.Writer.TryComplete();
                 dataControlToUi.Writer.TryComplete();
             }
+        });
+
+    // Beim Ordnerwechsel: Ladebalken über dem Hauptbereich, TopBar und Seitenleisten sind gesperrt
+    [Fact]
+    public Task LoadingOverlayBlocksInteractionUntilHidden() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var screen = new MainScreen(new UIState());
+            var topBar = Assert.IsType<TopBar>(Assert.IsType<DockPanel>(screen.Content).Children[0]);
+            var layout = Assert.IsType<Grid>(Assert.IsType<DockPanel>(screen.Content).Children[1]);
+            var sidebar = Assert.IsType<LeftSidebar>(layout.Children[0]);
+            var overlay = Assert.IsType<Border>(layout.Children[^1]);
+            Assert.False(overlay.IsVisible);
+
+            screen.ShowLoading("Analysing samples ...", 3, 10);
+
+            Assert.True(screen.IsLoading);
+            Assert.True(overlay.IsVisible);
+            Assert.Equal(layout.ColumnDefinitions.Count, Grid.GetColumnSpan(overlay));
+            Assert.False(topBar.IsEnabled);
+            Assert.False(sidebar.IsEnabled);
+            var bar = overlay.GetLogicalDescendants().OfType<ProgressBar>().Single();
+            Assert.False(bar.IsIndeterminate);
+            Assert.Equal(3, bar.Value);
+            Assert.Equal(10, bar.Maximum);
+
+            // Gesamtzahl unbekannt: Balken läuft durch
+            screen.ShowLoading("Searching for samples ...");
+            Assert.True(bar.IsIndeterminate);
+
+            screen.HideLoading();
+
+            Assert.False(screen.IsLoading);
+            Assert.True(topBar.IsEnabled);
+            Assert.True(sidebar.IsEnabled);
         });
 }

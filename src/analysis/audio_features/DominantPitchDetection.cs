@@ -1,4 +1,3 @@
-using System.Numerics;
 namespace _3SK.ANALYSIS;
 
 public class DominantPitchDetection : IAudioFeature
@@ -15,9 +14,55 @@ public class DominantPitchDetection : IAudioFeature
             throw new ArgumentException($"The provided parameter are of type {parameter.GetType()} and not {typeof(Parameter)} as required");
         }
 
-        var stubResult = new double[parameter.GetResultDimension()];
-        var rng = new Random(3);
-        stubResult = [.. stubResult.Select(_ => rng.NextDouble())];
+        var rawData = input.ResultValues;
+
+        uint sampleRate = ((RawAudioMetaDataParameters)input.CreatedWithParameters).SampleRate;
+
+        var myParameter = (Parameter)parameter;
+
+        // fourier transformation, see MagnitudeSpectrum for why the signal is zero-padded to a power of two.
+        // Only frequencies from 0 Hz to half the sample rate: the second half of the spectrum mirrors the
+        // first one for real signals, so every peak would otherwise show up twice.
+
+        using var spectrum = MagnitudeSpectrum.Of(rawData);
+        var magnitudes = spectrum.Magnitudes;
+
+        // getting the top x frequencies into an array, strongest first.
+        // One pass over the spectrum instead of sorting it, which matters for long files (millions of bins)
+
+        var topBins = new int[myParameter.NumberOfDominantPitches];
+        var topMagnitudes = new double[myParameter.NumberOfDominantPitches];
+        Array.Fill(topBins, -1);
+        Array.Fill(topMagnitudes, double.NegativeInfinity);
+
+        for (int bin = 0; bin < magnitudes.Length; bin++)
+        {
+            // strictly greater: with equal magnitudes the lower frequency wins
+            int position = topMagnitudes.Length;
+            while (position > 0 && magnitudes[bin] > topMagnitudes[position - 1])
+            {
+                position--;
+            }
+
+            if (position == topMagnitudes.Length)
+            {
+                continue;
+            }
+
+            // insert at position, the weakest entry falls out
+            Array.Copy(topMagnitudes, position, topMagnitudes, position + 1, topMagnitudes.Length - position - 1);
+            Array.Copy(topBins, position, topBins, position + 1, topBins.Length - position - 1);
+            topMagnitudes[position] = magnitudes[bin];
+            topBins[position] = bin;
+        }
+
+        // very short samples can have fewer bins than requested pitches, the remaining entries stay 0
+        var dominantPitches = new double[myParameter.NumberOfDominantPitches];
+
+        for(int i = 0; i < myParameter.NumberOfDominantPitches; i++)
+        {
+            dominantPitches[i] = topBins[i] >= 0 ? spectrum.FrequencyOfBin(topBins[i], sampleRate) : 0;
+        }
 
         return new FeatureResult()
         {
@@ -25,7 +70,7 @@ public class DominantPitchDetection : IAudioFeature
 
             CreatedWithParameters = parameter,
 
-            ResultValues = stubResult,
+            ResultValues = dominantPitches,
         };
     }
 

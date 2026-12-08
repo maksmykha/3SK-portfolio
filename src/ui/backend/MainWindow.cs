@@ -98,7 +98,36 @@ public class MainWindow : Window
             case SendDuplicates duplicates:
                 duplicatesScreen.SetDuplicates(duplicates.DuplicateGroups, duplicates.ErrorMessage);
                 break;
+            case SendLoadingProgress progress:
+                ShowLoadingProgress(progress);
+                break;
         }
+    }
+
+    // Während ein Ordner geladen wird, ist die Bedienung gesperrt. Neue Plot-Daten kommen erst am Ende.
+    private void ShowLoadingProgress(SendLoadingProgress progress)
+    {
+        if (progress.Phase == LoadingPhase.Finished)
+        {
+            mainScreen.HideLoading();
+            return;
+        }
+
+        if (!mainScreen.IsLoading)
+        {
+            // Beim Start öffnet DataControl den letzten Ordner von sich aus, dann kommt die erste Meldung hier an
+            StopPlayback();
+        }
+
+        var message = progress.Phase switch
+        {
+            LoadingPhase.Scanning => "Searching for samples ...",
+            LoadingPhase.Hashing => "Reading new samples ...",
+            LoadingPhase.Analysing => "Analysing samples ...",
+            LoadingPhase.Plotting => "Calculating map ...",
+            _ => "Loading ...",
+        };
+        mainScreen.ShowLoading(message, progress.Completed, progress.Total);
     }
 
     private void ShowDuplicates()
@@ -122,8 +151,14 @@ public class MainWindow : Window
         }
     }
 
-    private void UpdateSampleRoot(string path) =>
+    // Die Ladeanzeige erscheint sofort, nicht erst mit der ersten Meldung von DataControl. DataControl
+    // antwortet auf jedes UpdateSampleRoot am Ende mit Finished, auch wenn der Ordner nicht existiert.
+    private void UpdateSampleRoot(string path)
+    {
+        StopPlayback();
+        mainScreen.ShowLoading("Opening sample folder ...");
         Send(new UpdateSampleRoot(new FolderPath { Path = path }));
+    }
 
     private void RequestPlotUpdate(VisualisationWeights weights, uint nearestNeighboursCount)
     {

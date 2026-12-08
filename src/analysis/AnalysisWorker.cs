@@ -20,6 +20,13 @@ public static class AnalysisWorker
             {
                 var template = FileAnalysis.AnalyzeFile(new FileIdentifier { FullPath = request.FullPath });
                 var result = template.Result.ToDictionary(feature => feature.Key.ToString(), feature => feature.Value);
+
+                // Ein einziger NaN-Wert würde beim Standardisieren die ganze Spalte und damit den Plot unbrauchbar machen
+                if (result.Values.Any(values => values.Any(value => !double.IsFinite(value))))
+                {
+                    throw new InvalidDataException("Die Analyse hat ungültige Werte (NaN oder unendlich) geliefert");
+                }
+
                 response = new AnalyseFileSucceeded(request.RequestId, request.FullPath, result);
             }
             catch (Exception exception)

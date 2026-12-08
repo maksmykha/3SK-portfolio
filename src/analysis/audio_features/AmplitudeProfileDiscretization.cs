@@ -14,9 +14,28 @@ public class AmplitudeProfileDiscretization : IAudioFeature
             throw new ArgumentException($"The provided parameter are of type {parameter.GetType()} and not {typeof(Parameter)} as required");
         }
         
-        var stubResult = new double[parameter.GetResultDimension()];
-        var rng = new Random(1);
-        stubResult = [.. stubResult.Select(_ => rng.NextDouble())];
+        // Vorläufige einfache Umsetzung, bis die Analyse ihre eigene liefert:
+        // Lautstärkeverlauf als RMS (Effektivwert) pro Zeitabschnitt
+        var rawData = input.ResultValues;
+        var segmentCount = (int)parameter.GetResultDimension();
+        var profile = new double[segmentCount];
+
+        for (var segment = 0; segment < segmentCount; segment++)
+        {
+            var start = (int)((long)segment * rawData.Length / segmentCount);
+            var end = (int)((long)(segment + 1) * rawData.Length / segmentCount);
+            if (end <= start)
+            {
+                continue;
+            }
+
+            var sumOfSquares = 0.0;
+            for (var i = start; i < end; i++)
+            {
+                sumOfSquares += rawData[i] * rawData[i];
+            }
+            profile[segment] = Math.Sqrt(sumOfSquares / (end - start));
+        }
 
         return new FeatureResult()
         {
@@ -24,7 +43,7 @@ public class AmplitudeProfileDiscretization : IAudioFeature
 
             CreatedWithParameters = parameter,
 
-            ResultValues = stubResult,
+            ResultValues = profile,
         };
     }
 

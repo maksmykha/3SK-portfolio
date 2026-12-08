@@ -124,7 +124,7 @@ public sealed class AnalysisRequestTests : IDisposable
                 await ui2datacontrol.Writer.WriteAsync(
                     new RequestSampleRoot(), cancellationToken);
 
-                var response = await datacontrol2ui.Reader.ReadAsync(
+                var response = await datacontrol2ui.Reader.ReadIgnoringProgressAsync(
                     cancellationToken);
 
                 Assert.IsType<SendSampleRoot>(response);

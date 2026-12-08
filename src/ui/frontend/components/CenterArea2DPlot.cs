@@ -132,15 +132,8 @@ public sealed class CenterArea2DPlot : Border
             scatter.LineWidth = 0;
 
             var darkMode = Application.Current?.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
-            foreach (var (sample, location) in orderedPoints)
-            {
-                var label = plot.Plot.Add.Text(sample.FileNameWithoutExtension, location.x, location.y);
-                label.LabelFontSize = 10;
-                label.LabelFontColor = darkMode ? ScottPlot.Colors.White : ScottPlot.Colors.Black;
-                label.Alignment = Alignment.MiddleLeft;
-                label.OffsetX = 5;
-                label.OffsetY = -5;
-            }
+            plot.Plot.Add.Plottable(new VisiblePointLabels(
+                orderedPoints, darkMode ? ScottPlot.Colors.White : ScottPlot.Colors.Black));
 
             if (neighbourSample is not null)
             {

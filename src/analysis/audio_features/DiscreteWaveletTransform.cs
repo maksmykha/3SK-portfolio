@@ -14,9 +14,40 @@ public class DiscreteWaveletTransform : IAudioFeature
             throw new ArgumentException($"The provided parameter are of type {parameter.GetType()} and not {typeof(Parameter)} as required");
         }
         
-        var stubResult = new double[parameter.GetResultDimension()];
-        var rng = new Random(2);
-        stubResult = [.. stubResult.Select(_ => rng.NextDouble())];
+        // Vorläufige einfache Umsetzung, bis die Analyse ihre eigene liefert:
+        // Das Signal wird in AveragedSegmentsCount Abschnitte geteilt. Für jeden Abschnitt wird eine Haar-Wavelet-
+        // Zerlegung mit SegmentResolution Stufen berechnet (https://de.wikipedia.org/wiki/Haar-Wavelet) und pro Stufe
+        // die mittlere Energie der Detailkoeffizienten gespeichert. Tiefe Stufen stehen für hohe Frequenzen.
+        var myParameter = (Parameter)parameter;
+        var rawData = input.ResultValues;
+        var levels = (int)myParameter.SegmentResolution;
+        var segments = (int)myParameter.AveragedSegmentsCount;
+        var result = new double[parameter.GetResultDimension()];
+
+        for (var segment = 0; segment < segments; segment++)
+        {
+            var start = (int)((long)segment * rawData.Length / segments);
+            var end = (int)((long)(segment + 1) * rawData.Length / segments);
+            var approximation = rawData[start..end];
+
+            for (var level = 0; level < levels && approximation.Length >= 2; level++)
+            {
+                var half = approximation.Length / 2;
+                var next = new double[half];
+                var detailEnergy = 0.0;
+                for (var i = 0; i < half; i++)
+                {
+                    var a = approximation[2 * i];
+                    var b = approximation[2 * i + 1];
+                    next[i] = (a + b) / Math.Sqrt(2);
+                    var detail = (a - b) / Math.Sqrt(2);
+                    detailEnergy += detail * detail;
+                }
+
+                result[segment * levels + level] = detailEnergy / half;
+                approximation = next;
+            }
+        }
 
         return new FeatureResult()
         {
@@ -24,7 +55,7 @@ public class DiscreteWaveletTransform : IAudioFeature
 
             CreatedWithParameters = parameter,
 
-            ResultValues = stubResult,
+            ResultValues = result,
         };
     }
 
@@ -63,9 +94,11 @@ public class DiscreteWaveletTransform : IAudioFeature
 
         public IAudioFeature.Enum GetFeature() => GetIdentity();
 
+        // Vorläufig: eine Energie pro Zerlegungsstufe und Abschnitt (siehe Analyze). Das geplante Format mit
+        // 2^(SegmentResolution-1) Werten pro Abschnitt wären bei den aktuellen Parametern fast 70.000 Werte pro Datei.
         public uint GetResultDimension()
         {
-            return (uint)Math.Pow(2, SegmentResolution-1) * AveragedSegmentsCount;
+            return SegmentResolution * AveragedSegmentsCount;
         }
     }
 }

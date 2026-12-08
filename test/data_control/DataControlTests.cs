@@ -72,7 +72,7 @@ public sealed class DataControlTests
 
             await dataControl.ReactToCommunicationFromUI(token);
 
-            Assert.True(toUi.Reader.TryRead(out var response));
+            Assert.True(toUi.Reader.TryReadIgnoringProgress(out var response));
             var sampleRoot = Assert.IsType<SendSampleRoot>(response);
             Assert.Equal(validRoot.Path, sampleRoot.SampleRootPath.Path);
         }
@@ -97,9 +97,9 @@ public sealed class DataControlTests
 
         await dataControl.ReactToCommunicationFromUI(token);
 
-        Assert.True(toUi.Reader.TryRead(out var response));
+        Assert.True(toUi.Reader.TryReadIgnoringProgress(out var response));
         Assert.IsType<UpdatePlotVariables>(response);
-        Assert.False(toUi.Reader.TryRead(out _));
+        Assert.False(toUi.Reader.TryReadIgnoringProgress(out _));
     }
 
     [Fact]
@@ -116,9 +116,9 @@ public sealed class DataControlTests
 
         await dataControl.ReactToCommunicationFromUI(token);
 
-        Assert.True(toUi.Reader.TryRead(out var first));
+        Assert.True(toUi.Reader.TryReadIgnoringProgress(out var first));
         Assert.IsType<UpdatePlotVariables>(first);
-        Assert.True(toUi.Reader.TryRead(out var second));
+        Assert.True(toUi.Reader.TryReadIgnoringProgress(out var second));
         Assert.IsType<SendSampleRoot>(second);
     }
 
@@ -144,7 +144,7 @@ public sealed class DataControlTests
             // Ordner scannen und warten, bis DataControl fertig ist
             await fromUi.Writer.WriteAsync(new UpdateSampleRoot(new FolderPath { Path = folder.FullName }), token);
             await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
-            Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadAsync(token));
+            Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadIgnoringProgressAsync(token));
 
             // So, als hätte die Analyse geantwortet: a und b liegen dicht beieinander, c weit weg
             dataControl.StoreAnalysisResult(Sample("a.wav"), new Dictionary<string, double[]> { ["Feature"] = [0, 0] });
@@ -152,7 +152,7 @@ public sealed class DataControlTests
             dataControl.StoreAnalysisResult(Sample("c.wav"), new Dictionary<string, double[]> { ["Feature"] = [10, 10] });
 
             await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1), token);
-            var plot = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadAsync(token));
+            var plot = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadIgnoringProgressAsync(token));
 
             fromUi.Writer.Complete();
             await running;
@@ -207,25 +207,25 @@ public sealed class DataControlTests
 
             await fromUi.Writer.WriteAsync(new UpdateSampleRoot(new FolderPath { Path = folder.FullName }), token);
             await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
-            Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadAsync(token));
+            Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadIgnoringProgressAsync(token));
 
             dataControl.StoreAnalysisResult(kick, new Dictionary<string, double[]> { ["Feature"] = [0] });
             dataControl.StoreAnalysisResult(snare, new Dictionary<string, double[]> { ["Feature"] = [1] });
 
             // Die UI fragt einmal an ...
             await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1), token);
-            Assert.Equal(2, Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadAsync(token)).ScatterPlotData.Count);
+            Assert.Equal(2, Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadIgnoringProgressAsync(token)).ScatterPlotData.Count);
 
             // ... danach wird eine Datei gelöscht: Der nächste Scan schickt von sich aus einen neuen Plot
             File.Delete(snare);
             await fromUi.Writer.WriteAsync(new RequestSampleRescan(), token);
-            var updatedPlot = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadAsync(token));
+            var updatedPlot = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadIgnoringProgressAsync(token));
 
             fromUi.Writer.Complete();
             await running;
 
             Assert.Equal("kick.wav", Assert.Single(updatedPlot.ScatterPlotData.Keys).FileName);
-            Assert.False(toUi.Reader.TryRead(out _));
+            Assert.False(toUi.Reader.TryReadIgnoringProgress(out _));
         }
         finally
         {
@@ -255,7 +255,7 @@ public sealed class DataControlTests
             async Task WaitUntilProcessed()
             {
                 await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
-                Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadAsync(token));
+                Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadIgnoringProgressAsync(token));
             }
 
             // Alten Ordner öffnen und ein Analyseergebnis eintragen
@@ -267,7 +267,7 @@ public sealed class DataControlTests
             Directory.Move(oldRoot.Path, newRoot.Path);
             await fromUi.Writer.WriteAsync(new RebaseSampleRoot(oldRoot, newRoot), token);
             await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1), token);
-            var plot = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadAsync(token));
+            var plot = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadIgnoringProgressAsync(token));
 
             fromUi.Writer.Complete();
             await running;
@@ -305,18 +305,18 @@ public sealed class DataControlTests
             // kick.wav und kick-copy.wav haben denselben Inhalt, snare.wav nicht
             await fromUi.Writer.WriteAsync(new UpdateSampleRoot(new FolderPath { Path = folder.FullName }), token);
             await fromUi.Writer.WriteAsync(new RequestDuplicates(), token);
-            var group = Assert.Single(Assert.IsType<SendDuplicates>(await toUi.Reader.ReadAsync(token)).DuplicateGroups);
+            var group = Assert.Single(Assert.IsType<SendDuplicates>(await toUi.Reader.ReadIgnoringProgressAsync(token)).DuplicateGroups);
             Assert.Equal(["kick-copy.wav", "kick.wav"], group.Select(file => file.FileName));
 
             // Eine Kopie löschen: danach gibt es keine Duplikate mehr
             await fromUi.Writer.WriteAsync(new DeleteDuplicate(new FileIdentifier { FullPath = Sample("kick-copy.wav") }), token);
-            var afterDelete = Assert.IsType<SendDuplicates>(await toUi.Reader.ReadAsync(token));
+            var afterDelete = Assert.IsType<SendDuplicates>(await toUi.Reader.ReadIgnoringProgressAsync(token));
             Assert.Empty(afterDelete.DuplicateGroups);
             Assert.Null(afterDelete.ErrorMessage);
 
             // Das letzte Exemplar darf nicht gelöscht werden
             await fromUi.Writer.WriteAsync(new DeleteDuplicate(new FileIdentifier { FullPath = Sample("kick.wav") }), token);
-            var refused = Assert.IsType<SendDuplicates>(await toUi.Reader.ReadAsync(token));
+            var refused = Assert.IsType<SendDuplicates>(await toUi.Reader.ReadIgnoringProgressAsync(token));
             Assert.NotNull(refused.ErrorMessage);
 
             fromUi.Writer.Complete();
@@ -349,23 +349,165 @@ public sealed class DataControlTests
                                               Path.Combine(folder.FullName, "3sk-data"), fromAnalysis.Reader);
             var running = dataControl.ReactToCommunicationFromUI(token);
 
-            // Erst ein Plot ohne Ergebnisse, danach weiß DataControl, dass die UI Plots haben möchte
+            // Die UI fragt einen Plot an, während die Analyse noch läuft
             await fromUi.Writer.WriteAsync(new UpdateSampleRoot(new FolderPath { Path = folder.FullName }), token);
             await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1), token);
-            Assert.Empty(Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadAsync(token)).ScatterPlotData);
+            await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
+
+            // Noch kein Plot: Die Karte wird erst berechnet, wenn alle Analysen fertig sind
+            Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+            Assert.False(toUi.Reader.TryReadIgnoringProgress(out _));
 
             // Fake-Worker statt der echten Analyse: beantwortet den Auftrag
             var request = await toAnalysis.Reader.ReadAsync(token);
             await fromAnalysis.Writer.WriteAsync(new AnalyseFileSucceeded(
                 request.RequestId, request.FullPath, new Dictionary<string, double[]> { ["Feature"] = [1] }), token);
 
-            // DataControl speichert das Ergebnis und schickt von sich aus einen neuen Plot
-            var plot = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadAsync(token));
+            // DataControl speichert das Ergebnis und schickt von sich aus einen Plot
+            var plot = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadIgnoringProgressAsync(token));
 
             fromUi.Writer.Complete();
             await running;
 
             Assert.Equal("kick.wav", Assert.Single(plot.ScatterPlotData.Keys).FileName);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    // Ladebalken beim Ordnerwechsel: Fortschritt der Analyse, die Karte genau einmal am Ende, danach Finished
+    [Fact]
+    public async Task FolderChangeReportsProgressAndSendsPlotOnceAtTheEnd()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("3sk-loading-");
+
+        try
+        {
+            await File.WriteAllBytesAsync(Path.Combine(folder.FullName, "kick.wav"), [1], token);
+            await File.WriteAllBytesAsync(Path.Combine(folder.FullName, "snare.wav"), [2], token);
+
+            var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+            var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var toAnalysis = Channel.CreateUnbounded<AnalyseFileRequest>();
+            var fromAnalysis = Channel.CreateUnbounded<IAnalysis2DataControl>();
+            var dataControl = new DataControl(fromUi.Reader, toUi.Writer, toAnalysis.Writer,
+                                              Path.Combine(folder.FullName, "3sk-data"), fromAnalysis.Reader);
+            var running = dataControl.ReactToCommunicationFromUI(token);
+
+            // Die UI hat schon einmal einen Plot angefragt, danach wird der Ordner gewechselt
+            await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1), token);
+            Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadAsync(token));
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(new FolderPath { Path = folder.FullName }), token);
+
+            // Fake-Worker: beantwortet beide Aufträge nacheinander
+            var messages = new List<IDataControl2UI>();
+            for (var i = 0; i < 2; i++)
+            {
+                var request = await toAnalysis.Reader.ReadAsync(token);
+                await fromAnalysis.Writer.WriteAsync(new AnalyseFileSucceeded(
+                    request.RequestId, request.FullPath, new Dictionary<string, double[]> { ["Feature"] = [i] }), token);
+            }
+
+            // Bis Finished mitlesen
+            while (messages.LastOrDefault() is not SendLoadingProgress { Phase: LoadingPhase.Finished })
+            {
+                messages.Add(await toUi.Reader.ReadAsync(token));
+            }
+
+            fromUi.Writer.Complete();
+            await running;
+
+            var progress = messages.OfType<SendLoadingProgress>().ToList();
+            Assert.Equal(LoadingPhase.Scanning, progress[0].Phase);
+            Assert.Contains(progress, p => p is { Phase: LoadingPhase.Analysing, Total: 2 });
+
+            // Genau ein Plot, mit beiden Samples, und erst danach wird die UI wieder freigegeben
+            var plot = Assert.IsType<UpdatePlotVariables>(Assert.Single(messages, m => m is UpdatePlotVariables));
+            Assert.Equal(2, plot.ScatterPlotData.Count);
+            Assert.True(messages.IndexOf(plot) < messages.Count - 1);
+            Assert.Equal(new SendLoadingProgress(LoadingPhase.Finished, 2, 2), messages[^1]);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    // Die UI sperrt sich beim Ordnerwechsel und wartet auf Finished, auch wenn der Ordner gar nicht existiert
+    [Fact]
+    public async Task MissingFolderStillEndsLoading()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("3sk-missing-");
+
+        try
+        {
+            var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+            var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var dataControl = new DataControl(fromUi.Reader, toUi.Writer, dataDirectory: Path.Combine(folder.FullName, "3sk-data"));
+
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(new FolderPath { Path = Path.Combine(folder.FullName, "missing") }), token);
+            fromUi.Writer.Complete();
+            await dataControl.ReactToCommunicationFromUI(token);
+
+            var messages = new List<IDataControl2UI>();
+            while (toUi.Reader.TryRead(out var message))
+            {
+                messages.Add(message);
+            }
+
+            Assert.Equal(LoadingPhase.Finished, Assert.IsType<SendLoadingProgress>(messages[^1]).Phase);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    // Höchstens 64 Aufträge liegen gleichzeitig bei der Analyse. Nach einem Ordnerwechsel müssen die Worker
+    // so nicht erst den ganzen alten Ordner abarbeiten.
+    [Fact]
+    public async Task OnlyLimitedNumberOfRequestsIsSentAtOnce()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("3sk-window-");
+
+        try
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                await File.WriteAllBytesAsync(Path.Combine(folder.FullName, $"sample{i:D3}.wav"), BitConverter.GetBytes(i), token);
+            }
+
+            var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+            var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var toAnalysis = Channel.CreateUnbounded<AnalyseFileRequest>();
+            var fromAnalysis = Channel.CreateUnbounded<IAnalysis2DataControl>();
+            var dataControl = new DataControl(fromUi.Reader, toUi.Writer, toAnalysis.Writer,
+                                              Path.Combine(folder.FullName, "3sk-data"), fromAnalysis.Reader);
+            var running = dataControl.ReactToCommunicationFromUI(token);
+
+            async Task WaitUntilProcessed()
+            {
+                await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
+                Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+            }
+
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(new FolderPath { Path = folder.FullName }), token);
+            await WaitUntilProcessed();
+            Assert.Equal(64, toAnalysis.Reader.Count);
+
+            // Eine Antwort macht Platz für genau einen weiteren Auftrag
+            var first = await toAnalysis.Reader.ReadAsync(token);
+            await fromAnalysis.Writer.WriteAsync(new AnalyseFileFailed(first.RequestId, first.FullPath, "test"), token);
+            await WaitUntilProcessed();
+            Assert.Equal(64, toAnalysis.Reader.Count);
+
+            fromUi.Writer.Complete();
+            await running;
         }
         finally
         {

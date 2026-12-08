@@ -6,7 +6,7 @@ namespace _3SK.ANALYSIS;
 
 public static class FileAnalysis
 {
-    public static FeatureTemplate AnalyzeFile(FileIdentifier _)
+    public static FeatureTemplate AnalyzeFile(FileIdentifier file)
     {
         // step 1 - create a new empty template
 
@@ -14,7 +14,13 @@ public static class FileAnalysis
 
         // step 2 - read in raw audio data
 
-        (double[]  rawAudioData, uint sampleRate) = /* ReadRawAudioData(file) */ ([0,1,2], 0);
+        (double[]  rawAudioData, uint sampleRate) = WavFileReader.Read(file.FullPath);
+
+        // Ohne Audiodaten lassen sich keine Features berechnen (z. B. leere oder abgeschnittene Datei)
+        if (rawAudioData.Length == 0)
+        {
+            throw new InvalidDataException($"Die Datei enthält keine Audiodaten: {file.FullPath}");
+        }
 
         // step 3 - create a FeatureResult from the data and add it to the template
         

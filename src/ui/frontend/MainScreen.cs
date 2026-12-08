@@ -13,6 +13,19 @@ public sealed class MainScreen : UserControl
     private readonly RightSidebar rightSidebar;
     private readonly TopBar topBar;
 
+    // Ladeanzeige beim Ordnerwechsel: liegt über dem ganzen Bereich unter der TopBar und fängt alle Klicks ab
+    private readonly Border loadingOverlay;
+    private readonly TextBlock loadingText = new()
+    {
+        FontSize = 16,
+        FontWeight = Avalonia.Media.FontWeight.SemiBold,
+        HorizontalAlignment = HorizontalAlignment.Center
+    };
+    private readonly TextBlock loadingDetails = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly ProgressBar loadingBar = new() { Width = 320, Minimum = 0 };
+
+    public bool IsLoading => loadingOverlay.IsVisible;
+
     public event Action<string>? SampleRootChanged;
     public event Action<VisualisationWeights, uint>? PlotUpdateRequested;
     public event Action<VisualisationWeights>? WeightsChanged;
@@ -59,6 +72,11 @@ public sealed class MainScreen : UserControl
         leftSidebar.SetSampleRoot(string.Empty);
         UpdateGridChildren();
 
+        // Als letztes Kind, damit es über allem liegt und die Positionen der übrigen Kinder gleich bleiben
+        loadingOverlay = CreateLoadingOverlay();
+        Grid.SetColumnSpan(loadingOverlay, mainGrid.ColumnDefinitions.Count);
+        mainGrid.Children.Add(loadingOverlay);
+
         Content = new DockPanel
         {
             Children =
@@ -71,6 +89,58 @@ public sealed class MainScreen : UserControl
     }
 
     public void SetSampleRoot(string path) => leftSidebar.SetSampleRoot(path);
+
+    // Zeigt die Ladeanzeige und sperrt die Bedienung. total = 0: Gesamtzahl unbekannt, der Balken läuft durch.
+    public void ShowLoading(string message, int completed = 0, int total = 0)
+    {
+        loadingText.Text = message;
+        loadingBar.IsIndeterminate = total <= 0;
+        loadingBar.Maximum = Math.Max(1, total);
+        loadingBar.Value = Math.Clamp(completed, 0, Math.Max(1, total));
+        loadingDetails.Text = total > 0 ? $"{completed} / {total}" : completed > 0 ? $"{completed}" : string.Empty;
+        loadingDetails.IsVisible = loadingDetails.Text.Length > 0;
+        SetInteractionEnabled(false);
+        loadingOverlay.IsVisible = true;
+    }
+
+    public void HideLoading()
+    {
+        loadingOverlay.IsVisible = false;
+        SetInteractionEnabled(true);
+    }
+
+    // Deaktivierte Controls nehmen weder Klicks noch Tastatureingaben an. Das Overlay allein würde die
+    // TopBar nicht abdecken und Tastatureingaben (Tab, Enter) nicht verhindern.
+    private void SetInteractionEnabled(bool enabled)
+    {
+        topBar.IsEnabled = enabled;
+        leftSidebar.IsEnabled = enabled;
+        centerArea.IsEnabled = enabled;
+        rightSidebar.IsEnabled = enabled;
+    }
+
+    private Border CreateLoadingOverlay() => new()
+    {
+        IsVisible = false,
+        // Halbtransparent abgedunkelt: Die alte Karte bleibt erkennbar, wirkt aber gesperrt.
+        // Der Hintergrund sorgt dafür, dass das Overlay alle Klicks abfängt.
+        Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromArgb(0x99, 0, 0, 0)),
+        Child = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(24, 20),
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            Background = ThemeResources.GetOpaqueSurfaceBrush(),
+            BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+            Child = new StackPanel
+            {
+                Spacing = 12,
+                Children = { loadingText, loadingBar, loadingDetails }
+            }
+        }
+    };
 
     public void ApplyState(UIState updatedState)
     {
