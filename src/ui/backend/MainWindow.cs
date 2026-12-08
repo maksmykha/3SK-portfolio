@@ -24,6 +24,13 @@ public class MainWindow : Window
     private long playbackGeneration;
     private long sampleDetailsGeneration;
 
+    // Die erste Karte wird automatisch angefordert, sobald ein Ordner fertig geladen ist und die gespeicherten
+    // Wichtungen da sind, damit nach dem Start nicht erst "Update visualization" gedrückt werden muss.
+    // Danach schickt DataControl bei Änderungen (z. B. Ordnerwechsel) von sich aus neue Plot-Daten.
+    private bool plotRequested;
+    private bool uiStateReceived;
+    private bool folderLoaded;
+
     public MainWindow(ChannelReader<IDataControl2UI> _datacontrol2ui,
                       ChannelWriter<IUI2DataControl> _ui2datacontrol)
     {
@@ -87,6 +94,8 @@ public class MainWindow : Window
                 break;
             case SendUIState savedState:
                 ApplyState(savedState.UIState);
+                uiStateReceived = true;
+                RequestFirstPlotWhenReady();
                 break;
             case UpdatePlotVariables plot:
                 allPoints = plot.ScatterPlotData;
@@ -113,6 +122,8 @@ public class MainWindow : Window
         if (progress.Phase == LoadingPhase.Finished)
         {
             mainScreen.HideLoading();
+            folderLoaded = true;
+            RequestFirstPlotWhenReady();
             return;
         }
 
@@ -163,8 +174,17 @@ public class MainWindow : Window
         Send(new UpdateSampleRoot(new FolderPath { Path = path }));
     }
 
+    private void RequestFirstPlotWhenReady()
+    {
+        if (!plotRequested && uiStateReceived && folderLoaded)
+        {
+            RequestPlotUpdate(state.VisualisationWeights, state.NearestNeighboursCount);
+        }
+    }
+
     private void RequestPlotUpdate(VisualisationWeights weights, uint nearestNeighboursCount)
     {
+        plotRequested = true;
         state.VisualisationWeights = weights;
         state.NearestNeighboursCount = nearestNeighboursCount;
         mainScreen.SetNearestNeighboursCount(nearestNeighboursCount);
