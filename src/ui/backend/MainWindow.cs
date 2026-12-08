@@ -418,13 +418,8 @@ public class MainWindow : Window
 
     private void ResetState()
     {
-        var defaultWeights = state.VisualisationWeights.FeatureWeights.Keys.ToDictionary(
-            name => name,
-            _ => 50d,
-            StringComparer.Ordinal);
         ApplyState(new UIState
         {
-            VisualisationWeights = new VisualisationWeights(defaultWeights),
             FavoriteGroups = state.FavoriteGroups.ToDictionary(
                 group => group.Key,
                 group => group.Value.ToList(),

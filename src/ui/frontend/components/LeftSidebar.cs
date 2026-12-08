@@ -1,3 +1,6 @@
+using System.Globalization;
+using _3SK.ANALYSIS;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia;
@@ -7,27 +10,41 @@ public class LeftSidebar : Sidebar
 {
     private readonly PathInputField pathInput;
     private readonly StackPanel featureList;
-    private readonly ComboBox neighbourCountSelector;
-    private readonly TextBlock featureStatus;
+    private readonly NumericUpDown neighbourCountInput;
+    private uint lastNeighbourCount;
 
     public event Action<string>? SampleRootChanged;
     public event Action<VisualisationWeights, uint>? PlotUpdateRequested;
     public event Action<VisualisationWeights>? WeightsChanged;
 
     public uint NearestNeighboursCount =>
-        neighbourCountSelector.SelectedItem is uint count ? count : 0;
+        decimal.TryParse(neighbourCountInput.Text, neighbourCountInput.ParsingNumberStyle,
+            neighbourCountInput.NumberFormat, out var count)
+            ? (uint)Math.Clamp(count, neighbourCountInput.Minimum, neighbourCountInput.Maximum)
+            : lastNeighbourCount;
 
     public LeftSidebar(VisualisationWeights weights, uint nearestNeighboursCount)
     {
         pathInput = new PathInputField(path => SampleRootChanged?.Invoke(path));
         featureList = new StackPanel { Spacing = 2 };
-        neighbourCountSelector = new ComboBox
+        neighbourCountInput = new NumericUpDown
         {
-            ItemsSource = CreateNeighbourCountOptions(nearestNeighboursCount),
-            SelectedItem = nearestNeighboursCount,
-            IsEditable = false
+            Minimum = 0,
+            Increment = 1,
+            FormatString = "0",
+            ParsingNumberStyle = NumberStyles.Integer,
+            ClipValueToMinMax = true,
+            ShowButtonSpinner = true
         };
-        featureStatus = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        AutomationProperties.SetName(neighbourCountInput, "Nearest neighbours");
+        neighbourCountInput.ValueChanged += (_, _) =>
+        {
+            if (neighbourCountInput.Value is { } count)
+            {
+                lastNeighbourCount = (uint)count;
+            }
+        };
+        SetNearestNeighboursCount(nearestNeighboursCount);
 
         var updateButton = new Button
         {
@@ -50,9 +67,8 @@ public class LeftSidebar : Sidebar
                     pathInput,
                     new TextBlock { Text = "Feature weights", FontWeight = Avalonia.Media.FontWeight.SemiBold },
                     featureList,
-                    featureStatus,
                     new TextBlock { Text = "Nearest neighbours", FontWeight = Avalonia.Media.FontWeight.SemiBold },
-                    neighbourCountSelector,
+                    neighbourCountInput,
                     updateButton
                 }
             }
@@ -69,8 +85,10 @@ public class LeftSidebar : Sidebar
 
     public void SetNearestNeighboursCount(uint count)
     {
-        neighbourCountSelector.ItemsSource = CreateNeighbourCountOptions(count);
-        neighbourCountSelector.SelectedItem = count;
+        // Preserve counts above 100 from existing settings.
+        neighbourCountInput.Maximum = Math.Max(100u, count);
+        neighbourCountInput.Value = count;
+        lastNeighbourCount = count;
     }
 
     public VisualisationWeights GetWeights()
@@ -84,26 +102,24 @@ public class LeftSidebar : Sidebar
     private void BuildFeatureControls(IReadOnlyDictionary<string, double> weights)
     {
         featureList.Children.Clear();
-        featureStatus.Text = weights.Count == 0
-            ? "Feature definitions are not available yet."
-            : string.Empty;
-        featureStatus.IsVisible = weights.Count == 0;
-        foreach (var feature in weights)
+        var featureNames = FeatureTemplate.AnalysisQueue
+            .Select(entry => entry.Item1.ToString())
+            .Concat(weights.Keys)
+            .Distinct(StringComparer.Ordinal);
+        foreach (var featureName in featureNames)
         {
-            var control = new FeatureControl(feature.Key, feature.Value);
+            var label = featureName switch
+            {
+                nameof(ShortTimeFourierTransform) => "Frequency spectrum (STFT)",
+                nameof(DiscreteWaveletTransform) => "Wavelets",
+                nameof(AmplitudeProfileDiscretization) => "Amplitude profile",
+                nameof(DominantPitchDetection) => "Dominant pitches",
+                nameof(NumericTransientAssessment) => "Transients",
+                _ => featureName
+            };
+            var control = new FeatureControl(featureName, weights.GetValueOrDefault(featureName, 1.0), label);
             control.WeightChanged += (_, _) => WeightsChanged?.Invoke(GetWeights());
             featureList.Children.Add(control);
         }
-    }
-
-    private static List<uint> CreateNeighbourCountOptions(uint currentCount)
-    {
-        var counts = Enumerable.Range(0, 101).Select(count => (uint)count).ToList();
-        if (currentCount > 100)
-        {
-            counts.Add(currentCount);
-        }
-
-        return counts;
     }
 }

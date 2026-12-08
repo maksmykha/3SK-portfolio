@@ -1,7 +1,9 @@
 using System.Threading.Channels;
+using Avalonia.LogicalTree;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using _3SK.ANALYSIS;
 using _3SK.CONTRACTS;
 using _3SK.UI;
 using Xunit;
@@ -54,8 +56,16 @@ public sealed class MainWindowTests
                 var sidebar = Assert.IsType<LeftSidebar>(layout.Children[0]);
                 var content = Assert.IsType<StackPanel>(
                     Assert.IsType<ScrollViewer>(sidebar.Child).Content);
-                Assert.IsType<ComboBox>(content.Children[6]).SelectedItem = 42u;
-                Assert.IsType<Button>(content.Children[7])
+                var savedWeights = new VisualisationWeights(new Dictionary<string, double>
+                {
+                    [nameof(DominantPitchDetection)] = 4
+                });
+                sidebar.ApplyState(savedWeights, 5);
+                var pitches = Assert.Single(content.GetLogicalDescendants().OfType<FeatureControl>(),
+                    feature => feature.FeatureName == nameof(DominantPitchDetection));
+                Assert.Equal(4d, pitches.Weight);
+                Assert.Single(content.Children.OfType<NumericUpDown>()).Text = "42";
+                Assert.Single(content.Children.OfType<Button>())
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
                 Assert.True(uiToDataControl.Reader.TryRead(out var updateRequest));
@@ -66,6 +76,7 @@ public sealed class MainWindowTests
                 Assert.True(uiToDataControl.Reader.TryRead(out var saveRequest));
                 var savedState = Assert.IsType<SaveUIState>(saveRequest).UIState;
                 Assert.Equal(42u, savedState.NearestNeighboursCount);
+                Assert.Equal(4d, savedState.VisualisationWeights.FeatureWeights[nameof(DominantPitchDetection)]);
                 Assert.Equal(260, savedState.LeftSidebarWidth);
                 Assert.Equal(280, savedState.RightSidebarWidth);
             }
@@ -103,7 +114,8 @@ public sealed class MainWindowTests
                 var savedState = Assert.IsType<SaveUIState>(saveRequest).UIState;
                 Assert.Equal(5u, savedState.NearestNeighboursCount);
                 Assert.Empty(savedState.FavoriteGroups);
-                Assert.Empty(savedState.VisualisationWeights.FeatureWeights);
+                Assert.Equal(FeatureTemplate.AnalysisQueue.Length, savedState.VisualisationWeights.FeatureWeights.Count);
+                Assert.All(savedState.VisualisationWeights.FeatureWeights.Values, weight => Assert.Equal(1d, weight));
             }
             finally
             {
