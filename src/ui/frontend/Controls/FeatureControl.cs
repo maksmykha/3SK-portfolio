@@ -17,7 +17,7 @@ public class FeatureControl : UserControl
         FeatureName = name;
         var featureBorder = new Border
         {
-            BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+            BorderBrush = ThemeResources.Border,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(8),

@@ -31,6 +31,8 @@ public class MainWindow : Window
         datacontrol2ui = _datacontrol2ui;
 
         Title = "SimpleSampleSeaKing";
+        Background = ThemeResources.Surface;
+        Foreground = ThemeResources.PrimaryText;
         MinWidth = 900;
         MinHeight = 600;
         WindowState = WindowState.Maximized;

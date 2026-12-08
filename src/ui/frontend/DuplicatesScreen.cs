@@ -60,7 +60,7 @@ public sealed class DuplicatesScreen : UserControl
     {
         groupList.Children.Clear();
         statusText.Text = "Searching for duplicates ...";
-        statusText.Foreground = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush");
+        statusText.Foreground = ThemeResources.SecondaryText;
     }
 
     public void SetDuplicates(IReadOnlyList<IReadOnlyList<FileIdentifier>> duplicateGroups, string? errorMessage)
@@ -73,7 +73,7 @@ public sealed class DuplicatesScreen : UserControl
             : $"{duplicateGroups.Count} {(duplicateGroups.Count == 1 ? "group" : "groups")} of identical samples, "
               + $"{fileCount} files. Deleting a file removes it permanently from disk.");
         statusText.Foreground = errorMessage is null
-            ? ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush")
+            ? ThemeResources.SecondaryText
             : Brushes.IndianRed;
 
         for (var i = 0; i < duplicateGroups.Count; i++)
@@ -103,7 +103,7 @@ public sealed class DuplicatesScreen : UserControl
             Padding = new Thickness(12),
             CornerRadius = new CornerRadius(8),
             BorderThickness = new Thickness(1),
-            BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseLowBrush"),
+            BorderBrush = ThemeResources.Border,
             Child = rows
         };
     }

@@ -128,6 +128,8 @@ public sealed class CenterArea2DPlot : Border
             var xValues = orderedPoints.Select(item => item.Value.x).ToArray();
             var yValues = orderedPoints.Select(item => item.Value.y).ToArray();
             var scatter = plot.Plot.Add.Scatter(xValues, yValues);
+            var accent = ThemeResources.AccentColor;
+            scatter.Color = new ScottPlot.Color(accent.R, accent.G, accent.B);
             scatter.MarkerSize = 8;
             scatter.LineWidth = 0;
 
@@ -178,12 +180,12 @@ public sealed class CenterArea2DPlot : Border
     private void ApplyTheme()
     {
         var darkMode = Application.Current?.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
-        var background = ScottPlot.Color.FromHex(darkMode ? "#1E1E1E" : "#FAFAFA");
+        var background = ScottPlot.Color.FromHex(darkMode ? "#282B32" : "#FAFAFA");
         plot.Plot.FigureBackground.Color = background;
         plot.Plot.DataBackground.Color = darkMode
-            ? ScottPlot.Color.FromHex("#171717")
+            ? ScottPlot.Color.FromHex("#20232A")
             : ScottPlot.Color.FromHex("#FFFFFF");
         plot.Plot.Axes.Color(darkMode ? ScottPlot.Colors.White : ScottPlot.Colors.Black);
-        plot.Plot.Grid.MajorLineColor = ScottPlot.Color.FromHex(darkMode ? "#505050" : "#D0D0D0");
+        plot.Plot.Grid.MajorLineColor = ScottPlot.Color.FromHex(darkMode ? "#3C414B" : "#D0D0D0");
     }
 }

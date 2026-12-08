@@ -132,8 +132,8 @@ public sealed class MainScreen : UserControl
             Padding = new Thickness(24, 20),
             CornerRadius = new CornerRadius(8),
             BorderThickness = new Thickness(1),
-            Background = ThemeResources.GetOpaqueSurfaceBrush(),
-            BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+            Background = ThemeResources.Surface,
+            BorderBrush = ThemeResources.Border,
             Child = new StackPanel
             {
                 Spacing = 12,

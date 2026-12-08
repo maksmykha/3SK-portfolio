@@ -2,7 +2,8 @@ using _3SK.UI;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Styling;
-using Avalonia.Themes.Fluent;
+using SukiUI;
+using SukiUI.Enums;
 
 namespace _3SK;
 
@@ -10,8 +11,8 @@ public sealed class App : Application
 {
     public override void Initialize()
     {
-        RequestedThemeVariant = ThemeVariant.Default;
-        Styles.Add(new FluentTheme());
+        RequestedThemeVariant = ThemeVariant.Dark;
+        Styles.Add(new SukiTheme { ThemeColor = SukiColor.Blue });
     }
 
     public override void OnFrameworkInitializationCompleted()

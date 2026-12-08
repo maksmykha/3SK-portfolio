@@ -49,7 +49,7 @@ public class RightSidebar : Sidebar
         {
             Padding = new Thickness(8, 6),
             BorderThickness = new Thickness(1),
-            BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+            BorderBrush = ThemeResources.Border,
             CornerRadius = new CornerRadius(4),
             IsEnabled = false,
             Child = new Grid
@@ -196,7 +196,7 @@ public class RightSidebar : Sidebar
                     {
                         MinHeight = 180,
                         BorderThickness = new Thickness(1),
-                        BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+                        BorderBrush = ThemeResources.Border,
                         CornerRadius = new CornerRadius(4),
                         Child = new Grid
                         {

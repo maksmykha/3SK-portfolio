@@ -62,8 +62,8 @@ public sealed class TopBar : Border
                 Width = 240,
                 Padding = new Thickness(16),
                 Margin = new Thickness(0, 6, 0, 0),
-                Background = ThemeResources.GetOpaqueSurfaceBrush(),
-                BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+                Background = ThemeResources.Surface,
+                BorderBrush = ThemeResources.Border,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Child = new StackPanel
@@ -81,7 +81,7 @@ public sealed class TopBar : Border
                         {
                             Text = "Restore the interface to its default layout and settings.",
                             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                            Foreground = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush")
+                            Foreground = ThemeResources.SecondaryText
                         },
                         resetButton
                     }
@@ -137,7 +137,7 @@ public sealed class TopBar : Border
         cancelClearButton.Click += (_, _) => clearFavoritesConfirmation.IsVisible = false;
         groupCountLabel = new TextBlock
         {
-            Foreground = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+            Foreground = ThemeResources.SecondaryText,
             FontSize = 12
         };
 
@@ -184,8 +184,8 @@ public sealed class TopBar : Border
                 MaxHeight = 440,
                 Padding = new Thickness(16),
                 Margin = new Thickness(0, 6, 0, 0),
-                Background = ThemeResources.GetOpaqueSurfaceBrush(),
-                BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+                Background = ThemeResources.Surface,
+                BorderBrush = ThemeResources.Border,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Child = new StackPanel
@@ -216,7 +216,7 @@ public sealed class TopBar : Border
                         new Border
                         {
                             Height = 1,
-                            Background = ThemeResources.GetBrush("SystemControlForegroundBaseLowBrush")
+                            Background = ThemeResources.Border
                         },
                         new ScrollViewer
                         {
@@ -320,7 +320,7 @@ public sealed class TopBar : Border
             {
                 Text = "No groups yet. Create one above to start organizing samples.",
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                Foreground = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+                Foreground = ThemeResources.SecondaryText,
                 Margin = new Thickness(0, 4)
             });
             return;
@@ -343,7 +343,7 @@ public sealed class TopBar : Border
                     new TextBlock
                     {
                         Text = $"{sampleCount} {(sampleCount == 1 ? "sample" : "samples")}",
-                        Foreground = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush"),
+                        Foreground = ThemeResources.SecondaryText,
                         VerticalAlignment = VerticalAlignment.Center
                     }
                 }

@@ -15,7 +15,7 @@ public sealed class RightSidebarPlaybackTests
         AvaloniaTestSession.Dispatch(() =>
         {
             var sidebar = new RightSidebar();
-            var sample = new FileIdentifier { FullPath = @"C:\samples\kick.wav" };
+            var sample = new FileIdentifier { FullPath = Path.Combine(Path.GetTempPath(), "samples", "kick.wav") };
             sidebar.SetSelectedSample(sample);
 
             var content = Assert.IsType<StackPanel>(

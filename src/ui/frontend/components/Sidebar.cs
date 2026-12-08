@@ -7,8 +7,8 @@ public abstract class Sidebar : Border
 {
     protected Sidebar()
     {
-        Background = ThemeResources.GetOpaqueSurfaceBrush();
-        BorderBrush = ThemeResources.GetBrush("SystemControlForegroundBaseMediumBrush");
+        Background = ThemeResources.Surface;
+        BorderBrush = ThemeResources.Border;
         BorderThickness = new Thickness(1);
         CornerRadius = new CornerRadius(6);
     }
