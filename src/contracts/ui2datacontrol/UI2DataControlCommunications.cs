@@ -16,5 +16,12 @@ public sealed record RequestSampleRescan() : IUI2DataControl;
 // Ein Sample-Ordner wurde verschoben oder umbenannt: Die 3SK-Datei des alten Ordners wird für den neuen übernommen
 public sealed record RebaseSampleRoot(FolderPath OldSampleRoot, FolderPath NewSampleRoot) : IUI2DataControl;
 
+// Fragt die Gruppen inhaltlich identischer Samples ab, DataControl antwortet mit SendDuplicates
+public sealed record RequestDuplicates() : IUI2DataControl;
+
+// Löscht ein doppeltes Sample von der Festplatte. DataControl löscht nur, wenn noch eine andere Kopie
+// mit demselben Inhalt existiert, und antwortet mit der aktualisierten Liste (SendDuplicates).
+public sealed record DeleteDuplicate(FileIdentifier Sample) : IUI2DataControl;
+
 // RequestPlotUpdate wird vom UI gesendet, wenn die Visualisierung neu berechnet werden soll.
 public sealed record RequestPlotUpdate(VisualisationWeights Weights, uint NearestNeighboursCount) : IUI2DataControl;

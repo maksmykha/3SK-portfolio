@@ -12,7 +12,7 @@ namespace _3SK.DATA_CONTROL;
     Dadurch braucht der Zustand dieser Klasse keine Locks.
 
     Noch offen:
-    - Duplikate und SamplesMetaData an die UI melden
+    - SamplesMetaData an die UI melden
 */
 public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                          ChannelWriter<IDataControl2UI>  datacontrol2ui,
@@ -249,7 +249,70 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                 await SendPlotUpdate(requestPlotUpdateMsg, cancellationToken);
 
                 break;
+
+            case RequestDuplicates:
+
+                Send(new SendDuplicates(FindDuplicateGroups()));
+
+                break;
+
+            case DeleteDuplicate deleteDuplicateMsg:
+
+                var error = DeleteDuplicateFile(deleteDuplicateMsg.Sample.FullPath);
+                Send(new SendDuplicates(FindDuplicateGroups(), error));
+
+                break;
         }
+    }
+
+    // Duplikaterkennung (Feature 3): Gruppen von Samples mit demselben Inhalts-Hash, also inhaltlich identische
+    // Dateien, egal wie sie heißen. Nur Gruppen mit mindestens zwei Dateien, sortiert für eine stabile Anzeige.
+    private List<IReadOnlyList<FileIdentifier>> FindDuplicateGroups() =>
+        persistentData.Samples
+            .Where(sample => sample.Value.ContentHash is not null)
+            .GroupBy(sample => sample.Value.ContentHash)
+            .Where(group => group.Count() > 1)
+            .Select(group => (IReadOnlyList<FileIdentifier>)group
+                .Select(sample => new FileIdentifier { FullPath = sample.Key })
+                .Order()
+                .ToList())
+            .OrderBy(group => group[0])
+            .ToList();
+
+    // Löscht eine doppelte Datei endgültig von der Festplatte. Gibt bei Erfolg null zurück, sonst den Grund.
+    // Gelöscht wird nur eine bekannte Datei aus dem Sample-Ordner, und nur wenn eine andere Kopie mit demselben
+    // Inhalt noch auf der Festplatte liegt. So kann über diese Nachricht nie das letzte Exemplar eines Samples
+    // oder eine beliebige andere Datei verloren gehen.
+    private string? DeleteDuplicateFile(string fullPath)
+    {
+        if (!persistentData.Samples.TryGetValue(fullPath, out var sample) || sample.ContentHash is not { } hash)
+        {
+            return $"Unbekanntes Sample, nicht gelöscht: {fullPath}";
+        }
+
+        var otherCopyExists = persistentData.Samples.Any(other =>
+            other.Key != fullPath && other.Value.ContentHash == hash && File.Exists(other.Key));
+        if (!otherCopyExists)
+        {
+            return $"Keine weitere Kopie vorhanden, nicht gelöscht: {fullPath}";
+        }
+
+        try
+        {
+            File.Delete(fullPath);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return $"Datei konnte nicht gelöscht werden: {fullPath} ({exception.Message})";
+        }
+
+        // Sofort austragen, damit die aktualisierte Liste stimmt. Der Rescan beim Verlassen des
+        // Duplikat-Bildschirms gleicht danach den ganzen Ordner ab.
+        persistentData.Samples.Remove(fullPath);
+        _sentRequests.Remove(fullPath);
+        MarkDataChanged();
+        Console.WriteLine($"Duplikat gelöscht: {fullPath}");
+        return null;
     }
 
     // Wechselt zu einem Sample-Ordner: lädt dessen 3SK-Datei (oder legt eine neue an) und scannt den Ordner.
@@ -442,18 +505,9 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             libraryChanged = true;
         }
 
-        // Identische Samples anhand ihres Inhalts erkennen (Feature 3)
-        // TODO: Duplikate an die UI melden statt nur zu loggen, dafür fehlt noch ein Contract
-        var duplicates = persistentData.Samples
-            .Where(sample => sample.Value.ContentHash is not null)
-            .GroupBy(sample => sample.Value.ContentHash)
-            .Where(group => group.Count() > 1);
-
-        foreach (var group in duplicates)
+        foreach (var group in FindDuplicateGroups())
         {
-            var paths = group.Select(sample => sample.Key);
-
-            Console.WriteLine($"Identische Samples: {string.Join(", ", paths)}");
+            Console.WriteLine($"Identische Samples: {string.Join(", ", group)}");
         }
 
         await SendMissingAnalysisRequests(cancellationToken);

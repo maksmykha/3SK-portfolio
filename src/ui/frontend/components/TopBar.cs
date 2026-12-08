@@ -30,6 +30,7 @@ public sealed class TopBar : Border
     public event Action<string?>? FavoriteGroupFilterRequested;
     public event Action? ClearFavoritesRequested;
     public event Action? ResetRequested;
+    public event Action? DuplicatesRequested;
 
     public TopBar(Dictionary<string, List<string>> favoriteGroups)
     {
@@ -244,10 +245,18 @@ public sealed class TopBar : Border
         Grid.SetColumn(searchInput, 0);
         Grid.SetColumn(searchButton, 1);
 
+        var duplicatesButton = new Button
+        {
+            Content = "⧉ Duplicates",
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        ToolTip.SetTip(duplicatesButton, "Show and delete identical samples");
+        duplicatesButton.Click += (_, _) => DuplicatesRequested?.Invoke();
+
         Child = new Grid
         {
             Margin = new Thickness(12, 8),
-            ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto, Auto"),
+            ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto, Auto, Auto"),
             ColumnSpacing = 12,
             Children =
             {
@@ -256,9 +265,11 @@ public sealed class TopBar : Border
                 searchArea,
                 searchStatus,
                 favoritesButton,
-                favoritesPopup
+                favoritesPopup,
+                duplicatesButton
             }
         };
+        Grid.SetColumn(duplicatesButton, 4);
         Grid.SetColumn(settingsButton, 0);
         Grid.SetColumn(settingsPopup, 0);
         Grid.SetColumn(searchArea, 1);

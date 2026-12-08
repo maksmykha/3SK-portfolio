@@ -285,6 +285,53 @@ public sealed class DataControlTests
     }
 
     [Fact]
+    public async Task DuplicatesAreFoundAndLastCopyCannotBeDeleted()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("3sk-duplicates-");
+
+        try
+        {
+            string Sample(string name) => Path.Combine(folder.FullName, name);
+            await File.WriteAllBytesAsync(Sample("kick.wav"), [1], token);
+            await File.WriteAllBytesAsync(Sample("kick-copy.wav"), [1], token);
+            await File.WriteAllBytesAsync(Sample("snare.wav"), [2], token);
+
+            var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+            var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var dataControl = new DataControl(fromUi.Reader, toUi.Writer, dataDirectory: Path.Combine(folder.FullName, "3sk-data"));
+            var running = dataControl.ReactToCommunicationFromUI(token);
+
+            // kick.wav und kick-copy.wav haben denselben Inhalt, snare.wav nicht
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(new FolderPath { Path = folder.FullName }), token);
+            await fromUi.Writer.WriteAsync(new RequestDuplicates(), token);
+            var group = Assert.Single(Assert.IsType<SendDuplicates>(await toUi.Reader.ReadAsync(token)).DuplicateGroups);
+            Assert.Equal(["kick-copy.wav", "kick.wav"], group.Select(file => file.FileName));
+
+            // Eine Kopie löschen: danach gibt es keine Duplikate mehr
+            await fromUi.Writer.WriteAsync(new DeleteDuplicate(new FileIdentifier { FullPath = Sample("kick-copy.wav") }), token);
+            var afterDelete = Assert.IsType<SendDuplicates>(await toUi.Reader.ReadAsync(token));
+            Assert.Empty(afterDelete.DuplicateGroups);
+            Assert.Null(afterDelete.ErrorMessage);
+
+            // Das letzte Exemplar darf nicht gelöscht werden
+            await fromUi.Writer.WriteAsync(new DeleteDuplicate(new FileIdentifier { FullPath = Sample("kick.wav") }), token);
+            var refused = Assert.IsType<SendDuplicates>(await toUi.Reader.ReadAsync(token));
+            Assert.NotNull(refused.ErrorMessage);
+
+            fromUi.Writer.Complete();
+            await running;
+
+            Assert.False(File.Exists(Sample("kick-copy.wav")));
+            Assert.True(File.Exists(Sample("kick.wav")));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task AnalysisResponseEndsUpInPlot()
     {
         var token = TestContext.Current.CancellationToken;

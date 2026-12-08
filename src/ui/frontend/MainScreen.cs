@@ -22,6 +22,7 @@ public sealed class MainScreen : UserControl
     public event Action<string?>? FavoriteGroupFilterRequested;
     public event Action? ClearFavoritesRequested;
     public event Action? ResetRequested;
+    public event Action? DuplicatesRequested;
     public event Action<FileIdentifier, bool>? SampleClicked;
     public event Action<bool>? PlaybackRequested;
 
@@ -53,6 +54,7 @@ public sealed class MainScreen : UserControl
             FavoriteGroupFilterRequested?.Invoke(groupName);
         topBar.ClearFavoritesRequested += () => ClearFavoritesRequested?.Invoke();
         topBar.ResetRequested += () => ResetRequested?.Invoke();
+        topBar.DuplicatesRequested += () => DuplicatesRequested?.Invoke();
         rightSidebar.FavoriteSampleRequested += groupName => FavoriteSampleRequested?.Invoke(groupName);
         leftSidebar.SetSampleRoot(string.Empty);
         UpdateGridChildren();

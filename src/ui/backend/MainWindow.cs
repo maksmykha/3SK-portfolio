@@ -12,6 +12,9 @@ public class MainWindow : Window
     private readonly ChannelReader<IDataControl2UI> datacontrol2ui;
     private readonly UIState state = new();
     private readonly MainScreen mainScreen;
+    private readonly DuplicatesScreen duplicatesScreen = new();
+    // Wurde auf dem Duplikat-Bildschirm etwas gelöscht? Dann wird beim Verlassen neu gescannt.
+    private bool deletedDuplicates;
     private readonly SampleAudioPlayer audioPlayer = new();
     private Dictionary<FileIdentifier, (double x, double y)> allPoints = new();
     private Dictionary<FileIdentifier, (double x, double y)> visiblePoints = new();
@@ -45,6 +48,13 @@ public class MainWindow : Window
         mainScreen.SampleClicked += (sample, isLeftClick) =>
             SelectSample(sample, setNeighbourAnchor: !isLeftClick, playSample: isLeftClick);
         mainScreen.PlaybackRequested += SetPlaybackState;
+        mainScreen.DuplicatesRequested += ShowDuplicates;
+        duplicatesScreen.DeleteRequested += sample =>
+        {
+            deletedDuplicates = true;
+            Send(new DeleteDuplicate(sample));
+        };
+        duplicatesScreen.BackRequested += HideDuplicates;
         Content = mainScreen;
 
         Closed += (_, _) =>
@@ -85,6 +95,30 @@ public class MainWindow : Window
 
                 RefreshPlot();
                 break;
+            case SendDuplicates duplicates:
+                duplicatesScreen.SetDuplicates(duplicates.DuplicateGroups, duplicates.ErrorMessage);
+                break;
+        }
+    }
+
+    private void ShowDuplicates()
+    {
+        StopPlayback();
+        deletedDuplicates = false;
+        duplicatesScreen.ShowLoading();
+        Content = duplicatesScreen;
+        Send(new RequestDuplicates());
+    }
+
+    // Zurück zum Hauptbildschirm. Wurden Dateien gelöscht, gleicht ein Rescan den Ordner ab,
+    // danach schickt DataControl von sich aus einen aktualisierten Plot.
+    private void HideDuplicates()
+    {
+        Content = mainScreen;
+        if (deletedDuplicates)
+        {
+            Send(new RequestSampleRescan());
+            deletedDuplicates = false;
         }
     }
 
