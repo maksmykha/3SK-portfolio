@@ -60,10 +60,23 @@ public class MainWindow : Window
         mainScreen.DuplicatesRequested += ShowDuplicates;
         duplicatesScreen.DeleteRequested += sample =>
         {
+            // Eine Datei, die gerade abgespielt wird, ist unter Windows gesperrt und ließe sich nicht löschen
+            StopPlayback();
             deletedDuplicates = true;
             Send(new DeleteDuplicate(sample));
         };
         duplicatesScreen.BackRequested += HideDuplicates;
+        duplicatesScreen.PlaybackRequested += sample =>
+        {
+            if (sample is null)
+            {
+                StopPlayback();
+            }
+            else
+            {
+                StartPlayback(sample);
+            }
+        };
         Content = mainScreen;
 
         Closed += (_, _) =>
@@ -157,6 +170,7 @@ public class MainWindow : Window
     // danach schickt DataControl von sich aus einen aktualisierten Plot.
     private void HideDuplicates()
     {
+        StopPlayback();
         Content = mainScreen;
         if (deletedDuplicates)
         {
@@ -316,6 +330,7 @@ public class MainWindow : Window
             var playbackTask = audioPlayer.Play(sample);
             var generation = ++playbackGeneration;
             mainScreen.SetPlaybackState(isPlaying: true);
+            duplicatesScreen.SetPlayingSample(sample);
             _ = ResetPlaybackStateWhenComplete(playbackTask, generation);
         }
         catch (Exception exception) when (
@@ -323,7 +338,7 @@ public class MainWindow : Window
             or FileNotFoundException
             or InvalidOperationException)
         {
-            mainScreen.SetPlaybackState(isPlaying: false, exception.Message);
+            ShowPlaybackStopped(exception.Message);
         }
     }
 
@@ -336,11 +351,18 @@ public class MainWindow : Window
         }
         catch (InvalidOperationException exception)
         {
-            mainScreen.SetPlaybackState(isPlaying: false, exception.Message);
+            ShowPlaybackStopped(exception.Message);
             return;
         }
 
-        mainScreen.SetPlaybackState(isPlaying: false);
+        ShowPlaybackStopped();
+    }
+
+    // Hauptbildschirm und Duplikate-Screen teilen sich einen Player, beide zeigen den Zustand an
+    private void ShowPlaybackStopped(string? errorMessage = null)
+    {
+        mainScreen.SetPlaybackState(isPlaying: false, errorMessage);
+        duplicatesScreen.SetPlayingSample(null, errorMessage);
     }
 
     private async Task ResetPlaybackStateWhenComplete(Task playbackTask, long generation)
@@ -359,7 +381,7 @@ public class MainWindow : Window
         {
             if (generation == playbackGeneration)
             {
-                mainScreen.SetPlaybackState(isPlaying: false, message: errorMessage);
+                ShowPlaybackStopped(errorMessage);
             }
         });
     }

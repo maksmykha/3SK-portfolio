@@ -7,8 +7,8 @@ using Avalonia.Media;
 namespace _3SK.UI;
 
 // Zeigt alle Gruppen inhaltlich identischer Samples (z. B. a = b = c) an. Einzelne Dateien können über
-// den Mülleimer gelöscht werden, nach einer zusätzlichen Bestätigung. Gelöscht wird von DataControl,
-// das danach die aktualisierte Liste schickt (SetDuplicates).
+// den Mülleimer gelöscht werden, nach einer zusätzlichen Bestätigung, und zum Vergleich abgespielt werden.
+// Gelöscht wird von DataControl, das danach die aktualisierte Liste schickt (SetDuplicates).
 public sealed class DuplicatesScreen : UserControl
 {
     private readonly StackPanel groupList = new() { Spacing = 12 };
@@ -18,8 +18,22 @@ public sealed class DuplicatesScreen : UserControl
         Margin = new Thickness(0, 4, 0, 16)
     };
 
+    private readonly TextBlock playbackError = new()
+    {
+        TextWrapping = TextWrapping.Wrap,
+        Foreground = ThemeResources.Danger,
+        Margin = new Thickness(0, -8, 0, 16),
+        IsVisible = false
+    };
+
+    // Play-Symbole aller Zeilen, damit beim Wechsel des abgespielten Samples alle aktualisiert werden können
+    private readonly Dictionary<FileIdentifier, TextBlock> playGlyphs = new();
+    private FileIdentifier? playingSample;
+
     public event Action<FileIdentifier>? DeleteRequested;
     public event Action? BackRequested;
+    // Sample abspielen; null heißt stoppen. Abgespielt wird vom MainWindow, das danach SetPlayingSample aufruft.
+    public event Action<FileIdentifier?>? PlaybackRequested;
 
     public DuplicatesScreen()
     {
@@ -53,18 +67,45 @@ public sealed class DuplicatesScreen : UserControl
             {
                 header,
                 statusText,
+                playbackError,
                 new ScrollViewer { Content = groupList }
             }
         };
         DockPanel.SetDock(header, Dock.Top);
         DockPanel.SetDock(statusText, Dock.Top);
+        DockPanel.SetDock(playbackError, Dock.Top);
         Content = page;
 
         ShowLoading();
     }
 
+    // Zeigt, welches Sample gerade läuft (null: keins). errorMessage erscheint, wenn das Abspielen scheitert.
+    public void SetPlayingSample(FileIdentifier? sample, string? errorMessage = null)
+    {
+        playingSample = sample;
+        foreach (var (file, glyph) in playGlyphs)
+        {
+            SetGlyph(glyph, file.Equals(sample));
+        }
+
+        playbackError.Text = errorMessage is null ? string.Empty : $"Could not play sample: {errorMessage}";
+        playbackError.IsVisible = errorMessage is not null;
+    }
+
+    private static void SetGlyph(TextBlock glyph, bool isPlaying)
+    {
+        glyph.Text = isPlaying ? "■" : "▶";
+        glyph.Foreground = isPlaying ? ThemeResources.Deep : ThemeResources.Beacon;
+        if (glyph.Parent is Button button)
+        {
+            button.Background = isPlaying ? ThemeResources.Beacon : Brushes.Transparent;
+            ToolTip.SetTip(button, isPlaying ? "Stop playback" : "Play this file");
+        }
+    }
+
     public void ShowLoading()
     {
+        playGlyphs.Clear();
         groupList.Children.Clear();
         statusText.Text = "Comparing file contents ...";
         statusText.Foreground = ThemeResources.SecondaryText;
@@ -72,6 +113,7 @@ public sealed class DuplicatesScreen : UserControl
 
     public void SetDuplicates(IReadOnlyList<IReadOnlyList<FileIdentifier>> duplicateGroups, string? errorMessage)
     {
+        playGlyphs.Clear();
         groupList.Children.Clear();
 
         var fileCount = duplicateGroups.Sum(group => group.Count);
@@ -189,13 +231,41 @@ public sealed class DuplicatesScreen : UserControl
                 }
             }
         };
+        // Runder Play-Button wie in der rechten Sidebar; ein zweiter Klick auf das laufende Sample stoppt es.
+        // Segoe UI Symbol zeichnet ▶ einfarbig, sonst nimmt Windows das bunte Emoji.
+        var playGlyph = new TextBlock
+        {
+            FontFamily = new FontFamily("Segoe UI Symbol"),
+            FontSize = 14,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var playButton = new Button
+        {
+            Content = playGlyph,
+            Width = 36,
+            Height = 36,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(18),
+            BorderThickness = new Thickness(1.5),
+            BorderBrush = ThemeResources.Beacon,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Avalonia.Automation.AutomationProperties.SetName(playButton, $"Play {file.FileName}");
+        playButton.Click += (_, _) => PlaybackRequested?.Invoke(file.Equals(playingSample) ? null : file);
+        playGlyphs[file] = playGlyph;
+        SetGlyph(playGlyph, file.Equals(playingSample));
+
         var row = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
-            ColumnSpacing = 8,
-            Children = { path, deleteButton }
+            ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto"),
+            ColumnSpacing = 12,
+            Children = { playButton, path, deleteButton }
         };
-        Grid.SetColumn(deleteButton, 1);
+        Grid.SetColumn(path, 1);
+        Grid.SetColumn(deleteButton, 2);
 
         return new Border
         {
