@@ -101,7 +101,8 @@ public sealed class MainWindowTests
             var settingsButton = Assert.IsType<Button>(topBarContent.Children[0]);
             var popup = Assert.IsType<Popup>(topBarContent.Children[1]);
             var popupContent = Assert.IsType<StackPanel>(Assert.IsType<Border>(popup.Child).Child);
-            var resetButton = Assert.IsType<Button>(popupContent.Children[2]);
+            var resetButton = Assert.Single(popupContent.Children.OfType<Button>(),
+                button => Equals(button.Content, "Restore defaults"));
             var resetRequested = false;
             var clearFavoritesRequested = false;
             topBar.ResetRequested += () => resetRequested = true;
@@ -110,9 +111,6 @@ public sealed class MainWindowTests
             Assert.Equal("⚙", settingsButton.Content);
             Assert.False(popup.IsOpen);
             Assert.Equal("Settings", Assert.IsType<TextBlock>(popupContent.Children[0]).Text);
-            Assert.Equal(
-                "Restore the interface to its default layout and settings.",
-                Assert.IsType<TextBlock>(popupContent.Children[1]).Text);
             Assert.Equal("Restore defaults", resetButton.Content);
 
             settingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

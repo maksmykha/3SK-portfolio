@@ -54,8 +54,14 @@ public class MainWindow : Window
         mainScreen.FavoriteGroupFilterRequested += SetFavoriteGroupFilter;
         mainScreen.ClearFavoritesRequested += ClearFavorites;
         mainScreen.ResetRequested += ResetState;
+        mainScreen.PreferencesChanged += (playOnClick, showNames) =>
+        {
+            state.PlaySamplesOnClick = playOnClick;
+            state.ShowSampleNames = showNames;
+            Send(new SaveUIState(CaptureState()));
+        };
         mainScreen.SampleClicked += (sample, isLeftClick) =>
-            SelectSample(sample, setNeighbourAnchor: !isLeftClick, playSample: isLeftClick);
+            SelectSample(sample, setNeighbourAnchor: !isLeftClick, playSample: isLeftClick && state.PlaySamplesOnClick);
         mainScreen.PlaybackRequested += SetPlaybackState;
         mainScreen.DuplicatesRequested += ShowDuplicates;
         duplicatesScreen.DeleteRequested += sample =>
@@ -477,6 +483,8 @@ public class MainWindow : Window
     {
         state.VisualisationWeights = updatedState.VisualisationWeights ?? new VisualisationWeights();
         state.NearestNeighboursCount = updatedState.NearestNeighboursCount;
+        state.PlaySamplesOnClick = updatedState.PlaySamplesOnClick;
+        state.ShowSampleNames = updatedState.ShowSampleNames;
         state.FavoriteGroups = updatedState.FavoriteGroups ?? new Dictionary<string, List<string>>(StringComparer.Ordinal);
         state.LeftSidebarWidth = ValidWidth(updatedState.LeftSidebarWidth, 260);
         state.RightSidebarWidth = ValidWidth(updatedState.RightSidebarWidth, 280);
@@ -495,6 +503,8 @@ public class MainWindow : Window
             // VisualisationWeights ist unveränderlich, deshalb ist keine Kopie nötig
             VisualisationWeights = state.VisualisationWeights,
             NearestNeighboursCount = state.NearestNeighboursCount,
+            PlaySamplesOnClick = state.PlaySamplesOnClick,
+            ShowSampleNames = state.ShowSampleNames,
             FavoriteGroups = state.FavoriteGroups.ToDictionary(
                 group => group.Key,
                 group => group.Value.ToList(),

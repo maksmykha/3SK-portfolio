@@ -5,7 +5,9 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using _3SK.ANALYSIS;
 using _3SK.CONTRACTS;
+using _3SK.DATA_CONTROL;
 using _3SK.UI;
+using ScottPlot.Avalonia;
 using Xunit;
 using System.Threading.Channels;
 using _3SK.CONTRACTS;
@@ -98,19 +100,52 @@ public sealed class MainWindowTests
                 Assert.True(uiToDataControl.Reader.TryRead(out _));
                 Assert.True(uiToDataControl.Reader.TryRead(out _));
                 var screen = Assert.IsType<MainScreen>(window.Content);
-                var topBar = Assert.IsType<TopBar>(
-                    Assert.IsType<DockPanel>(screen.Content).Children[0]);
+                var dock = Assert.IsType<DockPanel>(screen.Content);
+                var layout = Assert.IsType<Grid>(dock.Children[1]);
+                var centerArea = Assert.Single(layout.Children.OfType<CenterArea2DPlot>());
+                var plot = Assert.Single(Assert.IsType<Grid>(centerArea.Child).Children.OfType<AvaPlot>()).Plot;
+                var sample = new FileIdentifier { FullPath = Path.Combine(Path.GetTempPath(), "sample.wav") };
+                screen.UpdatePlot(new() { [sample] = (0, 0) }, new());
+                Assert.Equal(2, plot.GetPlottables().Count());
+                var initialLimits = plot.Axes.GetLimits();
+                var topBar = Assert.IsType<TopBar>(dock.Children[0]);
                 var topBarGrid = Assert.IsType<Grid>(topBar.Child);
                 var settingsButton = Assert.IsType<Button>(topBarGrid.Children[0]);
                 var popup = Assert.IsType<Popup>(topBarGrid.Children[1]);
-                var resetButton = Assert.IsType<Button>(
-                    Assert.IsType<StackPanel>(Assert.IsType<Border>(popup.Child).Child).Children[2]);
+                var options = Assert.IsType<StackPanel>(Assert.IsType<Border>(popup.Child).Child);
+                var playOnClick = Assert.Single(options.Children.OfType<CheckBox>(),
+                    option => Equals(option.Content, "Play samples on click"));
+                var showNames = Assert.Single(options.Children.OfType<CheckBox>(),
+                    option => Equals(option.Content, "Show sample names on map"));
+                var resetButton = Assert.Single(options.Children.OfType<Button>(),
+                    button => Equals(button.Content, "Restore defaults"));
 
                 settingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.True(playOnClick.IsChecked);
+                Assert.True(showNames.IsChecked);
+
+                playOnClick.IsChecked = false;
+                playOnClick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.True(uiToDataControl.Reader.TryRead(out var playRequest));
+                Assert.False(Assert.IsType<SaveUIState>(playRequest).UIState.PlaySamplesOnClick);
+
+                showNames.IsChecked = false;
+                showNames.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.True(uiToDataControl.Reader.TryRead(out var namesRequest));
+                var preferences = Assert.IsType<SaveUIState>(namesRequest).UIState;
+                Assert.False(preferences.PlaySamplesOnClick);
+                Assert.False(preferences.ShowSampleNames);
+                Assert.Single(plot.GetPlottables());
+                Assert.Equal(initialLimits, plot.Axes.GetLimits());
+
                 resetButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
                 Assert.True(uiToDataControl.Reader.TryRead(out var saveRequest));
                 var savedState = Assert.IsType<SaveUIState>(saveRequest).UIState;
+                Assert.True(savedState.PlaySamplesOnClick);
+                Assert.True(savedState.ShowSampleNames);
+                Assert.True(playOnClick.IsChecked);
+                Assert.True(showNames.IsChecked);
                 Assert.Equal(5u, savedState.NearestNeighboursCount);
                 Assert.Empty(savedState.FavoriteGroups);
                 Assert.Equal(FeatureTemplate.AnalysisQueue.Length, savedState.VisualisationWeights.FeatureWeights.Count);

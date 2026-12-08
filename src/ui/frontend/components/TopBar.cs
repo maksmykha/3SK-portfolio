@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
@@ -17,6 +18,8 @@ public sealed class TopBar : Border
     private readonly Button settingsButton;
     private readonly Button resetButton;
     private readonly Popup settingsPopup;
+    private readonly CheckBox playSamplesOnClick = new() { Content = "Play samples on click", IsChecked = true };
+    private readonly CheckBox showSampleNames = new() { Content = "Show sample names on map", IsChecked = true };
     private readonly TextBox groupNameInput;
     private readonly StackPanel groupList;
     private readonly Button showAllSamplesButton;
@@ -34,6 +37,7 @@ public sealed class TopBar : Border
     public event Action<string?>? FavoriteGroupFilterRequested;
     public event Action? ClearFavoritesRequested;
     public event Action? ResetRequested;
+    public event Action<bool, bool>? PreferencesChanged;
     public event Action? DuplicatesRequested;
 
     public TopBar(Dictionary<string, List<string>> favoriteGroups)
@@ -51,6 +55,7 @@ public sealed class TopBar : Border
             VerticalAlignment = VerticalAlignment.Center
         };
         ToolTip.SetTip(settingsButton, "Settings");
+        AutomationProperties.SetName(settingsButton, "Settings");
         resetButton = new Button
         {
             Content = "Restore defaults",
@@ -63,7 +68,7 @@ public sealed class TopBar : Border
             IsLightDismissEnabled = true,
             Child = new Border
             {
-                Width = 240,
+                Width = 280,
                 Padding = new Thickness(16),
                 Margin = new Thickness(0, 6, 0, 0),
                 Background = ThemeResources.Surface,
@@ -82,18 +87,16 @@ public sealed class TopBar : Border
                             FontSize = 17,
                             FontWeight = Avalonia.Media.FontWeight.SemiBold
                         },
-                        new TextBlock
-                        {
-                            Text = "Restore the interface to its default layout and settings.",
-                            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                            Foreground = ThemeResources.SecondaryText
-                        },
+                        playSamplesOnClick,
+                        showSampleNames,
                         resetButton
                     }
                 }
             }
         };
         settingsButton.Click += (_, _) => settingsPopup.IsOpen = !settingsPopup.IsOpen;
+        playSamplesOnClick.Click += (_, _) => NotifyPreferencesChanged();
+        showSampleNames.Click += (_, _) => NotifyPreferencesChanged();
         resetButton.Click += (_, _) =>
         {
             ResetRequested?.Invoke();
@@ -321,6 +324,15 @@ public sealed class TopBar : Border
 
         SetFavoriteGroups(favoriteGroups);
     }
+
+    public void SetPreferences(bool playOnClick, bool showNames)
+    {
+        playSamplesOnClick.IsChecked = playOnClick;
+        showSampleNames.IsChecked = showNames;
+    }
+
+    private void NotifyPreferencesChanged() =>
+        PreferencesChanged?.Invoke(playSamplesOnClick.IsChecked == true, showSampleNames.IsChecked == true);
 
     public void SetSearchResult(string message)
     {

@@ -41,6 +41,7 @@ public sealed class MainScreen : UserControl
     public event Action<string?>? FavoriteGroupFilterRequested;
     public event Action? ClearFavoritesRequested;
     public event Action? ResetRequested;
+    public event Action<bool, bool>? PreferencesChanged;
     public event Action? DuplicatesRequested;
     public event Action<FileIdentifier, bool>? SampleClicked;
     public event Action<bool>? PlaybackRequested;
@@ -59,6 +60,7 @@ public sealed class MainScreen : UserControl
         centerArea = new CenterArea2DPlot(initialState.NearestNeighboursCount);
         rightSidebar = new RightSidebar();
         topBar = new TopBar(initialState.FavoriteGroups);
+        ApplyPreferences(initialState);
         rightSidebar.SetFavoriteGroups(initialState.FavoriteGroups);
 
         leftSidebar.SampleRootChanged += path => SampleRootChanged?.Invoke(path);
@@ -73,6 +75,11 @@ public sealed class MainScreen : UserControl
             FavoriteGroupFilterRequested?.Invoke(groupName);
         topBar.ClearFavoritesRequested += () => ClearFavoritesRequested?.Invoke();
         topBar.ResetRequested += () => ResetRequested?.Invoke();
+        topBar.PreferencesChanged += (playOnClick, showNames) =>
+        {
+            centerArea.SetShowSampleNames(showNames);
+            PreferencesChanged?.Invoke(playOnClick, showNames);
+        };
         topBar.DuplicatesRequested += () => DuplicatesRequested?.Invoke();
         rightSidebar.FavoriteSampleRequested += groupName => FavoriteSampleRequested?.Invoke(groupName);
         leftSidebar.SetSampleRoot(string.Empty);
@@ -153,10 +160,17 @@ public sealed class MainScreen : UserControl
     {
         leftSidebar.ApplyState(updatedState.VisualisationWeights, updatedState.NearestNeighboursCount);
         centerArea.SetNeighbourCount(updatedState.NearestNeighboursCount);
+        ApplyPreferences(updatedState);
         topBar.SetFavoriteGroups(updatedState.FavoriteGroups);
         rightSidebar.SetFavoriteGroups(updatedState.FavoriteGroups);
         mainGrid.ColumnDefinitions[0].Width = new GridLength(updatedState.LeftSidebarWidth);
         mainGrid.ColumnDefinitions[4].Width = new GridLength(updatedState.RightSidebarWidth);
+    }
+
+    private void ApplyPreferences(UIState state)
+    {
+        topBar.SetPreferences(state.PlaySamplesOnClick, state.ShowSampleNames);
+        centerArea.SetShowSampleNames(state.ShowSampleNames);
     }
 
     public void UpdatePlot(
