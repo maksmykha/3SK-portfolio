@@ -45,6 +45,26 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     // Haben sich seit dem letzten Plot Samples oder Analyseergebnisse geändert?
     private bool plotDataChanged;
 
+    // Hat sich die geöffnete 3SK-Datei seit dem letzten Speichern geändert?
+    private bool libraryChanged;
+
+    private void MarkDataChanged()
+    {
+        plotDataChanged = true;
+        libraryChanged = true;
+    }
+
+    // Schreibt die 3SK-Datei nur, wenn sich etwas geändert hat. Sonst würde der Rescan alle 5 Minuten
+    // eine unveränderte, bei großen Bibliotheken mehrere MB große Datei neu schreiben.
+    private void SaveLibraryIfChanged()
+    {
+        if (libraryChanged)
+        {
+            persistentData.Save();
+            libraryChanged = false;
+        }
+    }
+
 
     // Läuft, bis die UI ihren Sender mit Complete() schließt oder abgebrochen wird.
     // Speichert beim Beenden und schließt danach den Sender zur UI.
@@ -130,6 +150,10 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             {
                 HandleMessageFromAnalysis(response);
             }
+
+            // Neue Ergebnisse sofort speichern, damit sie bei einem Absturz nicht verloren gehen.
+            // Ergebnisse, die gleichzeitig ankommen, werden dabei zusammen in einem Schreibvorgang gespeichert.
+            SaveLibraryIfChanged();
 
             while (ui2datacontrol.TryRead(out var message))
             {
@@ -245,7 +269,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             persistentData = PersistentData.LoadOrCreate(file3SK);
             persistentData.DiscardResultsIfAnalysisChanged(CurrentAnalysisVersion);
             _sentRequests.Clear();
-            plotDataChanged = true;
+            MarkDataChanged();
         }
 
         settings.LastSampleRoot = sampleRoot;
@@ -317,7 +341,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         // Wie OpenSampleRoot, aber ohne erneutes Laden: library ist schon die Bibliothek des neuen Ordners
         persistentData = library;
         _sentRequests.Clear();
-        plotDataChanged = true;
+        MarkDataChanged();
         settings.LastSampleRoot = newSampleRoot;
         settings.Save();
 
@@ -368,7 +392,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                 };
 
                 persistentData.Samples[file.FullName] = known;
-                plotDataChanged = true;
+                MarkDataChanged();
 
                 Console.WriteLine($"Neues oder geändertes Sample: {file.FullName}");
             }
@@ -391,7 +415,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
         if (filesToHash.Any(file => file.Sample.ContentHash is not null))
         {
-            plotDataChanged = true;
+            MarkDataChanged();
         }
 
         // Gelöschte Dateien entfernen
@@ -401,7 +425,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             persistentData.Samples.Remove(path);
             _sentRequests.Remove(path);
 
-            plotDataChanged = true;
+            MarkDataChanged();
 
             Console.WriteLine($"Sample entfernt: {path}");
         }
@@ -415,6 +439,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             .Where(hash => !usedHashes.Contains(hash)).ToList())
         {
             persistentData.AnalysisResults.Remove(hash);
+            libraryChanged = true;
         }
 
         // Identische Samples anhand ihres Inhalts erkennen (Feature 3)
@@ -433,8 +458,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
         await SendMissingAnalysisRequests(cancellationToken);
 
-        // Nach jedem Scan speichern, damit bei einem Absturz nicht alles verloren ist
-        persistentData.Save();
+        SaveLibraryIfChanged();
     }
 
 
@@ -541,7 +565,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         // Kopie, damit spätere Änderungen beim Absender die gespeicherten Daten nicht verändern
         persistentData.AnalysisResults[sample.ContentHash] =
             result.ToDictionary(feature => feature.Key, feature => feature.Value.ToArray());
-        plotDataChanged = true;
+        MarkDataChanged();
     }
 
     // Schickt der UI von sich aus neue Plot-Daten, wenn sich seit dem letzten Plot etwas geändert hat.
