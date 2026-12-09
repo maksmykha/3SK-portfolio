@@ -13,8 +13,38 @@ public class AmplitudeProfileDiscretization : IAudioFeature
         {
             throw new ArgumentException($"The provided parameter are of type {parameter.GetType()} and not {typeof(Parameter)} as required");
         }
-        
-        throw new NotImplementedException();
+
+        var myParameter = (Parameter)parameter;
+        uint resultDimension = myParameter.GetResultDimension();
+        if(resultDimension > Array.MaxLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(parameter), "The requested result is too large to represent as an array.");
+        }
+
+        var rawData = input.ResultValues;
+        int temporalResolution = (int)resultDimension;
+        int samplesPerSegment = rawData.Length / temporalResolution;
+        int segmentsWithExtraSample = rawData.Length % temporalResolution;
+        var resultValues = new double[temporalResolution];
+        int sampleOffset = 0;
+
+        for(int segmentIndex = 0; segmentIndex < temporalResolution; segmentIndex++)
+        {
+            int sampleCount = samplesPerSegment + (segmentIndex < segmentsWithExtraSample ? 1 : 0);
+            if(sampleCount == 0)
+            {
+                continue;
+            }
+
+            double absoluteValueSum = 0;
+            for(int sampleIndex = sampleOffset; sampleIndex < sampleOffset + sampleCount; sampleIndex++)
+            {
+                absoluteValueSum += Math.Abs(rawData[sampleIndex]);
+            }
+
+            resultValues[segmentIndex] = absoluteValueSum / sampleCount;
+            sampleOffset += sampleCount;
+        }
 
         return new FeatureResult()
         {
@@ -22,7 +52,7 @@ public class AmplitudeProfileDiscretization : IAudioFeature
 
             CreatedWithParameters = parameter,
 
-            ResultValues = /*calculated result values*/[],
+            ResultValues = resultValues,
         };
     }
 
