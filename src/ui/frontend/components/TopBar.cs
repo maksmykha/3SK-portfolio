@@ -211,6 +211,7 @@ public sealed class TopBar : Border
                         volumeControl,
                         themeControl,
                         mapImageControl,
+                        CreateShortcutOverview(),
                         resetButton
                     }
                 }
@@ -479,6 +480,41 @@ public sealed class TopBar : Border
         SetFavoriteGroups(favoriteGroups);
     }
 
+    // Übersicht der Tastenkürzel in den Einstellungen
+    private static Control CreateShortcutOverview()
+    {
+        var list = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto, *"),
+            ColumnSpacing = 10,
+            RowSpacing = 2
+        };
+        for (var index = 0; index < KeyboardShortcuts.Descriptions.Length; index++)
+        {
+            var (keys, action) = KeyboardShortcuts.Descriptions[index];
+            list.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var keyText = new TextBlock { Text = keys, FontSize = 12, FontWeight = Avalonia.Media.FontWeight.SemiBold };
+            var actionText = new TextBlock
+            {
+                Text = action,
+                FontSize = 12,
+                Foreground = ThemeResources.SecondaryText,
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap
+            };
+            Grid.SetRow(keyText, index);
+            Grid.SetRow(actionText, index);
+            Grid.SetColumn(actionText, 1);
+            list.Children.Add(keyText);
+            list.Children.Add(actionText);
+        }
+
+        return new StackPanel
+        {
+            Spacing = 6,
+            Children = { ThemeResources.SectionTitle("Keyboard shortcuts"), list }
+        };
+    }
+
     public void SetPreferences(bool playOnClick, bool showNames, int volume)
     {
         playSamplesOnClick.IsChecked = playOnClick;
@@ -530,6 +566,12 @@ public sealed class TopBar : Border
             previewVolumePercent = value;
             NotifyPreferencesChanged();
         }
+    }
+
+    public void FocusSearch()
+    {
+        searchInput.Focus();
+        searchInput.SelectAll();
     }
 
     public void SetSearchResult(string message)

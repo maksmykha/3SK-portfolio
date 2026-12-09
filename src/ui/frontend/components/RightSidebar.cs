@@ -30,7 +30,10 @@ public class RightSidebar : Sidebar
 
     public event Action<bool>? PlaybackRequested;
     public event Action<FileIdentifier, bool>? NeighbourPlaybackRequested;
+    // Legt das ausgewählte Sample in die Gruppe oder nimmt es wieder heraus, falls es schon drin ist
     public event Action<string>? FavoriteSampleRequested;
+    private Dictionary<string, List<string>> favoriteGroups = new(StringComparer.Ordinal);
+    private FileIdentifier? favoriteCandidate;
 
     public RightSidebar()
     {
@@ -202,9 +205,7 @@ public class RightSidebar : Sidebar
         {
             TextWrapping = Avalonia.Media.TextWrapping.Wrap
         };
-        favoriteGroupSelector.SelectionChanged += (_, _) =>
-            addFavoriteButton.IsEnabled = sampleDragSource.IsEnabled
-                && favoriteGroupSelector.SelectedItem is string;
+        favoriteGroupSelector.SelectionChanged += (_, _) => UpdateFavoriteButton();
 
         Child = new ScrollViewer
         {
@@ -271,8 +272,8 @@ public class RightSidebar : Sidebar
         dragStatus.IsVisible = false;
         playbackButton.IsEnabled = sample is not null;
         playbackButton.IsChecked = false;
-        addFavoriteButton.IsEnabled = sample is not null
-            && favoriteGroupSelector.SelectedItem is string;
+        favoriteCandidate = sample;
+        UpdateFavoriteButton();
         favoriteStatus.Text = string.Empty;
         playbackStatus.Text = string.Empty;
         metadataPath.Text = string.Empty;
@@ -415,10 +416,33 @@ public class RightSidebar : Sidebar
             ? selectedGroup
             : groupNames.FirstOrDefault();
         favoriteGroupSelector.IsEnabled = groupNames.Count > 0;
-        addFavoriteButton.IsEnabled = sampleDragSource.IsEnabled
-            && favoriteGroupSelector.SelectedItem is string;
+        favoriteGroups = groups;
+        UpdateFavoriteButton();
+    }
+
+    // Ist das Sample schon in der gewählten Gruppe, wird aus "Add" ein "Remove"
+    private void UpdateFavoriteButton()
+    {
+        var groupName = favoriteGroupSelector.SelectedItem as string;
+        addFavoriteButton.IsEnabled = favoriteCandidate is not null && groupName is not null;
+        var isFavorite = favoriteCandidate is not null && groupName is not null
+            && favoriteGroups.TryGetValue(groupName, out var samples)
+            && samples.Contains(favoriteCandidate.FullPath, StringComparer.OrdinalIgnoreCase);
+        addFavoriteButton.Content = isFavorite ? "Remove from favorite group" : "Add to favorite group";
     }
 
     public void SetFavoriteStatus(string message) => favoriteStatus.Text = message;
+
+    // Wie ein Klick auf den Favoriten-Knopf; ohne gewählte Gruppe oder Sample passiert nichts
+    public bool ToggleSelectedFavorite()
+    {
+        if (!addFavoriteButton.IsEnabled || favoriteGroupSelector.SelectedItem is not string groupName)
+        {
+            return false;
+        }
+
+        FavoriteSampleRequested?.Invoke(groupName);
+        return true;
+    }
 
 }

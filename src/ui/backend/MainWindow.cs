@@ -19,6 +19,9 @@ public class MainWindow : Window
     // Pattern unter der Map; der Timer bewegt die Markierung des gerade gespielten Viertels
     private readonly PatternPlayer patternPlayer = new();
     private readonly DispatcherTimer patternPlayheadTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
+    // Sample, dessen Nachbarn gerade gezeigt werden (Rechtsklick), und diese Nachbarn
+    private FileIdentifier? neighbourAnchor;
+    private IReadOnlyList<FileIdentifier> anchorNeighbours = [];
     private Dictionary<FileIdentifier, (double x, double y)> allPoints = new();
     private Dictionary<FileIdentifier, (double x, double y)> visiblePoints = new();
     private Dictionary<FileIdentifier, (FileIdentifier, double)[]> sortedDistancesPerSample = new();
@@ -53,7 +56,7 @@ public class MainWindow : Window
         mainScreen.WeightsChanged += weights => state.VisualisationWeights = weights;
         mainScreen.SearchRequested += SearchSample;
         mainScreen.FavoriteGroupRequested += AddFavoriteGroup;
-        mainScreen.FavoriteSampleRequested += AddSampleToFavoriteGroup;
+        mainScreen.FavoriteSampleRequested += ToggleSampleInFavoriteGroup;
         mainScreen.FavoriteGroupFilterRequested += SetFavoriteGroupFilter;
         mainScreen.ClearFavoritesRequested += ClearFavorites;
         mainScreen.ResetRequested += ResetState;
@@ -100,6 +103,13 @@ public class MainWindow : Window
         };
         mainScreen.NeighbourCountChanged += ChangeNeighbourCount;
         mainScreen.PatternChanged += ChangePattern;
+        mainScreen.NeighboursChanged += (anchor, neighbours) =>
+        {
+            neighbourAnchor = anchor;
+            anchorNeighbours = neighbours;
+        };
+        // Tunnel: Das Fenster sieht die Taste vor dem fokussierten Knopf, sonst würde Space z. B. den Knopf auslösen
+        AddHandler(KeyDownEvent, OnKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         mainScreen.PatternPlayRequested += SetPatternPlaying;
         patternPlayheadTimer.Tick += (_, _) => mainScreen.SetPatternPlayhead(patternPlayer.CurrentStep);
         mainScreen.DuplicatesRequested += ShowDuplicates;
@@ -271,6 +281,69 @@ public class MainWindow : Window
         {
             RequestPlotUpdate(state.VisualisationWeights, count);
         }
+    }
+
+    private void OnKeyDown(object? sender, Avalonia.Input.KeyEventArgs args)
+    {
+        // Auf dem Duplikat-Bildschirm und während des Ladens gibt es keine Kürzel
+        if (!ReferenceEquals(Content, mainScreen) || mainScreen.IsLoading
+            || KeyboardShortcuts.Find(args) is not { } shortcut)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        switch (shortcut)
+        {
+            case Shortcut.NextNeighbour:
+                StepThroughNeighbours(1);
+                break;
+            case Shortcut.PreviousNeighbour:
+                StepThroughNeighbours(-1);
+                break;
+            case Shortcut.PlaySelected:
+                SetPlaybackState(true);
+                break;
+            case Shortcut.StopAll:
+                StopPlayback();
+                SetPatternPlaying(false);
+                break;
+            case Shortcut.TogglePattern:
+                SetPatternPlaying(!patternPlayer.IsPlaying);
+                break;
+            case Shortcut.TogglePatternPanel:
+                mainScreen.TogglePatternPanel();
+                break;
+            case Shortcut.ToggleFavorite:
+                mainScreen.ToggleSelectedFavorite();
+                break;
+            case Shortcut.FocusSearch:
+                mainScreen.FocusSearch();
+                break;
+        }
+    }
+
+    // Spielt im Kreis das Ausgangssample und seine N nächsten Nachbarn, danach wieder das Ausgangssample.
+    // Ohne Ausgangssample wird das ausgewählte Sample dazu, wie bei einem Rechtsklick.
+    private void StepThroughNeighbours(int direction)
+    {
+        if (neighbourAnchor is null)
+        {
+            if (selectedSample is null)
+            {
+                return;
+            }
+
+            SelectSample(selectedSample, toggleNeighbourAnchor: true);
+        }
+
+        if (neighbourAnchor is not { } anchor)
+        {
+            return;
+        }
+
+        var next = KeyboardShortcuts.NextInCycle(anchor, anchorNeighbours, selectedSample, direction);
+        SelectSample(next, toggleNeighbourAnchor: false, playSample: true);
     }
 
     private void ChangePattern(PatternState pattern)
@@ -501,7 +574,8 @@ public class MainWindow : Window
         mainScreen.SetFavoriteGroups(state.FavoriteGroups);
     }
 
-    private void AddSampleToFavoriteGroup(string groupName)
+    // Ist das Sample schon in der Gruppe, wird es herausgenommen, sonst hinzugefügt
+    private void ToggleSampleInFavoriteGroup(string groupName)
     {
         if (selectedSample is null
             || !state.FavoriteGroups.TryGetValue(groupName, out var samples))
@@ -509,13 +583,20 @@ public class MainWindow : Window
             return;
         }
 
-        if (!samples.Contains(selectedSample.FullPath, StringComparer.OrdinalIgnoreCase))
+        var removed = samples.RemoveAll(path =>
+            string.Equals(path, selectedSample.FullPath, StringComparison.OrdinalIgnoreCase)) > 0;
+        if (!removed)
         {
             samples.Add(selectedSample.FullPath);
         }
 
         mainScreen.SetFavoriteGroups(state.FavoriteGroups);
-        mainScreen.SetFavoriteStatus($"Added to {groupName}.");
+        mainScreen.SetFavoriteStatus(removed ? $"Removed from {groupName}." : $"Added to {groupName}.");
+        // Ist gerade nach dieser Gruppe gefiltert, verschwindet ein herausgenommenes Sample von der Map
+        if (removed && activeFavoriteGroup == groupName)
+        {
+            RefreshPlot();
+        }
     }
 
     private void SetFavoriteGroupFilter(string? groupName)

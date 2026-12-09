@@ -53,6 +53,8 @@ public sealed class MainScreen : UserControl
     public event Action<FileIdentifier, bool>? NeighbourPlaybackRequested;
     public event Action<uint>? NeighbourCountChanged;
     public event Action<PatternState>? PatternChanged;
+    // Ausgangssample und seine sichtbaren nächsten Nachbarn, z. B. für das Durchschalten per Pfeiltasten
+    public event Action<FileIdentifier?, IReadOnlyList<FileIdentifier>>? NeighboursChanged;
     public event Action<bool>? PatternPlayRequested;
 
     public uint NearestNeighboursCount => topBar.NearestNeighboursCount;
@@ -86,6 +88,7 @@ public sealed class MainScreen : UserControl
         centerArea.SampleClicked += (sample, isLeftClick) =>
             SampleClicked?.Invoke(sample, isLeftClick);
         centerArea.NeighboursChanged += rightSidebar.SetNeighbours;
+        centerArea.NeighboursChanged += (anchor, neighbours) => NeighboursChanged?.Invoke(anchor, neighbours);
         rightSidebar.PlaybackRequested += shouldPlay => PlaybackRequested?.Invoke(shouldPlay);
         rightSidebar.NeighbourPlaybackRequested += (sample, shouldPlay) => NeighbourPlaybackRequested?.Invoke(sample, shouldPlay);
         topBar.SearchRequested += query => SearchRequested?.Invoke(query);
@@ -260,6 +263,12 @@ public sealed class MainScreen : UserControl
         topBar.SetActiveFavoriteGroup(groupName);
 
     public PatternState Pattern => patternPanel.Pattern;
+
+    public void TogglePatternPanel() => patternPanel.ToggleExpanded();
+
+    public void FocusSearch() => topBar.FocusSearch();
+
+    public bool ToggleSelectedFavorite() => rightSidebar.ToggleSelectedFavorite();
 
     public void SetPatternPlaying(bool isPlaying) => patternPanel.SetPlaying(isPlaying);
 

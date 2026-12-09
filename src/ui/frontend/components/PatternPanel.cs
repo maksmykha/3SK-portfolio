@@ -43,12 +43,7 @@ public class PatternPanel : Border
 
         expandButton = new Button { Classes = { "Flat" }, Padding = new Thickness(8, 4) };
         AutomationProperties.SetName(expandButton, "Show pattern");
-        expandButton.Click += (_, _) =>
-        {
-            pattern.IsExpanded = !pattern.IsExpanded;
-            UpdateExpanded();
-            NotifyChanged();
-        };
+        expandButton.Click += (_, _) => ToggleExpanded();
 
         playButton = new ToggleButton
         {
@@ -301,6 +296,13 @@ public class PatternPanel : Border
         }
 
         UpdateExpanded();
+    }
+
+    public void ToggleExpanded()
+    {
+        pattern.IsExpanded = !pattern.IsExpanded;
+        UpdateExpanded();
+        NotifyChanged();
     }
 
     public void SetPlaying(bool isPlaying)
