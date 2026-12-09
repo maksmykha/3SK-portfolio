@@ -14,6 +14,54 @@ namespace TESTS._3SK.UI.FRONTEND;
 public sealed class CenterArea2DPlotTests
 {
     [Fact]
+    public Task RightClickTogglesNeighbourConnectionsForTheSameSample() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var sample = new FileIdentifier { FullPath = Path.Combine(Path.GetTempPath(), "sample.wav") };
+            var neighbour = new FileIdentifier { FullPath = Path.Combine(Path.GetTempPath(), "neighbour.wav") };
+            var center = new CenterArea2DPlot(1);
+            center.UpdatePlot(new() { [sample] = (0, 0), [neighbour] = (1, 1) }, new()
+            {
+                [sample] = [(neighbour, 1)],
+                [neighbour] = [(sample, 1)]
+            });
+            center.SampleClicked += (file, isLeftClick) => center.SetSelectedSample(file, !isLeftClick);
+
+            var window = new Window { Width = 400, Height = 300, Content = center };
+            window.Show();
+            try
+            {
+                var plot = Assert.IsType<AvaPlot>(Assert.IsType<Grid>(center.Child).Children[0]);
+                plot.Plot.RenderInMemory((int)plot.Bounds.Width, (int)plot.Bounds.Height);
+
+                Assert.Empty(plot.Plot.GetPlottables<ScottPlot.Plottables.LinePlot>());
+                RightClick(0, 0);
+                Assert.Single(plot.Plot.GetPlottables<ScottPlot.Plottables.LinePlot>());
+                RightClick(0, 0);
+                Assert.Empty(plot.Plot.GetPlottables<ScottPlot.Plottables.LinePlot>());
+                RightClick(0, 0);
+                Assert.Single(plot.Plot.GetPlottables<ScottPlot.Plottables.LinePlot>());
+                RightClick(1, 1);
+                Assert.Single(plot.Plot.GetPlottables<ScottPlot.Plottables.LinePlot>());
+                RightClick(1, 1);
+                Assert.Empty(plot.Plot.GetPlottables<ScottPlot.Plottables.LinePlot>());
+
+                void RightClick(double x, double y)
+                {
+                    var pixel = plot.Plot.GetPixel(new ScottPlot.Coordinates(x, y));
+                    var point = plot.TranslatePoint(new Point(pixel.X / plot.DisplayScale, pixel.Y / plot.DisplayScale), window);
+                    Assert.NotNull(point);
+                    window.MouseDown(point.Value, MouseButton.Right);
+                    window.MouseUp(point.Value, MouseButton.Right);
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+    [Fact]
     public Task PointClickAndDragDoNotInterfereWithPlotNavigation() =>
         AvaloniaTestSession.Dispatch(() =>
         {
