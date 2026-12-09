@@ -91,4 +91,8 @@ public class SampleRecord
 
     // Inhalts-Hash für die Duplikaterkennung (Feature 3)
     public string? ContentHash { get; set; }
+
+    // Länge in Sekunden aus dem WAV-Header, für den Längenfilter der Map. null: noch nicht gemessen
+    // oder kein lesbarer WAV-Header (solche Dateien lassen sich auch nicht analysieren)
+    public double? DurationSeconds { get; set; }
 }

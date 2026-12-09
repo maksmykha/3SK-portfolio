@@ -202,7 +202,9 @@ public class MainWindow : Window
         state.VisualisationWeights = weights;
         state.NearestNeighboursCount = nearestNeighboursCount;
         mainScreen.SetNearestNeighboursCount(nearestNeighboursCount);
-        Send(new RequestPlotUpdate(weights, nearestNeighboursCount));
+        // Die Längengrenze steht im Slider; beim ersten Plot ist das der gespeicherte Wert aus ApplyState
+        state.MaxSampleLengthSeconds = mainScreen.MaxSampleLengthSeconds;
+        Send(new RequestPlotUpdate(weights, nearestNeighboursCount, state.MaxSampleLengthSeconds));
         mainScreen.ShowLoading("Calculating map ...");
     }
 
@@ -477,6 +479,7 @@ public class MainWindow : Window
     {
         state.VisualisationWeights = updatedState.VisualisationWeights ?? new VisualisationWeights();
         state.NearestNeighboursCount = updatedState.NearestNeighboursCount;
+        state.MaxSampleLengthSeconds = updatedState.MaxSampleLengthSeconds;
         state.FavoriteGroups = updatedState.FavoriteGroups ?? new Dictionary<string, List<string>>(StringComparer.Ordinal);
         state.LeftSidebarWidth = ValidWidth(updatedState.LeftSidebarWidth, 260);
         state.RightSidebarWidth = ValidWidth(updatedState.RightSidebarWidth, 280);
@@ -490,6 +493,7 @@ public class MainWindow : Window
         state.RightSidebarWidth = ValidWidth(rightWidth, 280);
         state.NearestNeighboursCount = mainScreen.NearestNeighboursCount;
         state.VisualisationWeights = mainScreen.GetVisualisationWeights();
+        state.MaxSampleLengthSeconds = mainScreen.MaxSampleLengthSeconds;
         return new UIState
         {
             // VisualisationWeights ist unveränderlich, deshalb ist keine Kopie nötig
@@ -500,7 +504,8 @@ public class MainWindow : Window
                 group => group.Value.ToList(),
                 StringComparer.Ordinal),
             LeftSidebarWidth = state.LeftSidebarWidth,
-            RightSidebarWidth = state.RightSidebarWidth
+            RightSidebarWidth = state.RightSidebarWidth,
+            MaxSampleLengthSeconds = state.MaxSampleLengthSeconds
         };
     }
 

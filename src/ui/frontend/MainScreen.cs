@@ -47,6 +47,8 @@ public sealed class MainScreen : UserControl
 
     public uint NearestNeighboursCount => leftSidebar.NearestNeighboursCount;
 
+    public double? MaxSampleLengthSeconds => leftSidebar.MaxSampleLengthSeconds;
+
     public VisualisationWeights GetVisualisationWeights() => leftSidebar.GetWeights();
 
     public (double Left, double Right) GetSidebarWidths() =>
@@ -55,7 +57,8 @@ public sealed class MainScreen : UserControl
     public MainScreen(UIState initialState)
     {
         mainGrid = CreateMainGrid(initialState);
-        leftSidebar = new LeftSidebar(initialState.VisualisationWeights, initialState.NearestNeighboursCount);
+        leftSidebar = new LeftSidebar(initialState.VisualisationWeights, initialState.NearestNeighboursCount,
+            initialState.MaxSampleLengthSeconds);
         centerArea = new CenterArea2DPlot(initialState.NearestNeighboursCount);
         rightSidebar = new RightSidebar();
         topBar = new TopBar(initialState.FavoriteGroups);
@@ -151,7 +154,8 @@ public sealed class MainScreen : UserControl
 
     public void ApplyState(UIState updatedState)
     {
-        leftSidebar.ApplyState(updatedState.VisualisationWeights, updatedState.NearestNeighboursCount);
+        leftSidebar.ApplyState(updatedState.VisualisationWeights, updatedState.NearestNeighboursCount,
+            updatedState.MaxSampleLengthSeconds);
         centerArea.SetNeighbourCount(updatedState.NearestNeighboursCount);
         topBar.SetFavoriteGroups(updatedState.FavoriteGroups);
         rightSidebar.SetFavoriteGroups(updatedState.FavoriteGroups);

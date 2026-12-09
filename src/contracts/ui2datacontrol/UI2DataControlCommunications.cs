@@ -24,4 +24,6 @@ public sealed record RequestDuplicates() : IUI2DataControl;
 public sealed record DeleteDuplicate(FileIdentifier Sample) : IUI2DataControl;
 
 // RequestPlotUpdate wird vom UI gesendet, wenn die Visualisierung neu berechnet werden soll.
-public sealed record RequestPlotUpdate(VisualisationWeights Weights, uint NearestNeighboursCount) : IUI2DataControl;
+// MaxSampleLengthSeconds: längere Samples werden nicht auf der Map gezeigt; null heißt keine Grenze.
+public sealed record RequestPlotUpdate(VisualisationWeights Weights, uint NearestNeighboursCount,
+    double? MaxSampleLengthSeconds = null) : IUI2DataControl;

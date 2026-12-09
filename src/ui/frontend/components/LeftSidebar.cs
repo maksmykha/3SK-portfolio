@@ -14,6 +14,12 @@ public class LeftSidebar : Sidebar
     private readonly NumericUpDown neighbourCountInput;
     private uint lastNeighbourCount;
 
+    // Stufen des Längen-Sliders in Sekunden. Feste Stufen statt stufenlos, weil Samples von Bruchteilen
+    // einer Sekunde bis zu Minuten reichen; die letzte Stufe hinter dem Array heißt "keine Grenze".
+    private static readonly double[] MaxLengthSteps = [0.5, 1, 2, 3, 5, 10, 15, 30, 60];
+    private readonly Slider maxLengthSlider;
+    private readonly TextBlock maxLengthLabel;
+
     public event Action<string>? SampleRootChanged;
     public event Action<VisualisationWeights, uint>? PlotUpdateRequested;
     public event Action<VisualisationWeights>? WeightsChanged;
@@ -24,7 +30,17 @@ public class LeftSidebar : Sidebar
             ? (uint)Math.Clamp(count, neighbourCountInput.Minimum, neighbourCountInput.Maximum)
             : lastNeighbourCount;
 
-    public LeftSidebar(VisualisationWeights weights, uint nearestNeighboursCount)
+    // null heißt keine Grenze
+    public double? MaxSampleLengthSeconds
+    {
+        get
+        {
+            var step = (int)Math.Round(maxLengthSlider.Value);
+            return step < MaxLengthSteps.Length ? MaxLengthSteps[step] : null;
+        }
+    }
+
+    public LeftSidebar(VisualisationWeights weights, uint nearestNeighboursCount, double? maxSampleLengthSeconds = null)
     {
         pathInput = new PathInputField(path => SampleRootChanged?.Invoke(path));
         featureList = new StackPanel { Spacing = 10 };
@@ -58,6 +74,31 @@ public class LeftSidebar : Sidebar
         updateButton.Click += (_, _) =>
             PlotUpdateRequested?.Invoke(GetWeights(), NearestNeighboursCount);
 
+        maxLengthLabel = new TextBlock
+        {
+            FontFamily = ThemeResources.DisplayFont,
+            Foreground = new SolidColorBrush(ThemeResources.SeaglassColor),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        maxLengthSlider = new Slider
+        {
+            Minimum = 0,
+            Maximum = MaxLengthSteps.Length,
+            TickFrequency = 1,
+            IsSnapToTickEnabled = true,
+            SmallChange = 1,
+            LargeChange = 1
+        };
+        AutomationProperties.SetName(maxLengthSlider, "Maximum sample length");
+        maxLengthSlider.ValueChanged += (_, _) => UpdateMaxLengthLabel();
+        SetMaxSampleLength(maxSampleLengthSeconds);
+        var maxLengthHeader = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
+            Children = { ThemeResources.SectionTitle("Maximum sample length"), maxLengthLabel }
+        };
+        Grid.SetColumn(maxLengthLabel, 1);
+
         BuildFeatureControls(weights.FeatureWeights);
         var scrollableControls = new ScrollViewer
         {
@@ -72,7 +113,11 @@ public class LeftSidebar : Sidebar
                     new Border { Height = 12 },
                     ThemeResources.SectionTitle("Feature weights"),
                     Hint("How much each feature counts when samples are placed on the map."),
-                    featureList
+                    featureList,
+                    new Border { Height = 12 },
+                    maxLengthHeader,
+                    Hint("Longer samples are hidden from the map."),
+                    maxLengthSlider
                 }
             }
         };
@@ -121,9 +166,10 @@ public class LeftSidebar : Sidebar
 
     public void SetSampleRoot(string path) => pathInput.SetPath(path);
 
-    public void ApplyState(VisualisationWeights weights, uint nearestNeighboursCount)
+    public void ApplyState(VisualisationWeights weights, uint nearestNeighboursCount, double? maxSampleLengthSeconds = null)
     {
         SetNearestNeighboursCount(nearestNeighboursCount);
+        SetMaxSampleLength(maxSampleLengthSeconds);
         BuildFeatureControls(weights.FeatureWeights);
     }
 
@@ -134,6 +180,18 @@ public class LeftSidebar : Sidebar
         neighbourCountInput.Value = count;
         lastNeighbourCount = count;
     }
+
+    // Gespeicherte Werte zwischen zwei Stufen landen auf der nächstgrößeren, damit kein Sample verschwindet,
+    // das vorher sichtbar war
+    public void SetMaxSampleLength(double? seconds)
+    {
+        var step = seconds is { } value ? Array.FindIndex(MaxLengthSteps, limit => limit >= value) : -1;
+        maxLengthSlider.Value = step < 0 ? MaxLengthSteps.Length : step;
+        UpdateMaxLengthLabel();
+    }
+
+    private void UpdateMaxLengthLabel() =>
+        maxLengthLabel.Text = MaxSampleLengthSeconds is { } seconds ? $"Up to {seconds:0.#} s" : "No limit";
 
     public VisualisationWeights GetWeights()
     {

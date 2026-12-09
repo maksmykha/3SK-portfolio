@@ -20,7 +20,35 @@ public static class WavFileReader
     {
         using var stream = File.OpenRead(path);
         using var reader = new BinaryReader(stream, Encoding.ASCII);
+        var header = ReadHeader(stream, reader);
 
+        // Nur so viele Bytes lesen, wie für MaxDuration gebraucht werden. Sonst würde eine versehentlich
+        // gewählte lange Aufnahme komplett eingelesen und erst danach abgeschnitten.
+        var maxBytes = (long)(MaxDuration.TotalSeconds * header.SampleRate) * header.FrameSize;
+        var available = Math.Min(header.DataSize, maxBytes);
+        var samples = ReadSamples(reader.ReadBytes((int)available),
+            header.Format, header.Channels, header.BitsPerSample, header.SampleRate);
+        return (samples, header.SampleRate);
+    }
+
+    // Echte Länge der Datei, ohne die Audiodaten zu lesen (nur der Header). Anders als Read nicht auf
+    // MaxDuration begrenzt. Wird von DataControl für den Längenfilter der Map verwendet.
+    public static TimeSpan ReadDuration(string path)
+    {
+        using var stream = File.OpenRead(path);
+        using var reader = new BinaryReader(stream, Encoding.ASCII);
+        var header = ReadHeader(stream, reader);
+        return TimeSpan.FromSeconds((double)(header.DataSize / header.FrameSize) / header.SampleRate);
+    }
+
+    private sealed record WavHeader(ushort Format, ushort Channels, ushort BitsPerSample, uint SampleRate, long DataSize)
+    {
+        public int FrameSize => BitsPerSample / 8 * Channels;
+    }
+
+    // Liest bis zum Anfang der Audiodaten; danach steht der Stream am Beginn des data-Chunks.
+    private static WavHeader ReadHeader(Stream stream, BinaryReader reader)
+    {
         if (new string(reader.ReadChars(4)) != "RIFF")
         {
             throw new InvalidDataException("Keine RIFF-Datei");
@@ -60,16 +88,14 @@ public static class WavFileReader
             }
             else if (chunkId == "data")
             {
-                if (channels == 0 || sampleRate == 0 || bitsPerSample == 0)
+                if (channels == 0 || sampleRate == 0 || bitsPerSample < 8)
                 {
                     throw new InvalidDataException("data-Chunk vor dem fmt-Chunk");
                 }
 
-                // Nur so viele Bytes lesen, wie für MaxDuration gebraucht werden. Sonst würde eine versehentlich
-                // gewählte lange Aufnahme komplett eingelesen und erst danach abgeschnitten.
-                var maxBytes = (long)(MaxDuration.TotalSeconds * sampleRate) * channels * (bitsPerSample / 8);
-                var available = Math.Min(Math.Min(chunkSize, stream.Length - stream.Position), maxBytes);
-                return (ReadSamples(reader.ReadBytes((int)available), format, channels, bitsPerSample, sampleRate), sampleRate);
+                // Die Größenangabe kann bei abgebrochenen Aufnahmen größer als die Datei sein
+                var dataSize = Math.Min(chunkSize, stream.Length - stream.Position);
+                return new WavHeader(format, channels, bitsPerSample, sampleRate, dataSize);
             }
 
             // Chunks sind auf gerade Byte-Anzahl aufgefüllt

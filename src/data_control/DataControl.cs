@@ -640,8 +640,9 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             }
 
             // Hashen liest die ganze Datei, deshalb nur, wenn noch keiner da ist: bei neuen oder geänderten
-            // Dateien (known wurde oben neu angelegt) oder wenn die Datei beim letzten Mal nicht lesbar war
-            if (known.ContentHash is null)
+            // Dateien (known wurde oben neu angelegt) oder wenn die Datei beim letzten Mal nicht lesbar war.
+            // Die Länge fehlt außerdem in Bibliotheken, die vor dem Längenfilter gespeichert wurden.
+            if (known.ContentHash is null || known.DurationSeconds is null)
             {
                 filesToHash.Add((file.FullName, known));
             }
@@ -661,7 +662,8 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
         await Parallel.ForEachAsync(filesToHash, cancellationToken, async (file, token) =>
         {
-            file.Sample.ContentHash = await TryComputeContentHashAsync(file.Path, token);
+            file.Sample.ContentHash ??= await TryComputeContentHashAsync(file.Path, token);
+            file.Sample.DurationSeconds ??= TryReadDurationSeconds(file.Path);
 
             var done = Interlocked.Increment(ref hashed);
             if (_userLoadActive && done % reportEvery == 0)
@@ -670,7 +672,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             }
         });
 
-        if (filesToHash.Any(file => file.Sample.ContentHash is not null))
+        if (filesToHash.Any(file => file.Sample.ContentHash is not null || file.Sample.DurationSeconds is not null))
         {
             MarkDataChanged();
         }
@@ -834,9 +836,12 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             SendProgress(LoadingPhase.Plotting, 0, 0, force: true);
         }
 
-        // Ein Punkt pro Inhalt: Bei Duplikaten wird die Datei mit dem alphabetisch kleinsten Pfad gezeigt
+        // Ein Punkt pro Inhalt: Bei Duplikaten wird die Datei mit dem alphabetisch kleinsten Pfad gezeigt.
+        // Längere Samples als die Grenze der UI fehlen auf der Map; Samples mit unbekannter Länge bleiben drauf.
+        var maxSeconds = request.MaxSampleLengthSeconds ?? double.PositiveInfinity;
         var samples = persistentData.Samples
             .Where(sample => sample.Value.ContentHash is { } hash && persistentData.AnalysisResults.ContainsKey(hash))
+            .Where(sample => sample.Value.DurationSeconds is not { } seconds || seconds <= maxSeconds)
             .GroupBy(sample => sample.Value.ContentHash!)
             .Select(group => (
                 File: new FileIdentifier { FullPath = group.Min(sample => sample.Key)! },
@@ -898,6 +903,20 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     // SHA256 des Dateiinhalts als Hex-String (Standard FIPS 180-4: https://doi.org/10.6028/NIST.FIPS.180-4).
     // null, wenn die Datei gerade nicht lesbar ist (z. B. noch von einem anderen Programm geöffnet),
     // dann wird es beim nächsten Scan erneut versucht.
+    // Liest nur den WAV-Header. Bei Dateien ohne gültigen Header (z. B. umbenannte MP3s) null.
+    private static double? TryReadDurationSeconds(string path)
+    {
+        try
+        {
+            return _3SK.ANALYSIS.WavFileReader.ReadDuration(path).TotalSeconds;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            or InvalidDataException)
+        {
+            return null;
+        }
+    }
+
     private static async Task<string?> TryComputeContentHashAsync(
         string path, CancellationToken cancellationToken)
     {

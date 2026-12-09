@@ -11,4 +11,7 @@ public sealed class UIState
     public double LeftSidebarWidth { get; set; } = 260;
 
     public double RightSidebarWidth { get; set; } = 280;
+
+    // Längere Samples werden nicht auf der Map gezeigt; null heißt keine Grenze
+    public double? MaxSampleLengthSeconds { get; set; }
 }

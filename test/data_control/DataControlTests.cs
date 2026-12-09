@@ -126,6 +126,76 @@ public sealed class DataControlTests
         Assert.IsType<SendSampleRoot>(second);
     }
 
+    // Minimale WAV-Datei: 8 kHz, mono, 16 Bit, Stille der angegebenen Länge
+    private static byte[] SilentWav(double seconds)
+    {
+        const int sampleRate = 8000;
+        var dataSize = (int)(seconds * sampleRate) * 2;
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write("RIFF"u8);
+        writer.Write(36 + dataSize);
+        writer.Write("WAVEfmt "u8);
+        writer.Write(16);
+        writer.Write((ushort)1); // PCM
+        writer.Write((ushort)1); // mono
+        writer.Write(sampleRate);
+        writer.Write(sampleRate * 2);
+        writer.Write((ushort)2);
+        writer.Write((ushort)16);
+        writer.Write("data"u8);
+        writer.Write(dataSize);
+        writer.Write(new byte[dataSize]);
+        return stream.ToArray();
+    }
+
+    [Fact]
+    public async Task PlotHidesSamplesLongerThanTheLimit()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("3sk-length-");
+
+        try
+        {
+            string Sample(string name) => Path.Combine(folder.FullName, name);
+            await File.WriteAllBytesAsync(Sample("short.wav"), SilentWav(0.5), token);
+            await File.WriteAllBytesAsync(Sample("medium.wav"), SilentWav(2), token);
+            await File.WriteAllBytesAsync(Sample("long.wav"), SilentWav(10), token);
+            // Kein gültiger Header: Länge unbekannt, bleibt deshalb auf der Map
+            await File.WriteAllBytesAsync(Sample("unknown.wav"), [1, 2, 3], token);
+
+            var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+            var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var dataControl = new DataControl(fromUi.Reader, toUi.Writer, dataDirectory: Path.Combine(folder.FullName, "3sk-data"));
+            var running = dataControl.ReactToCommunicationFromUI(token);
+
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(new FolderPath { Path = folder.FullName }), token);
+            await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
+            Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+
+            var position = 0.0;
+            foreach (var name in new[] { "short.wav", "medium.wav", "long.wav", "unknown.wav" })
+            {
+                dataControl.StoreAnalysisResult(Sample(name), new Dictionary<string, double[]> { ["Feature"] = [position++] });
+            }
+
+            await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1, MaxSampleLengthSeconds: 2), token);
+            var limited = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+            await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1), token);
+            var unlimited = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+
+            fromUi.Writer.Complete();
+            await running;
+
+            Assert.Equal(["medium.wav", "short.wav", "unknown.wav"], limited.ScatterPlotData.Keys.Select(file => file.FileName).Order());
+            Assert.Equal(4, unlimited.ScatterPlotData.Count);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task PlotUpdateUsesStoredResultsAndShowsDuplicatesOnce()
     {
