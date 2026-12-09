@@ -84,8 +84,8 @@ public class FeatureTemplateTests
                         
                         CreatedWithParameters = new DiscreteWaveletTransform.Parameter()
                         {
-                            SegmentResolution = 0,
-                            AveragedSegmentsCount = 0
+                            SegmentResolution = 1,
+                            AveragedSegmentsCount = 1
                         },
                         
                         ResultValues = [2.0]
@@ -107,7 +107,7 @@ public class FeatureTemplateTests
                         
                         CreatedWithParameters = new AmplitudeProfileDiscretization.Parameter()
                         {
-                            TemporalResolution = 0
+                            TemporalResolution = 1
                         },
                         
                         ResultValues = [3.14158]
