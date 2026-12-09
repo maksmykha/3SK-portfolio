@@ -93,6 +93,46 @@ public sealed class PatternEngine : ISampleProvider
         return buffer.Length;
     }
 
+    // Nachklang beim Export mit Fade-out
+    public const double FadeOutSeconds = 1.0;
+
+    // Rendert die 2 Takte einmal in voller Lautstärke (Stereo, 44,1 kHz).
+    // fadeOut: danach klingen die letzten Schläge eine Sekunde nach und werden dabei bis auf 0 leiser;
+    // sonst endet die Datei genau nach 2 Takten und lässt sich in der DAW nahtlos loopen.
+    public static float[] Render(float[]?[] sounds, bool[][] steps, int bpm, bool fadeOut)
+    {
+        var engine = new PatternEngine(sounds, steps, bpm);
+        var framesPerStep = SampleRate * 60.0 / engine.snapshot.Bpm;
+        var patternFrames = (int)Math.Round(framesPerStep * PatternState.StepCount);
+        var tailFrames = fadeOut ? (int)(SampleRate * FadeOutSeconds) : 0;
+        var output = new float[(patternFrames + tailFrames) * Channels];
+        engine.Read(output.AsSpan(0, patternFrames * Channels));
+        if (tailFrames == 0)
+        {
+            return output;
+        }
+
+        // Im Nachklang beginnt kein neuer Durchlauf, nur die schon klingenden Samples laufen weiter
+        engine.Update(sounds, [], bpm);
+        var tail = output.AsSpan(patternFrames * Channels);
+        engine.Read(tail);
+        for (var frame = 0; frame < tailFrames; frame++)
+        {
+            var gain = 1f - (float)(frame + 1) / tailFrames;
+            tail[frame * Channels] *= gain;
+            tail[frame * Channels + 1] *= gain;
+        }
+
+        return output;
+    }
+
+    // Schreibt gerenderten Ton als WAV mit 24 Bit, das liest jede DAW
+    public static void WriteWave(string path, float[] samples)
+    {
+        using var writer = new WaveFileWriter(path, new WaveFormat(SampleRate, 24, Channels));
+        writer.WriteSamples(samples, 0, samples.Length);
+    }
+
     // Lädt eine WAV-Datei als Stereo mit 44,1 kHz. Länger als 2 Takte bei 60 BPM (8 s) wird nie gebraucht.
     public static float[] LoadSound(string path)
     {

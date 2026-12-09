@@ -56,6 +56,7 @@ public sealed class MainScreen : UserControl
     // Ausgangssample und seine sichtbaren nächsten Nachbarn, z. B. für das Durchschalten per Pfeiltasten
     public event Action<FileIdentifier?, IReadOnlyList<FileIdentifier>>? NeighboursChanged;
     public event Action<bool>? PatternPlayRequested;
+    public event Action<string, bool>? PatternExportRequested;
 
     public uint NearestNeighboursCount => topBar.NearestNeighboursCount;
 
@@ -114,6 +115,7 @@ public sealed class MainScreen : UserControl
         patternPanel.SetPattern(initialState.Pattern);
         patternPanel.PatternChanged += pattern => PatternChanged?.Invoke(pattern);
         patternPanel.PlayRequested += play => PatternPlayRequested?.Invoke(play);
+        patternPanel.ExportRequested += (path, fadeOut) => PatternExportRequested?.Invoke(path, fadeOut);
         leftSidebar.SetSampleRoot(string.Empty);
         UpdateGridChildren();
 

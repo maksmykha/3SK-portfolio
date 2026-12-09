@@ -22,6 +22,9 @@ public sealed class PatternState
 
     public bool IsExpanded { get; set; }
 
+    // Export: true = die letzten Schläge klingen nach und werden leiser, false = genau nach 2 Takten abgeschnitten
+    public bool ExportFadeOut { get; set; }
+
     // Gespeicherte Werte können unvollständig sein: immer 4 Spuren mit 8 Vierteln, Tempo im erlaubten Bereich
     public PatternState Normalized() => new()
     {
@@ -29,6 +32,7 @@ public sealed class PatternState
         Samples = [.. Enumerable.Range(0, RowCount).Select(row => Samples?.ElementAtOrDefault(row))],
         Steps = [.. Enumerable.Range(0, RowCount).Select(row => Enumerable.Range(0, StepCount)
             .Select(step => Steps?.ElementAtOrDefault(row)?.ElementAtOrDefault(step) ?? false).ToList())],
-        IsExpanded = IsExpanded
+        IsExpanded = IsExpanded,
+        ExportFadeOut = ExportFadeOut
     };
 }

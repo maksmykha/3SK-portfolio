@@ -110,4 +110,53 @@ public sealed class PatternEngineTests
             File.Delete(path);
         }
     }
+
+    // Ein langer Ton, der über das Ende der 2 Takte hinaus klingt
+    private static readonly float[] LongTone = Enumerable.Repeat(0.5f, PatternEngine.SampleRate * 4 * 2).ToArray();
+
+    [Fact]
+    public void CutExportEndsExactlyAfterTwoBars()
+    {
+        var output = PatternEngine.Render([LongTone], Steps(7), bpm: 60, fadeOut: false);
+
+        Assert.Equal(FramesPerStep * PatternState.StepCount * 2, output.Length);
+        // Der Ton auf dem letzten Viertel klingt bis zum letzten Frame und wird hart abgeschnitten
+        Assert.True(output[^1] > 0);
+    }
+
+    [Fact]
+    public void FadeOutExportRingsOutAndEndsSilent()
+    {
+        var output = PatternEngine.Render([LongTone], Steps(7), bpm: 60, fadeOut: true);
+        var patternLength = FramesPerStep * PatternState.StepCount * 2;
+        var tailFrames = (int)(PatternEngine.SampleRate * PatternEngine.FadeOutSeconds);
+
+        Assert.Equal(patternLength + tailFrames * 2, output.Length);
+        Assert.True(output[patternLength] > output[patternLength + tailFrames]);
+        Assert.True(output[patternLength + tailFrames] > 0);
+        Assert.Equal(0f, output[^1]);
+        // Kein neuer Durchlauf im Nachklang: Schritt 0 ist aus, also bleibt es beim einen Ton
+        Assert.True(output[patternLength + 2] <= output[patternLength - 2]);
+    }
+
+    [Fact]
+    public void ExportIsAReadableWaveFile()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"3sk-export-{Guid.NewGuid():N}.wav");
+        try
+        {
+            PatternEngine.WriteWave(path, PatternEngine.Render([Click], Steps(0, 4), bpm: 120, fadeOut: false));
+
+            using var reader = new WaveFileReader(path);
+            Assert.Equal(PatternEngine.SampleRate, reader.WaveFormat.SampleRate);
+            Assert.Equal(2, reader.WaveFormat.Channels);
+            Assert.Equal(24, reader.WaveFormat.BitsPerSample);
+            // 8 Viertel bei 120 BPM = 4 Sekunden
+            Assert.Equal(4.0, reader.TotalTime.TotalSeconds, precision: 3);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

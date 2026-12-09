@@ -111,6 +111,8 @@ public class MainWindow : Window
         // Tunnel: Das Fenster sieht die Taste vor dem fokussierten Knopf, sonst würde Space z. B. den Knopf auslösen
         AddHandler(KeyDownEvent, OnKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         mainScreen.PatternPlayRequested += SetPatternPlaying;
+        mainScreen.PatternExportRequested += (path, fadeOut) =>
+            mainScreen.SetPatternStatus(patternPlayer.Export(path, fadeOut) ?? $"Exported {Path.GetFileName(path)}.");
         patternPlayheadTimer.Tick += (_, _) => mainScreen.SetPatternPlayhead(patternPlayer.CurrentStep);
         mainScreen.DuplicatesRequested += ShowDuplicates;
         duplicatesScreen.DeleteRequested += sample =>

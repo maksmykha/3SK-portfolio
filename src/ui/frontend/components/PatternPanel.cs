@@ -21,6 +21,7 @@ public class PatternPanel : Border
     private readonly ToggleButton playButton;
     private readonly NumericUpDown bpmInput;
     private readonly TextBlock status;
+    private readonly CheckBox fadeOutBox;
     private readonly Control body;
     private readonly TextBlock[] sampleNames = new TextBlock[PatternState.RowCount];
     private readonly Button[] removeButtons = new Button[PatternState.RowCount];
@@ -29,6 +30,8 @@ public class PatternPanel : Border
 
     public event Action<PatternState>? PatternChanged;
     public event Action<bool>? PlayRequested;
+    // Pfad der neuen WAV-Datei und ob sie mit Fade-out enden soll
+    public event Action<string, bool>? ExportRequested;
 
     public PatternState Pattern => pattern.Normalized();
 
@@ -83,8 +86,28 @@ public class PatternPanel : Border
         ToolTip.SetTip(clearButton, "Remove all samples and steps");
         clearButton.Click += (_, _) =>
         {
-            SetPattern(new PatternState { Bpm = pattern.Bpm, IsExpanded = pattern.IsExpanded });
+            SetPattern(new PatternState
+            {
+                Bpm = pattern.Bpm,
+                IsExpanded = pattern.IsExpanded,
+                ExportFadeOut = pattern.ExportFadeOut
+            });
             NotifyChanged();
+        };
+
+        var exportButton = new Button { Content = "Export ..." };
+        ToolTip.SetTip(exportButton, "Save the two bars as a WAV file");
+        exportButton.Click += async (_, _) => await ChooseExportFileAsync();
+        fadeOutBox = new CheckBox { Content = "Fade out", VerticalAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(fadeOutBox, "Checked: the last beats ring out and fade. "
+                                   + "Unchecked: cut exactly after two bars, ready to loop.");
+        fadeOutBox.IsCheckedChanged += (_, _) =>
+        {
+            if (!settingPattern)
+            {
+                pattern.ExportFadeOut = fadeOutBox.IsChecked == true;
+                NotifyChanged();
+            }
         };
 
         status = new TextBlock
@@ -97,7 +120,7 @@ public class PatternPanel : Border
 
         var header = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("Auto, Auto, Auto, Auto, Auto, *"),
+            ColumnDefinitions = new ColumnDefinitions("Auto, Auto, Auto, Auto, Auto, Auto, Auto, *"),
             ColumnSpacing = 8,
             Children =
             {
@@ -106,6 +129,8 @@ public class PatternPanel : Border
                 new TextBlock { Text = "BPM", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) },
                 ThemeResources.Framed(bpmInput),
                 clearButton,
+                exportButton,
+                fadeOutBox,
                 status
             }
         };
@@ -277,6 +302,7 @@ public class PatternPanel : Border
         try
         {
             bpmInput.Value = pattern.Bpm;
+            fadeOutBox.IsChecked = pattern.ExportFadeOut;
             for (var row = 0; row < PatternState.RowCount; row++)
             {
                 var path = pattern.Samples[row];
@@ -296,6 +322,27 @@ public class PatternPanel : Border
         }
 
         UpdateExpanded();
+    }
+
+    private async Task ChooseExportFileAsync()
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage)
+        {
+            return;
+        }
+
+        var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Export pattern",
+            SuggestedFileName = $"3SK pattern {pattern.Bpm} BPM{(pattern.ExportFadeOut ? " fade" : string.Empty)}.wav",
+            DefaultExtension = "wav",
+            ShowOverwritePrompt = true,
+            FileTypeChoices = [new FilePickerFileType("WAV audio") { Patterns = ["*.wav"] }]
+        });
+        if (file?.Path is { IsFile: true } uri)
+        {
+            ExportRequested?.Invoke(uri.LocalPath, pattern.ExportFadeOut);
+        }
     }
 
     public void ToggleExpanded()

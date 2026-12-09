@@ -102,4 +102,21 @@ public sealed class PatternPanelTests
             Assert.True(pattern.Steps[3][5]);
             Assert.EndsWith("hat.wav", pattern.Samples[3]);
         });
+
+    [Fact]
+    public Task FadeOutChoiceIsKeptInThePattern() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var panel = new PatternPanel();
+            var fadeOut = Assert.Single(panel.GetLogicalDescendants().OfType<CheckBox>(),
+                box => Equals(box.Content, "Fade out"));
+            Assert.Single(panel.GetLogicalDescendants().OfType<Button>(), button => Equals(button.Content, "Export ..."));
+            Assert.False(fadeOut.IsChecked);
+
+            fadeOut.IsChecked = true;
+            Assert.True(panel.Pattern.ExportFadeOut);
+
+            panel.SetPattern(new PatternState { ExportFadeOut = false });
+            Assert.False(fadeOut.IsChecked);
+        });
 }

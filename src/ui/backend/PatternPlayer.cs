@@ -68,6 +68,25 @@ internal sealed class PatternPlayer : IDisposable
 
     private bool[][] Steps() => [.. pattern.Steps.Select(row => row.ToArray())];
 
+    // Exportiert das Pattern als WAV; gibt bei einem Fehler den Grund zurück, sonst null
+    public string? Export(string path, bool fadeOut)
+    {
+        if (!sounds.Any(sound => sound is not null) || !pattern.Steps.Any(row => row.Contains(true)))
+        {
+            return "Add a sample and some beats before exporting.";
+        }
+
+        try
+        {
+            PatternEngine.WriteWave(path, PatternEngine.Render(sounds, Steps(), pattern.Bpm, fadeOut));
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return $"Could not save {Path.GetFileName(path)}: {exception.Message}";
+        }
+    }
+
     public void Start()
     {
         if (IsPlaying)
