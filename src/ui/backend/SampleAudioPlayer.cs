@@ -1,21 +1,19 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
+using System.Globalization;
+using System.Runtime.Versioning;
+using NAudio.Wave;
 using _3SK.DATA_CONTROL;
 
 namespace _3SK.UI;
 
 internal sealed class SampleAudioPlayer
 {
-    private const uint SoundFilename = 0x00020000;
-    private const uint SoundNoDefault = 0x00000002;
-    private const uint SoundAsync = 0x00000001;
     private readonly object playbackLock = new();
-    private bool isPlaying;
-    private CancellationTokenSource? windowsPlaybackEnded;
+    private WindowsPlayback? windowsPlayback;
     private Process? macPlayback;
 
-    public Task Play(FileIdentifier sample)
+    public Task Play(FileIdentifier sample, int volumePercent)
     {
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
         {
@@ -29,131 +27,126 @@ internal sealed class SampleAudioPlayer
 
         Stop();
 
-        if (OperatingSystem.IsMacOS())
-        {
-            return PlayOnMac(sample);
-        }
-
-        // Asynchron abspielen: PlaySound kehrt sofort zurück, und ein neuer Aufruf (oder PlaySound(null))
-        // bricht den laufenden Sound ab. Synchron in einem eigenen Thread ließ sich ein laufendes Sample
-        // nicht zuverlässig abbrechen, ein neues Sample konnte dann erst nach dem Ende des alten starten.
-        if (!PlaySound(sample.FullPath, IntPtr.Zero, SoundFilename | SoundNoDefault | SoundAsync))
-        {
-            throw new InvalidOperationException($"Windows could not play the sample '{sample.FileName}'.");
-        }
-
-        // PlaySound meldet das Ende nicht, deshalb wird es aus der Länge der WAV-Datei bestimmt.
-        // Unbekannte Länge: Der Task endet erst mit Stop() bzw. dem nächsten Sample.
-        var playbackEnded = new CancellationTokenSource();
-        lock (playbackLock)
-        {
-            windowsPlaybackEnded = playbackEnded;
-            isPlaying = true;
-        }
-
-        return WaitForWindowsPlaybackAsync(WavDuration(sample.FullPath), playbackEnded);
+        var volume = Math.Clamp(volumePercent, 0, 100) / 100f;
+        return OperatingSystem.IsWindows() ? PlayOnWindows(sample, volume) : PlayOnMac(sample, volume);
     }
 
-    private async Task WaitForWindowsPlaybackAsync(TimeSpan? duration, CancellationTokenSource playbackEnded)
+    [SupportedOSPlatform("windows")]
+    private Task PlayOnWindows(FileIdentifier sample, float volume)
+    {
+        AudioFileReader? source = null;
+        WasapiPlayer? output = null;
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var errorMessage = $"Windows could not play the sample '{sample.FileName}'.";
+        try
+        {
+            source = new AudioFileReader(sample.FullPath) { Volume = volume };
+            output = new WasapiPlayerBuilder().Build();
+            output.PlaybackStopped += (_, args) =>
+            {
+                if (args.Exception is { } error)
+                {
+                    stopped.TrySetException(new InvalidOperationException(errorMessage, error));
+                }
+                else
+                {
+                    stopped.TrySetResult();
+                }
+            };
+            output.Init(source);
+            output.Play();
+        }
+        catch (Exception exception)
+        {
+            try
+            {
+                output?.Dispose();
+            }
+            finally
+            {
+                source?.Dispose();
+            }
+
+            throw new InvalidOperationException(errorMessage, exception);
+        }
+
+        var playback = new WindowsPlayback(output, source, stopped);
+        lock (playbackLock)
+        {
+            windowsPlayback = playback;
+        }
+
+        return WaitForWindowsPlaybackAsync(playback);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private async Task WaitForWindowsPlaybackAsync(WindowsPlayback playback)
     {
         try
         {
-            await Task.Delay(duration ?? Timeout.InfiniteTimeSpan, playbackEnded.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            // Durch Stop() oder ein neues Sample abgebrochen
+            await playback.Stopped.Task.ConfigureAwait(false);
         }
         finally
         {
             lock (playbackLock)
             {
-                if (ReferenceEquals(windowsPlaybackEnded, playbackEnded))
+                if (ReferenceEquals(windowsPlayback, playback))
                 {
-                    windowsPlaybackEnded = null;
-                    isPlaying = false;
+                    StopWindowsPlayback(playback);
                 }
             }
         }
-    }
-
-    // Abspieldauer aus dem WAV-Header (Größe des data-Chunks / Bytes pro Sekunde), null wenn nicht lesbar
-    private static TimeSpan? WavDuration(string path)
-    {
-        try
-        {
-            using var reader = new BinaryReader(File.OpenRead(path));
-            if (System.Text.Encoding.ASCII.GetString(reader.ReadBytes(4)) != "RIFF")
-            {
-                return null;
-            }
-
-            reader.ReadUInt32();
-            if (System.Text.Encoding.ASCII.GetString(reader.ReadBytes(4)) != "WAVE")
-            {
-                return null;
-            }
-
-            uint byteRate = 0;
-            while (reader.BaseStream.Position + 8 <= reader.BaseStream.Length)
-            {
-                var chunkId = System.Text.Encoding.ASCII.GetString(reader.ReadBytes(4));
-                var chunkSize = reader.ReadUInt32();
-                var chunkStart = reader.BaseStream.Position;
-                if (chunkId == "fmt " && chunkSize >= 12)
-                {
-                    reader.ReadUInt16();
-                    reader.ReadUInt16();
-                    reader.ReadUInt32();
-                    byteRate = reader.ReadUInt32();
-                }
-                else if (chunkId == "data")
-                {
-                    // Bei abgeschnittenen Dateien zählt nur, was wirklich da ist
-                    var dataSize = Math.Min(chunkSize, reader.BaseStream.Length - chunkStart);
-                    return byteRate > 0 ? TimeSpan.FromSeconds((double)dataSize / byteRate) : null;
-                }
-
-                // Chunks sind auf gerade Längen aufgefüllt
-                reader.BaseStream.Position = chunkStart + chunkSize + (chunkSize % 2);
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-        }
-
-        return null;
     }
 
     public void Stop()
     {
-        if (OperatingSystem.IsMacOS())
+        if (OperatingSystem.IsWindows())
+        {
+            lock (playbackLock)
+            {
+                if (windowsPlayback is { } playback)
+                {
+                    StopWindowsPlayback(playback);
+                }
+            }
+        }
+        else if (OperatingSystem.IsMacOS())
         {
             StopOnMac();
-            return;
         }
-
-        CancellationTokenSource? playbackEnded;
-        lock (playbackLock)
-        {
-            if (!isPlaying)
-            {
-                return;
-            }
-
-            playbackEnded = windowsPlaybackEnded;
-            windowsPlaybackEnded = null;
-            isPlaying = false;
-        }
-
-        // Liefert false, wenn gerade nichts mehr spielt, z. B. weil das Sample kurz vorher zu Ende war
-        PlaySound(null, IntPtr.Zero, 0);
-        playbackEnded?.Cancel();
     }
 
-    private Task PlayOnMac(FileIdentifier sample)
+    // Dispose the output before releasing the file so that deleting a duplicate can proceed immediately.
+    [SupportedOSPlatform("windows")]
+    private void StopWindowsPlayback(WindowsPlayback playback)
+    {
+        windowsPlayback = null;
+        playback.Stopped.TrySetResult();
+        playback.Dispose();
+    }
+
+    [SupportedOSPlatform("windows")]
+    private sealed record WindowsPlayback(WasapiPlayer Output, AudioFileReader Source, TaskCompletionSource Stopped)
+        : IDisposable
+    {
+        public void Dispose()
+        {
+            try
+            {
+                Output.Dispose();
+            }
+            finally
+            {
+                Source.Dispose();
+            }
+        }
+    }
+
+    private Task PlayOnMac(FileIdentifier sample, float volume)
     {
         var startInfo = new ProcessStartInfo("/usr/bin/afplay") { UseShellExecute = false };
+        startInfo.ArgumentList.Add("-v");
+        startInfo.ArgumentList.Add(volume.ToString(CultureInfo.InvariantCulture));
         startInfo.ArgumentList.Add(sample.FullPath);
 
         Process process;
@@ -231,8 +224,4 @@ internal sealed class SampleAudioPlayer
             macPlayback = null;
         }
     }
-
-    [DllImport("winmm.dll", CharSet = CharSet.Unicode, EntryPoint = "PlaySoundW")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool PlaySound(string? sound, IntPtr module, uint flags);
 }

@@ -117,12 +117,16 @@ public sealed class MainWindowTests
                     option => Equals(option.Content, "Play samples on click"));
                 var showNames = Assert.Single(options.Children.OfType<CheckBox>(),
                     option => Equals(option.Content, "Show sample names on map"));
+                var previewVolume = Assert.Single(options.GetLogicalDescendants().OfType<NumericUpDown>());
                 var resetButton = Assert.Single(options.Children.OfType<Button>(),
                     button => Equals(button.Content, "Restore defaults"));
 
                 settingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert.True(playOnClick.IsChecked);
                 Assert.True(showNames.IsChecked);
+                Assert.Equal(100m, previewVolume.Value);
+                Assert.Equal(0m, previewVolume.Minimum);
+                Assert.Equal(100m, previewVolume.Maximum);
 
                 playOnClick.IsChecked = false;
                 playOnClick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -138,14 +142,25 @@ public sealed class MainWindowTests
                 Assert.Single(plot.GetPlottables());
                 Assert.Equal(initialLimits, plot.Axes.GetLimits());
 
+                previewVolume.Value = 35;
+                Assert.True(uiToDataControl.Reader.TryRead(out var volumeRequest));
+                Assert.Equal(35, Assert.IsType<SaveUIState>(volumeRequest).UIState.PreviewVolume);
+
+                previewVolume.Value = 0;
+                Assert.True(uiToDataControl.Reader.TryRead(out var mutedRequest));
+                Assert.Equal(0, Assert.IsType<SaveUIState>(mutedRequest).UIState.PreviewVolume);
+
                 resetButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
                 Assert.True(uiToDataControl.Reader.TryRead(out var saveRequest));
                 var savedState = Assert.IsType<SaveUIState>(saveRequest).UIState;
                 Assert.True(savedState.PlaySamplesOnClick);
                 Assert.True(savedState.ShowSampleNames);
+                Assert.Equal(100, savedState.PreviewVolume);
                 Assert.True(playOnClick.IsChecked);
                 Assert.True(showNames.IsChecked);
+                Assert.Equal(100m, previewVolume.Value);
+                Assert.False(uiToDataControl.Reader.TryRead(out _));
                 Assert.Equal(5u, savedState.NearestNeighboursCount);
                 Assert.Empty(savedState.FavoriteGroups);
                 Assert.Equal(FeatureTemplate.AnalysisQueue.Length, savedState.VisualisationWeights.FeatureWeights.Count);

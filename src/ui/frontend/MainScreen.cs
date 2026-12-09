@@ -41,7 +41,7 @@ public sealed class MainScreen : UserControl
     public event Action<string?>? FavoriteGroupFilterRequested;
     public event Action? ClearFavoritesRequested;
     public event Action? ResetRequested;
-    public event Action<bool, bool>? PreferencesChanged;
+    public event Action<bool, bool, int>? PreferencesChanged;
     public event Action? DuplicatesRequested;
     public event Action<FileIdentifier, bool>? SampleClicked;
     public event Action<bool>? PlaybackRequested;
@@ -75,10 +75,10 @@ public sealed class MainScreen : UserControl
             FavoriteGroupFilterRequested?.Invoke(groupName);
         topBar.ClearFavoritesRequested += () => ClearFavoritesRequested?.Invoke();
         topBar.ResetRequested += () => ResetRequested?.Invoke();
-        topBar.PreferencesChanged += (playOnClick, showNames) =>
+        topBar.PreferencesChanged += (playOnClick, showNames, volume) =>
         {
             centerArea.SetShowSampleNames(showNames);
-            PreferencesChanged?.Invoke(playOnClick, showNames);
+            PreferencesChanged?.Invoke(playOnClick, showNames, volume);
         };
         topBar.DuplicatesRequested += () => DuplicatesRequested?.Invoke();
         rightSidebar.FavoriteSampleRequested += groupName => FavoriteSampleRequested?.Invoke(groupName);
@@ -169,7 +169,7 @@ public sealed class MainScreen : UserControl
 
     private void ApplyPreferences(UIState state)
     {
-        topBar.SetPreferences(state.PlaySamplesOnClick, state.ShowSampleNames);
+        topBar.SetPreferences(state.PlaySamplesOnClick, state.ShowSampleNames, state.PreviewVolume);
         centerArea.SetShowSampleNames(state.ShowSampleNames);
     }
 

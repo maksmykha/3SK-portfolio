@@ -54,10 +54,11 @@ public class MainWindow : Window
         mainScreen.FavoriteGroupFilterRequested += SetFavoriteGroupFilter;
         mainScreen.ClearFavoritesRequested += ClearFavorites;
         mainScreen.ResetRequested += ResetState;
-        mainScreen.PreferencesChanged += (playOnClick, showNames) =>
+        mainScreen.PreferencesChanged += (playOnClick, showNames, volume) =>
         {
             state.PlaySamplesOnClick = playOnClick;
             state.ShowSampleNames = showNames;
+            state.PreviewVolume = volume;
             Send(new SaveUIState(CaptureState()));
         };
         mainScreen.SampleClicked += (sample, isLeftClick) =>
@@ -333,7 +334,7 @@ public class MainWindow : Window
     {
         try
         {
-            var playbackTask = audioPlayer.Play(sample);
+            var playbackTask = audioPlayer.Play(sample, state.PreviewVolume);
             var generation = ++playbackGeneration;
             mainScreen.SetPlaybackState(isPlaying: true);
             duplicatesScreen.SetPlayingSample(sample);
@@ -485,6 +486,7 @@ public class MainWindow : Window
         state.NearestNeighboursCount = updatedState.NearestNeighboursCount;
         state.PlaySamplesOnClick = updatedState.PlaySamplesOnClick;
         state.ShowSampleNames = updatedState.ShowSampleNames;
+        state.PreviewVolume = Math.Clamp(updatedState.PreviewVolume, 0, 100);
         state.FavoriteGroups = updatedState.FavoriteGroups ?? new Dictionary<string, List<string>>(StringComparer.Ordinal);
         state.LeftSidebarWidth = ValidWidth(updatedState.LeftSidebarWidth, 260);
         state.RightSidebarWidth = ValidWidth(updatedState.RightSidebarWidth, 280);
@@ -505,6 +507,7 @@ public class MainWindow : Window
             NearestNeighboursCount = state.NearestNeighboursCount,
             PlaySamplesOnClick = state.PlaySamplesOnClick,
             ShowSampleNames = state.ShowSampleNames,
+            PreviewVolume = state.PreviewVolume,
             FavoriteGroups = state.FavoriteGroups.ToDictionary(
                 group => group.Key,
                 group => group.Value.ToList(),
