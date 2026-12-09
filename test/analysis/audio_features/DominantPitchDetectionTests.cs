@@ -3,113 +3,58 @@ using Xunit;
 
 namespace TESTS._3SK.ANALYSIS;
 
-//  test code for the class ShortTimeFourierTransform
 [Collection("Analysis")]
 public class DominantPitchDetectionTests
 {
     public static readonly TheoryDataRow<uint, uint, double[], double[]>[] AnalyzeTestData =
     [
-        // test data
-
-        // empty case
         new(
-            1, // number of dominant pitches
-
-            // sample rate
-            44100, // typical 44.1 kHz
-
-            // input values
+            3,
+            44100,
             [],
-
-            // expected result
-            [0.0]
+            [0.0, 0.0, 0.0]
         )
         {
             TestDisplayName = "empty input"
         },
-
-        // zero case
         new(
-            1, // number of dominant pitches
-
-            // sample rate
-            44100, // typical 44.1 kHz
-
-            // input values
+            3,
+            44100,
             [0.0],
-
-            // expected result
-            [0.0]
+            [0.0, 0.0, 0.0]
         )
         {
-            TestDisplayName = "zero value"
+            TestDisplayName = "silent input"
         },
 
         new(
-            1, // number of dominant pitches
-
-            // sample rate
-            44100, // typical 44.1 kHz
-
-            // input values
-            [7.0],
-
-            // expected result
-            [44100]
+            2,
+            2000,
+            [5, 7, 5, 3],
+            [500, 0]
         )
         {
-            TestDisplayName = "one value one pitch"
+            TestDisplayName = "excludes DC and Nyquist, then zero-fills"
         },
 
         new(
-            2, // number of dominant pitches
-
-            // sample rate
-            500*4, // typical 44.1 kHz
-
-            // input values
-            // f(x) = 5 + 2*sin(x)
-            [5,7,5,3],
-
-            // expected result
-            [500,1000]
+            2,
+            128,
+            [2, 8, 2, -4],
+            [32, 0]
         )
         {
-            TestDisplayName = "one value one pitch"
+            TestDisplayName = "returns the strongest available positive frequency"
         },
 
         new(
-            2, // number of dominant pitches
-
-            // sample rate
-            32*4, // typical 44.1 kHz
-
-            // input values
-            // f(x) = 2 + 6*sin(x)
-            [2,8,2,-4],
-
-            // expected result
-            [64,32]
+            3,
+            8000,
+            [2, 8, 2, -4],
+            [2000, 0, 0]
         )
         {
-            TestDisplayName = "one value one pitch"
-        },
-
-        new(
-            3, // number of dominant pitches
-
-            // sample rate
-            2000*4, // typical 44.1 kHz
-
-            // input values
-            // f(x) = 2 + 6*sin(x)
-            [2,8,2,-4],
-
-            // expected result
-            [4000,2000,0]
-        )
-        {
-            TestDisplayName = "one value one pitch"
+            TestDisplayName = "zero-fills when fewer pitches are available"
         },
     ];
 
@@ -120,34 +65,143 @@ public class DominantPitchDetectionTests
                                double[] inputSamples, 
                                double[] expectedResultValues)
     {
-        var inputParams = new DominantPitchDetection.Parameter()
+        var inputParams = new DominantPitchDetection.Parameter
         {
             NumberOfDominantPitches = numberOfDominantPitches
         };
 
-        var input = new FeatureResult()
-        {
-            ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-            CreatedWithParameters = new RawAudioMetaDataParameters()
+        var input = CreateInput(inputSamples, sampleRate);
+
+        AssertAnalyzesTo(input, inputParams, expectedResultValues);
+    }
+
+    [Fact]
+    public void RanksPositiveFrequencyBinsByMagnitudeAndExcludesDc()
+    {
+        var samples = Enumerable.Range(0, 8)
+            .Select(sampleIndex =>
+                5.0
+                + Math.Cos(2.0 * Math.PI * sampleIndex / 8)
+                + 3.0 * Math.Cos(4.0 * Math.PI * sampleIndex / 8)
+                + 2.0 * Math.Cos(6.0 * Math.PI * sampleIndex / 8))
+            .ToArray();
+
+        AssertAnalyzesTo(samples, 800, 3, [200, 300, 100]);
+    }
+
+    [Fact]
+    public void EqualMagnitudeBinsAreOrderedByLowerFrequencyFirst()
+    {
+        AssertAnalyzesTo([1, 0, 0, 0, 0, 0, 0, 0], 800, 3, [100, 200, 300]);
+    }
+
+    [Fact]
+    public void ExcludesNyquistFrequency()
+    {
+        AssertAnalyzesTo([1, -1, 1, -1], 800, 2, [0, 0]);
+    }
+
+    [Fact]
+    public void OddLengthInputIncludesItsHighestPositiveFrequencyBin()
+    {
+        AssertAnalyzesTo([1, 0, 0, 0, 0], 1000, 2, [200, 400]);
+    }
+
+    [Fact]
+    public void RejectsZeroPitchCount()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new DominantPitchDetection.Parameter
             {
-                SampleRate = sampleRate
-            },
-            ResultValues = inputSamples
+                NumberOfDominantPitches = 0
+            });
+    }
+
+    [Fact]
+    public void RejectsZeroSampleRate()
+    {
+        var parameter = new DominantPitchDetection.Parameter
+        {
+            NumberOfDominantPitches = 1
         };
 
-        // run feature
-
-        var result = DominantPitchDetection.Analyze(input, inputParams);
-
-        // check result
-
-        Assert.Equal(IAudioFeature.Enum.DominantPitchDetection, result.ResultOfFeature);
-
-        Assert.Equal(inputParams, result.CreatedWithParameters);
-
-        Assert.Equal(inputParams.GetResultDimension(), (uint)result.ResultValues.Length);
-
-        Assert.Equal(expectedResultValues, result.ResultValues);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            DominantPitchDetection.Analyze(CreateInput([1], 0), parameter));
     }
-    
+
+    [Fact]
+    public void RejectsNonRawAudioMetadata()
+    {
+        var input = new FeatureResult
+        {
+            ResultOfFeature = IAudioFeature.Enum.RawAudioData,
+            CreatedWithParameters = new RawAudioMetadataWithIncompatibleType(),
+            ResultValues = []
+        };
+        var parameter = new DominantPitchDetection.Parameter
+        {
+            NumberOfDominantPitches = 1
+        };
+
+        Assert.Throws<ArgumentException>(() => DominantPitchDetection.Analyze(input, parameter));
+    }
+
+    [Fact]
+    public void RejectsResultDimensionsTooLargeForArray()
+    {
+        var input = CreateInput([], 44100);
+        var parameter = new DominantPitchDetection.Parameter
+        {
+            NumberOfDominantPitches = uint.MaxValue
+        };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => DominantPitchDetection.Analyze(input, parameter));
+    }
+
+    private static void AssertAnalyzesTo(
+        double[] samples,
+        uint sampleRate,
+        uint numberOfDominantPitches,
+        double[] expected)
+    {
+        var parameter = new DominantPitchDetection.Parameter
+        {
+            NumberOfDominantPitches = numberOfDominantPitches
+        };
+
+        AssertAnalyzesTo(CreateInput(samples, sampleRate), parameter, expected);
+    }
+
+    private static void AssertAnalyzesTo(
+        FeatureResult input,
+        DominantPitchDetection.Parameter parameter,
+        double[] expected)
+    {
+        var result = DominantPitchDetection.Analyze(input, parameter);
+        Assert.Equal(IAudioFeature.Enum.DominantPitchDetection, result.ResultOfFeature);
+        Assert.Same(parameter, result.CreatedWithParameters);
+        Assert.Equal(parameter.GetResultDimension(), (uint)result.ResultValues.Length);
+        Assert.Equal(expected.Length, result.ResultValues.Length);
+        for(int i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i], result.ResultValues[i], precision: 8);
+        }
+    }
+
+    private static FeatureResult CreateInput(double[] samples, uint sampleRate)
+    {
+        return new FeatureResult
+        {
+            ResultOfFeature = IAudioFeature.Enum.RawAudioData,
+            CreatedWithParameters = new RawAudioMetaDataParameters { SampleRate = sampleRate },
+            ResultValues = samples
+        };
+    }
+
+    private sealed class RawAudioMetadataWithIncompatibleType : IFeatureParameter
+    {
+        public IAudioFeature.Enum GetFeature() => IAudioFeature.Enum.RawAudioData;
+
+        public uint GetResultDimension() => 0;
+    }
 }
