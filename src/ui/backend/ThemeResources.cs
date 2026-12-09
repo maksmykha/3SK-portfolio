@@ -36,6 +36,12 @@ internal sealed record ThemePalette(
 {
     // Eckig statt abgerundet: Karten, Buttons und Eingabefelder ohne Rundung (Lydias Legacy)
     public bool Boxy { get; init; }
+
+    // Farben der Sample-Arten in der Reihenfolge von SampleCategory, die letzte ist "Other" (neutrales Grau).
+    // Für jedes Theme geprüft: mindestens 3:1 auf allen Wassertönen der Map, jedes Paar bei normalem Sehen
+    // deutlich verschieden (Delta E OKLab >= 15) und bei Deuteranopie, Protanopie und Tritanopie >= 8,
+    // dazu Abstand zu Beacon, das für die Auswahl reserviert ist. Zusätzlich hat jede Art eine eigene Punktform.
+    public Color[] CategoryColors { get; init; } = [];
 }
 
 // Radius, der dem Theme folgt: In eckigen Themes 0, sonst der angegebene Wert. Gesetzt wird er im Initializer
@@ -95,24 +101,33 @@ internal static class ThemeResources
         return new(name, isLight, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12]);
     }
 
+    private static Color[] CategoryPalette(params string[] colors) => colors.Select(Color.Parse).ToArray();
+
+    public static Color CategoryColor(SampleCategory category) => Current.CategoryColors[(int)category];
+
     public static readonly IReadOnlyList<ThemePalette> Themes =
     [
         // Tiefsee: Wasser wird nach unten dunkler, Bernstein als Boje
         Palette(DefaultTheme, false, "#051729", "#082036", "#0E2C4A", "#14395C", "#24496B", "#5A88AC",
-            "#EEF6FA", "#A8C4D8", "#5BD3E6", "#FFC261", "#FF8F80", "#1A6FA3", "#0B2A47"),
+            "#EEF6FA", "#A8C4D8", "#5BD3E6", "#FFC261", "#FF8F80", "#1A6FA3", "#0B2A47")
+            with { CategoryColors = CategoryPalette("#82D11A", "#C378EE", "#EFBDF3", "#DE4E4E", "#81FCB4", "#8FA3B3") },
         // Neutrales Anthrazit mit weißer Schrift, Indigo als Akzent
         Palette("Dark mode", false, "#0A0A0C", "#111113", "#19191C", "#232327", "#2F2F35", "#71717C",
-            "#FFFFFF", "#B6B6C0", "#9AA8FF", "#FFD166", "#FF8A80", "#4C56C9", "#16161A"),
+            "#FFFFFF", "#B6B6C0", "#9AA8FF", "#FFD166", "#FF8A80", "#4C56C9", "#16161A")
+            with { CategoryColors = CategoryPalette("#F4741E", "#D4A4D8", "#27FDF7", "#588CFF", "#29D885", "#8E8E96") },
         // Angelehnt an den Stand vor dem Umbau auf SukiUI: Fluent Dark mit schwarzen Seitenleisten,
         // grauen Rahmen, dunkelgrauem Plot (#1E1E1E/#171717) und Windows-Blau
         Palette("Lydias Legacy", false, "#171717", "#1E1E1E", "#000000", "#2B2B2B", "#5A5A5A", "#9A9A9A",
-            "#FFFFFF", "#C8C8C8", "#60CDFF", "#FFA94D", "#FF8A80", "#0067C0", "#1E1E1E") with { Boxy = true },
+            "#FFFFFF", "#C8C8C8", "#60CDFF", "#FFA94D", "#FF8A80", "#0067C0", "#1E1E1E")
+            with { Boxy = true, CategoryColors = CategoryPalette("#27FDF7", "#C0ABE9", "#CFEF54", "#E84306", "#56D38E", "#8A8A8A") },
         // Hell: weiße Flächen, dunkle Schrift, Petrol als Akzent
         Palette("Light mode", true, "#D6DEE6", "#F3F5F8", "#FFFFFF", "#EEF1F5", "#D3DAE2", "#7B8794",
-            "#141A21", "#4B5664", "#0B6E80", "#A34A06", "#B42318", "#1A6FA3", "#FFFFFF"),
+            "#141A21", "#4B5664", "#0B6E80", "#A34A06", "#B42318", "#1A6FA3", "#FFFFFF")
+            with { CategoryColors = CategoryPalette("#311CAE", "#246827", "#760C50", "#2C61E6", "#984B9F", "#6E7A84") },
         // Nachtlila mit Schleimgrün für die Samples und Kürbisorange für die Auswahl
         Palette("Halloween", false, "#0D0614", "#150A20", "#21102E", "#2D173E", "#402256", "#9068B8",
             "#FBF1FF", "#D3BEE6", "#8EE86F", "#FF8C1A", "#FF7A9A", "#7438B0", "#2A1140")
+            with { CategoryColors = CategoryPalette("#77F8E1", "#7EC137", "#D79AFC", "#4D7FF1", "#FCDD5B", "#9A8AA6") }
     ];
 
     public static ThemePalette Current { get; private set; } = Themes[0];

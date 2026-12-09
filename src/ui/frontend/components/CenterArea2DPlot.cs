@@ -26,6 +26,23 @@ public sealed class CenterArea2DPlot : Border
     private bool showSampleNames = true;
     private SamplePress? samplePress;
     private Avalonia.Media.Imaging.Bitmap? mapImage;
+    // Färbung nach Sample-Art (Kick, Snare ...); die Art wird einmal pro neuer Karte aus dem Namen bestimmt
+    private bool colorByCategory;
+    private Dictionary<FileIdentifier, SampleCategory> categories = new();
+    private readonly StackPanel legendRows = new() { Spacing = 3 };
+    private readonly Border legend;
+
+    // Zweites Merkmal neben der Farbe, damit die Art auch ohne Farbunterscheidung erkennbar ist.
+    // Die Zeichen in der Legende entsprechen den Formen auf der Map.
+    private static readonly (MarkerShape Shape, string Glyph)[] CategoryShapes =
+    [
+        (MarkerShape.FilledCircle, "●"),
+        (MarkerShape.FilledSquare, "■"),
+        (MarkerShape.FilledTriangleUp, "▲"),
+        (MarkerShape.FilledDiamond, "◆"),
+        (MarkerShape.FilledTriangleDown, "▼"),
+        (MarkerShape.FilledCircle, "●")
+    ];
 
     // Deckkraft des eigenen Bildes: kräftig genug zum Erkennen, blass genug, dass die Punkte lesbar bleiben.
     // Durch die übrige Transparenz scheint das Wasser des Fensters (Theme) durch.
@@ -81,13 +98,29 @@ public sealed class CenterArea2DPlot : Border
             IsHitTestVisible = false,
             IsVisible = false
         };
+        legend = new Border
+        {
+            Child = legendRows,
+            Background = ThemeResources.Surface,
+            BorderBrush = ThemeResources.Border,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 8),
+            Margin = new Thickness(12),
+            [ThemedCorners.RadiusProperty] = 6d,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
+            IsHitTestVisible = false,
+            IsVisible = false
+        };
+        // Der Plot bleibt das erste Kind, die Tests greifen über den Index darauf zu
         Child = new Grid
         {
             Children =
             {
                 plot,
                 emptyMessage,
-                dragFeedback
+                dragFeedback,
+                legend
             }
         };
 
@@ -154,11 +187,21 @@ public sealed class CenterArea2DPlot : Border
         }
     }
 
+    public void SetColorByCategory(bool enabled)
+    {
+        if (colorByCategory != enabled)
+        {
+            colorByCategory = enabled;
+            RenderPlot();
+        }
+    }
+
     public void UpdatePlot(
         Dictionary<FileIdentifier, (double x, double y)> scatterPlotData,
         Dictionary<FileIdentifier, (FileIdentifier, double)[]> sortedDistancesPerSample)
     {
         points = scatterPlotData;
+        categories = points.Keys.ToDictionary(sample => sample, SampleCategories.Classify);
         neighbours = sortedDistancesPerSample;
         if (samplePress is { } press && !points.ContainsKey(press.Sample))
         {
@@ -335,13 +378,20 @@ public sealed class CenterArea2DPlot : Border
         if (points.Count > 0)
         {
             var orderedPoints = points.ToArray();
-            var xValues = orderedPoints.Select(item => item.Value.x).ToArray();
-            var yValues = orderedPoints.Select(item => item.Value.y).ToArray();
-            var scatter = plot.Plot.Add.Scatter(xValues, yValues);
-            // Leicht transparent, damit dichte Cluster dunkler wirken als einzelne Punkte
-            scatter.Color = ToPlotColor(ThemeResources.SeaglassColor).WithAlpha(0.8);
-            scatter.MarkerSize = 7;
-            scatter.LineWidth = 0;
+            if (colorByCategory)
+            {
+                AddCategoryScatters(orderedPoints);
+            }
+            else
+            {
+                var xValues = orderedPoints.Select(item => item.Value.x).ToArray();
+                var yValues = orderedPoints.Select(item => item.Value.y).ToArray();
+                var scatter = plot.Plot.Add.Scatter(xValues, yValues);
+                // Leicht transparent, damit dichte Cluster dunkler wirken als einzelne Punkte
+                scatter.Color = ToPlotColor(ThemeResources.SeaglassColor).WithAlpha(0.8);
+                scatter.MarkerSize = 7;
+                scatter.LineWidth = 0;
+            }
 
             if (showSampleNames)
             {
@@ -370,8 +420,70 @@ public sealed class CenterArea2DPlot : Border
             plot.Plot.Axes.AutoScale();
         }
 
+        UpdateLegend();
+
         ApplyTheme();
         plot.Refresh();
+    }
+
+    // Eine Punktwolke pro Art. "Other" zuerst und etwas kleiner, damit die erkannten Arten obenauf liegen.
+    private void AddCategoryScatters(KeyValuePair<FileIdentifier, (double x, double y)>[] orderedPoints)
+    {
+        var groups = orderedPoints
+            .GroupBy(item => categories.GetValueOrDefault(item.Key, SampleCategory.Other))
+            .OrderBy(group => group.Key == SampleCategory.Other ? 0 : 1)
+            .ThenBy(group => group.Key);
+        foreach (var group in groups)
+        {
+            var scatter = plot.Plot.Add.Scatter(
+                group.Select(item => item.Value.x).ToArray(),
+                group.Select(item => item.Value.y).ToArray());
+            scatter.Color = ToPlotColor(ThemeResources.CategoryColor(group.Key)).WithAlpha(0.9);
+            scatter.MarkerShape = CategoryShapes[(int)group.Key].Shape;
+            scatter.MarkerSize = group.Key == SampleCategory.Other ? 6 : 8;
+            scatter.LineWidth = 0;
+        }
+    }
+
+    // Legende mit Form, Name und Anzahl jeder Art, die auf der Map vorkommt. Die Schrift bleibt in den
+    // Textfarben des Themes, nur das Formzeichen trägt die Farbe der Art.
+    private void UpdateLegend()
+    {
+        legendRows.Children.Clear();
+        legend.IsVisible = colorByCategory && points.Count > 0;
+        if (!legend.IsVisible)
+        {
+            return;
+        }
+
+        var counts = categories.Values.GroupBy(category => category).ToDictionary(group => group.Key, group => group.Count());
+        foreach (var category in Enum.GetValues<SampleCategory>())
+        {
+            if (!counts.TryGetValue(category, out var count))
+            {
+                continue;
+            }
+
+            var row = new StackPanel
+            {
+                Orientation = Avalonia.Layout.Orientation.Horizontal,
+                Spacing = 8,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = CategoryShapes[(int)category].Glyph,
+                        FontFamily = new Avalonia.Media.FontFamily("Segoe UI Symbol"),
+                        Foreground = new Avalonia.Media.SolidColorBrush(ThemeResources.CategoryColor(category)),
+                        Width = 14,
+                        TextAlignment = Avalonia.Media.TextAlignment.Center
+                    },
+                    new TextBlock { Text = SampleCategories.DisplayName(category), Foreground = ThemeResources.PrimaryText },
+                    new TextBlock { Text = count.ToString(), Foreground = ThemeResources.SecondaryText }
+                }
+            };
+            legendRows.Children.Add(row);
+        }
     }
 
     private void UpdateVisibleNeighbours()

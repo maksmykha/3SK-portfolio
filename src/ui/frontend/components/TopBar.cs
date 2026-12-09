@@ -21,6 +21,7 @@ public sealed class TopBar : Border
     private readonly Popup settingsPopup;
     private readonly CheckBox playSamplesOnClick = new() { Content = "Play samples on click", IsChecked = true };
     private readonly CheckBox showSampleNames = new() { Content = "Show sample names on map", IsChecked = true };
+    private readonly CheckBox colorByCategory = new() { Content = "Color samples by type", IsChecked = false };
     private readonly Slider previewVolume = new()
     {
         Minimum = 0,
@@ -62,6 +63,7 @@ public sealed class TopBar : Border
     public event Action<bool, bool, int>? PreferencesChanged;
     public event Action? DuplicatesRequested;
     public event Action<string>? ThemeSelected;
+    public event Action<bool>? ColorByCategoryChanged;
     // Bild hinter der Map: Pfad (null = keins gewählt) und ob es angezeigt wird
     public event Action<string?, bool>? MapImageChanged;
     private readonly CheckBox showMapImage = new() { Content = "Show image behind the map" };
@@ -180,6 +182,7 @@ public sealed class TopBar : Border
                         },
                         playSamplesOnClick,
                         showSampleNames,
+                        colorByCategory,
                         volumeControl,
                         themeControl,
                         mapImageControl,
@@ -191,6 +194,9 @@ public sealed class TopBar : Border
         settingsButton.Click += (_, _) => settingsPopup.IsOpen = !settingsPopup.IsOpen;
         playSamplesOnClick.Click += (_, _) => NotifyPreferencesChanged();
         showSampleNames.Click += (_, _) => NotifyPreferencesChanged();
+        ToolTip.SetTip(colorByCategory, "Kick, snare, hats, 808 and percussion get their own color and shape, "
+                                        + "recognised by the file or folder name.");
+        colorByCategory.Click += (_, _) => ColorByCategoryChanged?.Invoke(colorByCategory.IsChecked == true);
         previewVolume.ValueChanged += (_, _) =>
         {
             previewVolumeLabel.Text = $"{previewVolume.Value:0}%";
@@ -455,6 +461,8 @@ public sealed class TopBar : Border
         mapImageName.Text = errorMessage ?? (path is null ? "No image chosen yet." : Path.GetFileName(path));
         mapImageName.Foreground = errorMessage is null ? ThemeResources.SecondaryText : ThemeResources.Danger;
     }
+
+    public void SetColorByCategory(bool enabled) => colorByCategory.IsChecked = enabled;
 
     public void SetTheme(string themeName)
     {

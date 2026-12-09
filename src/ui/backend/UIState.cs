@@ -12,6 +12,9 @@ public sealed class UIState
 
     public bool ShowSampleNames { get; set; } = true;
 
+    // Punkte nach Sample-Art (Kick, Snare ...) einfärben, erkannt am Namen; standardmäßig aus
+    public bool ColorByCategory { get; set; }
+
     public int PreviewVolume { get; set; } = DefaultPreviewVolume;
 
     public Dictionary<string, List<string>> FavoriteGroups { get; set; } = new(StringComparer.Ordinal);

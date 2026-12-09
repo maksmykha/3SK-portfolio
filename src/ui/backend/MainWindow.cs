@@ -61,6 +61,11 @@ public class MainWindow : Window
             state.PreviewVolume = volume;
             Send(new SaveUIState(CaptureState()));
         };
+        mainScreen.ColorByCategoryChanged += enabled =>
+        {
+            state.ColorByCategory = enabled;
+            Send(new SaveUIState(CaptureState()));
+        };
         mainScreen.ThemeSelected += themeName =>
         {
             state.Theme = ThemeResources.Find(themeName).Name;
@@ -537,6 +542,7 @@ public class MainWindow : Window
         state.MaxSampleLengthSeconds = updatedState.MaxSampleLengthSeconds;
         state.PlaySamplesOnClick = updatedState.PlaySamplesOnClick;
         state.ShowSampleNames = updatedState.ShowSampleNames;
+        state.ColorByCategory = updatedState.ColorByCategory;
         state.PreviewVolume = Math.Clamp(updatedState.PreviewVolume, 0, 100);
         state.FavoriteGroups = updatedState.FavoriteGroups ?? new Dictionary<string, List<string>>(StringComparer.Ordinal);
         state.LeftSidebarWidth = ValidWidth(updatedState.LeftSidebarWidth, 260);
@@ -567,6 +573,7 @@ public class MainWindow : Window
             NearestNeighboursCount = state.NearestNeighboursCount,
             PlaySamplesOnClick = state.PlaySamplesOnClick,
             ShowSampleNames = state.ShowSampleNames,
+            ColorByCategory = state.ColorByCategory,
             PreviewVolume = state.PreviewVolume,
             FavoriteGroups = state.FavoriteGroups.ToDictionary(
                 group => group.Key,
