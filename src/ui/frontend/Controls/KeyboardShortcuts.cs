@@ -18,17 +18,17 @@ public enum Shortcut
 // Übersetzt Tasten in Kürzel. Was ein Kürzel bewirkt, entscheidet das Backend (MainWindow).
 public static class KeyboardShortcuts
 {
-    // Für die Übersicht in den Einstellungen
-    public static readonly (string Keys, string Action)[] Descriptions =
+    // Für die Übersicht in den Einstellungen: jede Taste wird als eigenes Kästchen gezeigt
+    public static readonly (string[] Keys, string Action)[] Descriptions =
     [
-        ("→ / ↓", "Next of the nearest neighbours, then back to the start"),
-        ("← / ↑", "Previous neighbour"),
-        ("Enter", "Play the selected sample"),
-        ("Space", "Play or stop the pattern"),
-        ("Esc", "Stop all playback"),
-        ("P", "Show or hide the pattern"),
-        ("F", "Add to or remove from the chosen favorite group"),
-        ("Ctrl+F", "Search for a sample")
+        (["→", "↓"], "Next neighbour, after the last one back to the start"),
+        (["←", "↑"], "Previous neighbour"),
+        (["Enter"], "Play the selected sample"),
+        (["Space"], "Play or stop the pattern"),
+        (["Esc"], "Stop all playback"),
+        (["P"], "Show or hide the pattern"),
+        (["F"], "Add to or remove from the chosen favorite group"),
+        (["Ctrl", "F"], "Search for a sample")
     ];
 
     public static Shortcut? Find(KeyEventArgs args)

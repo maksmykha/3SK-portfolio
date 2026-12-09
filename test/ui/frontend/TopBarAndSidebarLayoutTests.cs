@@ -104,4 +104,31 @@ public sealed class TopBarAndSidebarLayoutTests
         Assert.Equal("Drums", PathInputField.ShortName(folder));
         Assert.Equal("Drums", PathInputField.ShortName(folder + Path.DirectorySeparatorChar));
     }
+
+    [Fact]
+    public Task KeyboardShortcutsAreACollapsedListInTheSettings() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var topBar = new TopBar(new Dictionary<string, List<string>>());
+            var popup = Assert.IsType<Popup>(Assert.IsType<Grid>(topBar.Child).Children[1]);
+            var expander = Assert.Single(popup.GetLogicalDescendants().OfType<Expander>(),
+                item => Equals(item.Header, "Keyboard shortcuts"));
+
+            Assert.False(expander.IsExpanded);
+            var texts = expander.GetLogicalDescendants().OfType<TextBlock>().ToArray();
+            Assert.Contains(texts, text => text.Text == "Next neighbour, after the last one back to the start");
+            // Jede Taste als eigenes Kästchen mit eigener Textfarbe, damit sie in jedem Theme lesbar ist
+            foreach (var key in new[] { "→", "↓", "Ctrl", "F", "Space" })
+            {
+                var keyTexts = texts.Where(text => text.Text == key).ToArray();
+                Assert.NotEmpty(keyTexts);
+                Assert.All(keyTexts, keyText =>
+                {
+                    Assert.NotNull(keyText.Foreground);
+                    Assert.IsType<Border>(keyText.Parent);
+                });
+            }
+            // "F" allein und in Strg+F
+            Assert.Equal(2, texts.Count(text => text.Text == "F"));
+        });
 }

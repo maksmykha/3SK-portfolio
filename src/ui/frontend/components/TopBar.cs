@@ -459,39 +459,69 @@ public sealed class TopBar : Border
         SetFavoriteGroups(favoriteGroups);
     }
 
-    // Übersicht der Tastenkürzel in den Einstellungen
-    private static Control CreateShortcutOverview()
+    // Übersicht der Tastenkürzel, standardmäßig eingeklappt, damit die Einstellungen nicht zu lang werden.
+    // Die Tasten stehen als kleine Kästchen; Segoe UI hat gut lesbare Pfeile (Bahnschrift nicht).
+    private static Expander CreateShortcutOverview()
     {
+        var keyFont = new Avalonia.Media.FontFamily("Segoe UI, sans-serif");
         var list = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("Auto, *"),
             ColumnSpacing = 10,
-            RowSpacing = 2
+            RowSpacing = 6,
+            Margin = new Thickness(0, 4, 0, 0)
         };
         for (var index = 0; index < KeyboardShortcuts.Descriptions.Length; index++)
         {
             var (keys, action) = KeyboardShortcuts.Descriptions[index];
             list.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            var keyText = new TextBlock { Text = keys, FontSize = 12, FontWeight = Avalonia.Media.FontWeight.SemiBold };
+            var keyCaps = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Top };
+            foreach (var key in keys)
+            {
+                keyCaps.Children.Add(new Border
+                {
+                    MinWidth = 22,
+                    Padding = new Thickness(5, 1),
+                    Background = ThemeResources.Raised,
+                    BorderBrush = ThemeResources.ControlBorder,
+                    BorderThickness = new Thickness(1),
+                    [ThemedCorners.RadiusProperty] = 4d,
+                    Child = new TextBlock
+                    {
+                        Text = key,
+                        FontFamily = keyFont,
+                        FontSize = 12,
+                        FontWeight = Avalonia.Media.FontWeight.SemiBold,
+                        Foreground = ThemeResources.PrimaryText,
+                        HorizontalAlignment = HorizontalAlignment.Center
+                    }
+                });
+            }
+
             var actionText = new TextBlock
             {
                 Text = action,
                 FontSize = 12,
                 Foreground = ThemeResources.SecondaryText,
-                TextWrapping = Avalonia.Media.TextWrapping.Wrap
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center
             };
-            Grid.SetRow(keyText, index);
+            Grid.SetRow(keyCaps, index);
             Grid.SetRow(actionText, index);
             Grid.SetColumn(actionText, 1);
-            list.Children.Add(keyText);
+            list.Children.Add(keyCaps);
             list.Children.Add(actionText);
         }
 
-        return new StackPanel
+        var expander = new Expander
         {
-            Spacing = 6,
-            Children = { ThemeResources.SectionTitle("Keyboard shortcuts"), list }
+            Header = "Keyboard shortcuts",
+            IsExpanded = false,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = list
         };
+        AutomationProperties.SetName(expander, "Keyboard shortcuts");
+        return expander;
     }
 
     public void SetPreferences(bool playOnClick, bool showNames, int volume)
