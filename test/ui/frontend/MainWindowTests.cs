@@ -128,8 +128,8 @@ public sealed class MainWindowTests
             var sidebar = new RightSidebar();
             var content = Assert.IsType<StackPanel>(
                 Assert.IsType<ScrollViewer>(sidebar.Child).Content);
-            var groupSelector = Assert.IsType<ComboBox>(content.Children[9]);
-            var addButton = Assert.IsType<Button>(content.Children[10]);
+            var groupSelector = Assert.IsType<ComboBox>(content.Children[10]);
+            var addButton = Assert.IsType<Button>(content.Children[11]);
             var groups = new Dictionary<string, List<string>> { ["Drums"] = new() };
             string? requestedGroup = null;
             sidebar.FavoriteSampleRequested += groupName => requestedGroup = groupName;

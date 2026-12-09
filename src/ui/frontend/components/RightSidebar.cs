@@ -11,6 +11,7 @@ public class RightSidebar : Sidebar
 {
     private readonly TextBlock selectionLabel;
     private readonly TextBlock playbackStatus;
+    private readonly NeighbourList neighbourList = new();
     private readonly ToggleButton playbackButton;
     private readonly Border sampleDragSource;
     private readonly TextBlock dragStatus;
@@ -28,6 +29,7 @@ public class RightSidebar : Sidebar
     private long sampleFileGeneration;
 
     public event Action<bool>? PlaybackRequested;
+    public event Action<FileIdentifier, bool>? NeighbourPlaybackRequested;
     public event Action<string>? FavoriteSampleRequested;
 
     public RightSidebar()
@@ -123,6 +125,7 @@ public class RightSidebar : Sidebar
         {
             TextWrapping = Avalonia.Media.TextWrapping.Wrap
         };
+        neighbourList.PlaybackRequested += (sample, shouldPlay) => NeighbourPlaybackRequested?.Invoke(sample, shouldPlay);
         waveformView = new WaveformView();
         waveformStatus = new TextBlock
         {
@@ -236,6 +239,7 @@ public class RightSidebar : Sidebar
                         Children = { playbackButton }
                     },
                     playbackStatus,
+                    neighbourList,
                     ThemeResources.SectionTitle("File details"),
                     metadataPanel,
                     ThemeResources.SectionTitle("Favorite group"),
@@ -392,10 +396,14 @@ public class RightSidebar : Sidebar
         waveformLength.Text = "Sample length unavailable.";
     }
 
-    public void SetPlaybackState(bool isPlaying, string? message = null)
+    public void SetNeighbours(FileIdentifier? anchor, IReadOnlyList<FileIdentifier> neighbours) =>
+        neighbourList.SetNeighbours(anchor, neighbours);
+
+    public void SetPlaybackState(bool isPlaying, string? message = null, FileIdentifier? playingSample = null)
     {
         playbackButton.IsChecked = isPlaying;
-        // playbackStatus.Text = message ?? (isPlaying ? "Playing sample." : string.Empty);
+        playbackStatus.Text = message ?? string.Empty;
+        neighbourList.SetPlayingSample(isPlaying ? playingSample : null);
     }
 
     public void SetFavoriteGroups(Dictionary<string, List<string>> groups)

@@ -21,6 +21,7 @@ public sealed class CenterArea2DPlot : Border
     private Dictionary<FileIdentifier, (FileIdentifier, double)[]> neighbours = new();
     private FileIdentifier? selectedSample;
     private FileIdentifier? neighbourSample;
+    private FileIdentifier[] visibleNeighbours = [];
     private uint neighbourCount;
     private bool showSampleNames = true;
     private SamplePress? samplePress;
@@ -31,6 +32,7 @@ public sealed class CenterArea2DPlot : Border
     }
 
     public event Action<FileIdentifier, bool>? SampleClicked;
+    public event Action<FileIdentifier?, IReadOnlyList<FileIdentifier>>? NeighboursChanged;
 
     public CenterArea2DPlot(uint neighbourCount)
     {
@@ -101,6 +103,7 @@ public sealed class CenterArea2DPlot : Border
     public void SetNeighbourCount(uint count)
     {
         neighbourCount = count;
+        UpdateVisibleNeighbours();
         RenderPlot();
     }
 
@@ -128,6 +131,7 @@ public sealed class CenterArea2DPlot : Border
             neighbourSample = null;
         }
 
+        UpdateVisibleNeighbours();
         emptyMessage.IsVisible = points.Count == 0;
         RenderPlot(autoScale: true);
     }
@@ -138,6 +142,7 @@ public sealed class CenterArea2DPlot : Border
         if (toggleNeighbourAnchor)
         {
             neighbourSample = Equals(neighbourSample, sample) ? null : sample;
+            UpdateVisibleNeighbours();
         }
 
         RenderPlot();
@@ -305,9 +310,9 @@ public sealed class CenterArea2DPlot : Border
                 plot.Plot.Add.Plottable(new VisiblePointLabels(orderedPoints, ToPlotColor(ThemeResources.MistColor)));
             }
 
-            if (neighbourSample is not null)
+            if (neighbourSample is not null && points.TryGetValue(neighbourSample, out var anchor))
             {
-                DrawNeighbours(neighbourSample);
+                DrawNeighbours(anchor);
             }
 
             if (selectedSample is not null && points.TryGetValue(selectedSample, out var selected))
@@ -331,28 +336,31 @@ public sealed class CenterArea2DPlot : Border
         plot.Refresh();
     }
 
-    private void DrawNeighbours(FileIdentifier sample)
+    private void UpdateVisibleNeighbours()
     {
-        if (neighbourCount == 0 || !neighbours.TryGetValue(sample, out var sorted) || sorted.Length == 0)
-        {
-            return;
-        }
+        visibleNeighbours = neighbourSample is not null && neighbours.TryGetValue(neighbourSample, out var sorted)
+            ? sorted.Take((int)Math.Min(neighbourCount, (uint)sorted.Length))
+                .Select(neighbour => neighbour.Item1)
+                .Where(points.ContainsKey)
+                .ToArray()
+            : [];
+        NeighboursChanged?.Invoke(neighbourSample, visibleNeighbours);
+    }
 
+    private void DrawNeighbours((double x, double y) selected)
+    {
         var beacon = ToPlotColor(ThemeResources.BeaconColor);
-        foreach (var (neighbour, _) in sorted.Take((int)Math.Min(neighbourCount, (uint)sorted.Length)))
+        foreach (var neighbour in visibleNeighbours)
         {
-            if (points.TryGetValue(neighbour, out var location)
-                && points.TryGetValue(sample, out var selected))
-            {
-                var line = plot.Plot.Add.Line(selected.x, selected.y, location.x, location.y);
-                line.LineWidth = 1.5f;
-                line.LineColor = beacon.WithAlpha(0.55);
-                line.MarkerSize = 0;
+            var location = points[neighbour];
+            var line = plot.Plot.Add.Line(selected.x, selected.y, location.x, location.y);
+            line.LineWidth = 1.5f;
+            line.LineColor = beacon.WithAlpha(0.55);
+            line.MarkerSize = 0;
 
-                // Nachbarn bekommen einen Ring, damit man sie auch ohne Linie wiederfindet
-                var ring = plot.Plot.Add.Marker(location.x, location.y, MarkerShape.OpenCircle, 12, beacon);
-                ring.MarkerStyle.LineWidth = 1.5f;
-            }
+            // Nachbarn bekommen einen Ring, damit man sie auch ohne Linie wiederfindet
+            var ring = plot.Plot.Add.Marker(location.x, location.y, MarkerShape.OpenCircle, 12, beacon);
+            ring.MarkerStyle.LineWidth = 1.5f;
         }
     }
 

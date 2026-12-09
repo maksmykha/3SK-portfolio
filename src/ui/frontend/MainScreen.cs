@@ -45,6 +45,7 @@ public sealed class MainScreen : UserControl
     public event Action? DuplicatesRequested;
     public event Action<FileIdentifier, bool>? SampleClicked;
     public event Action<bool>? PlaybackRequested;
+    public event Action<FileIdentifier, bool>? NeighbourPlaybackRequested;
     public event Action<uint>? NeighbourCountChanged;
 
     public uint NearestNeighboursCount => leftSidebar.NearestNeighboursCount;
@@ -78,7 +79,9 @@ public sealed class MainScreen : UserControl
         };
         centerArea.SampleClicked += (sample, isLeftClick) =>
             SampleClicked?.Invoke(sample, isLeftClick);
+        centerArea.NeighboursChanged += rightSidebar.SetNeighbours;
         rightSidebar.PlaybackRequested += shouldPlay => PlaybackRequested?.Invoke(shouldPlay);
+        rightSidebar.NeighbourPlaybackRequested += (sample, shouldPlay) => NeighbourPlaybackRequested?.Invoke(sample, shouldPlay);
         topBar.SearchRequested += query => SearchRequested?.Invoke(query);
         topBar.FavoriteGroupRequested += name => FavoriteGroupRequested?.Invoke(name);
         topBar.FavoriteGroupFilterRequested += groupName =>
@@ -212,8 +215,8 @@ public sealed class MainScreen : UserControl
     public void SetWaveformError(string message) =>
         rightSidebar.SetWaveformError(message);
 
-    public void SetPlaybackState(bool isPlaying, string? message = null) =>
-        rightSidebar.SetPlaybackState(isPlaying, message);
+    public void SetPlaybackState(bool isPlaying, string? message = null, FileIdentifier? playingSample = null) =>
+        rightSidebar.SetPlaybackState(isPlaying, message, playingSample);
 
     public void SetSearchResult(string message) => topBar.SetSearchResult(message);
 

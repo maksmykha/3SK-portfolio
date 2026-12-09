@@ -64,6 +64,17 @@ public class MainWindow : Window
         mainScreen.SampleClicked += (sample, isLeftClick) =>
             SelectSample(sample, toggleNeighbourAnchor: !isLeftClick, playSample: isLeftClick && state.PlaySamplesOnClick);
         mainScreen.PlaybackRequested += SetPlaybackState;
+        mainScreen.NeighbourPlaybackRequested += (sample, shouldPlay) =>
+        {
+            if (shouldPlay)
+            {
+                SelectSample(sample, toggleNeighbourAnchor: false, playSample: true);
+            }
+            else
+            {
+                StopPlayback();
+            }
+        };
         mainScreen.NeighbourCountChanged += ChangeNeighbourCount;
         mainScreen.DuplicatesRequested += ShowDuplicates;
         duplicatesScreen.DeleteRequested += sample =>
@@ -358,7 +369,7 @@ public class MainWindow : Window
         {
             var playbackTask = audioPlayer.Play(sample, state.PreviewVolume);
             var generation = ++playbackGeneration;
-            mainScreen.SetPlaybackState(isPlaying: true);
+            mainScreen.SetPlaybackState(isPlaying: true, playingSample: sample);
             duplicatesScreen.SetPlayingSample(sample);
             _ = ResetPlaybackStateWhenComplete(playbackTask, generation);
         }
