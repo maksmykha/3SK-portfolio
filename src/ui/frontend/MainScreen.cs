@@ -197,9 +197,9 @@ public sealed class MainScreen : UserControl
         centerArea.SetNeighbourCount(count);
     }
 
-    public void SetSelectedSample(FileIdentifier? sample, bool setNeighbourAnchor)
+    public void SetSelectedSample(FileIdentifier? sample, bool toggleNeighbourAnchor)
     {
-        centerArea.SetSelectedSample(sample, setNeighbourAnchor);
+        centerArea.SetSelectedSample(sample, toggleNeighbourAnchor);
         rightSidebar.SetSelectedSample(sample);
     }
 

@@ -132,12 +132,12 @@ public sealed class CenterArea2DPlot : Border
         RenderPlot(autoScale: true);
     }
 
-    public void SetSelectedSample(FileIdentifier? sample, bool setNeighbourAnchor)
+    public void SetSelectedSample(FileIdentifier? sample, bool toggleNeighbourAnchor)
     {
         selectedSample = sample;
-        if (setNeighbourAnchor)
+        if (toggleNeighbourAnchor)
         {
-            neighbourSample = sample;
+            neighbourSample = Equals(neighbourSample, sample) ? null : sample;
         }
 
         RenderPlot();

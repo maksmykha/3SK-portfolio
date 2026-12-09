@@ -62,7 +62,7 @@ public class MainWindow : Window
             Send(new SaveUIState(CaptureState()));
         };
         mainScreen.SampleClicked += (sample, isLeftClick) =>
-            SelectSample(sample, setNeighbourAnchor: !isLeftClick, playSample: isLeftClick && state.PlaySamplesOnClick);
+            SelectSample(sample, toggleNeighbourAnchor: !isLeftClick, playSample: isLeftClick && state.PlaySamplesOnClick);
         mainScreen.PlaybackRequested += SetPlaybackState;
         mainScreen.NeighbourCountChanged += ChangeNeighbourCount;
         mainScreen.DuplicatesRequested += ShowDuplicates;
@@ -251,15 +251,15 @@ public class MainWindow : Window
             return;
         }
 
-        SelectSample(match, setNeighbourAnchor: false);
+        SelectSample(match, toggleNeighbourAnchor: false);
         mainScreen.SetSearchResult("Sample selected.");
     }
 
-    private void SelectSample(FileIdentifier? sample, bool setNeighbourAnchor, bool playSample = false)
+    private void SelectSample(FileIdentifier? sample, bool toggleNeighbourAnchor, bool playSample = false)
     {
         StopPlayback();
         selectedSample = sample;
-        mainScreen.SetSelectedSample(sample, setNeighbourAnchor);
+        mainScreen.SetSelectedSample(sample, toggleNeighbourAnchor);
         var generation = ++sampleDetailsGeneration;
         if (sample is not null)
         {
