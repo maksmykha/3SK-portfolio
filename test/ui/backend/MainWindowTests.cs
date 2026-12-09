@@ -169,7 +169,7 @@ public sealed class MainWindowTests
                 Assert.False(uiToDataControl.Reader.TryRead(out _));
                 Assert.Equal(5u, savedState.NearestNeighboursCount);
                 Assert.Empty(savedState.FavoriteGroups);
-                Assert.Equal(FeatureTemplate.AnalysisQueue.Length, savedState.VisualisationWeights.FeatureWeights.Count);
+                Assert.Equal(FeatureTemplate.AnalysisQueue.Count, savedState.VisualisationWeights.FeatureWeights.Count);
                 Assert.All(savedState.VisualisationWeights.FeatureWeights.Values, weight => Assert.Equal(1d, weight));
             }
             finally

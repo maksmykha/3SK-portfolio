@@ -58,7 +58,9 @@ public sealed class RightSidebarPlaybackTests
         AvaloniaTestSession.Dispatch(() =>
         {
             var sidebar = new RightSidebar();
-            sidebar.SetSelectedSample(new FileIdentifier { FullPath = @"C:\samples\kick.wav" });
+            var sampleRoot = Path.Combine(Path.GetTempPath(), "samples");
+            var samplePath = Path.Combine(sampleRoot, "kick.wav");
+            sidebar.SetSelectedSample(new FileIdentifier { FullPath = samplePath });
 
             var content = Assert.IsType<StackPanel>(
                 Assert.IsType<ScrollViewer>(sidebar.Child).Content);
@@ -71,15 +73,15 @@ public sealed class RightSidebarPlaybackTests
             Assert.Equal("Loading metadata...", Assert.IsType<TextBlock>(metadataPanel.Children[6]).Text);
 
             sidebar.SetSampleMetadata(new SampleMetadata(
-                @"C:\samples\kick.wav",
+                samplePath,
                 2048,
                 new DateTime(2026, 12, 7, 8, 0, 0, DateTimeKind.Utc)));
 
             // Ohne bekannten Sample-Ordner der volle Pfad, mit Ordner nur der Teil darunter
-            Assert.Equal(@"C:\samples\kick.wav", metadataPath.Text);
+            Assert.Equal(samplePath, metadataPath.Text);
             Assert.True(copyPath.IsEnabled);
-            Assert.Equal(@"C:\samples\kick.wav", ToolTip.GetTip(metadataPath));
-            sidebar.SetSampleRoot(@"C:\samples");
+            Assert.Equal(samplePath, ToolTip.GetTip(metadataPath));
+            sidebar.SetSampleRoot(sampleRoot);
             Assert.Equal("kick.wav", metadataPath.Text);
             Assert.Equal($"{2048:N0} bytes", Assert.IsType<TextBlock>(metadataPanel.Children[3]).Text);
             Assert.Equal(

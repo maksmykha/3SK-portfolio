@@ -6,7 +6,7 @@ using Avalonia.Threading;
 
 namespace _3SK.UI;
 
-public class MainWindow : Window
+public partial class MainWindow : Window
 {
     private readonly ChannelWriter<IUI2DataControl> ui2datacontrol;
     private readonly ChannelReader<IDataControl2UI> datacontrol2ui;
@@ -28,7 +28,7 @@ public class MainWindow : Window
     private FileIdentifier? selectedSample;
     private string? activeFavoriteGroup;
     private long playbackGeneration;
-    private long sampleDetailsGeneration;
+    private readonly SampleDetailsLoader sampleDetails;
 
     // Die erste Karte wird automatisch angefordert, sobald ein Ordner fertig geladen ist und die gespeicherten
     // Wichtungen da sind, damit nach dem Start nicht erst "Update visualization" gedrückt werden muss.
@@ -43,14 +43,8 @@ public class MainWindow : Window
         ui2datacontrol = _ui2datacontrol;
         datacontrol2ui = _datacontrol2ui;
 
-        Title = "SimpleSampleSeaKing";
-        Background = ThemeResources.Water;
-        Foreground = ThemeResources.PrimaryText;
-        MinWidth = 900;
-        MinHeight = 600;
-        WindowState = WindowState.Maximized;
-
-        mainScreen = new MainScreen(state);
+        mainScreen = CreateMainScreen();
+        sampleDetails = new SampleDetailsLoader(mainScreen);
         mainScreen.SampleRootChanged += UpdateSampleRoot;
         mainScreen.PlotUpdateRequested += RequestPlotUpdate;
         mainScreen.WeightsChanged += weights => state.VisualisationWeights = weights;
@@ -398,83 +392,11 @@ public class MainWindow : Window
         StopPlayback();
         selectedSample = sample;
         mainScreen.SetSelectedSample(sample, toggleNeighbourAnchor);
-        var generation = ++sampleDetailsGeneration;
-        if (sample is not null)
-        {
-            _ = LoadSampleMetadataAsync(sample.FullPath, generation);
-            _ = LoadWaveformAsync(sample.FullPath, generation);
-        }
+        sampleDetails.Load(sample);
 
         if (playSample && sample is not null)
         {
             StartPlayback(sample);
-        }
-    }
-
-    private async Task LoadSampleMetadataAsync(string path, long generation)
-    {
-        try
-        {
-            var metadata = await Task.Run(() =>
-            {
-                var file = new FileInfo(path);
-                file.Refresh();
-                return file.Exists
-                    ? new SampleMetadata(file.FullName, file.Length, file.LastWriteTimeUtc)
-                    : null;
-            }).ConfigureAwait(false);
-
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (generation == sampleDetailsGeneration)
-                {
-                    mainScreen.SetSampleMetadata(metadata);
-                }
-            });
-        }
-        catch (Exception exception) when (
-            exception is IOException
-            or UnauthorizedAccessException
-            or ArgumentException
-            or NotSupportedException)
-        {
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (generation == sampleDetailsGeneration)
-                {
-                    mainScreen.SetSampleMetadata(null, exception.Message);
-                }
-            });
-        }
-    }
-
-    private async Task LoadWaveformAsync(string path, long generation)
-    {
-        try
-        {
-            var waveform = await Task.Run(() => WaveformReader.Read(path)).ConfigureAwait(false);
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (generation == sampleDetailsGeneration)
-                {
-                    mainScreen.SetWaveform(waveform.Amplitudes, waveform.Duration);
-                }
-            });
-        }
-        catch (Exception exception) when (
-            exception is IOException
-            or InvalidDataException
-            or UnauthorizedAccessException
-            or NotSupportedException
-            or ArgumentException)
-        {
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (generation == sampleDetailsGeneration)
-                {
-                    mainScreen.SetWaveformError(exception.Message);
-                }
-            });
         }
     }
 

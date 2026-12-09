@@ -2,12 +2,38 @@
     Das wäre die zugehörige Klasse zum Testen der Klasse Analysis
 */
 using _3SK.ANALYSIS;
+using _3SK.DATA_CONTROL;
+using NAudio.Wave;
 using Xunit;
 
 namespace TESTS._3SK.ANALYSIS;
 
 public sealed class AnalysisTests
 {
+    [Fact]
+    public void FileAnalysisReturnsTheConfiguredFeaturesInOrder()
+    {
+        const int sampleRate = 44100;
+        var path = Path.Combine(Path.GetTempPath(), $"3sk-analysis-{Guid.NewGuid():N}.wav");
+        try
+        {
+            var samples = Sine(440, 2, sampleRate).ResultValues.Select(value => (float)value).ToArray();
+            using (var writer = new WaveFileWriter(path, WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, 1)))
+            {
+                writer.WriteSamples(samples, 0, samples.Length);
+            }
+
+            var result = FileAnalysis.AnalyzeFile(new FileIdentifier { FullPath = path }).Result;
+
+            Assert.Equal(FeatureTemplate.AnalysisQueue.Select(step => step.Feature), result.Keys);
+            Assert.InRange(result[IAudioFeature.Enum.DominantPitchDetection][0], 439.9, 440.1);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static FeatureResult Sine(double hz, double seconds, uint sampleRate)
     {
         var samples = new double[(int)(seconds * sampleRate)];

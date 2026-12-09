@@ -191,7 +191,7 @@ public class LeftSidebar : Sidebar
     {
         featureList.Children.Clear();
         var featureNames = FeatureTemplate.AnalysisQueue
-            .Select(entry => entry.Item1.ToString())
+            .Select(entry => entry.Feature.ToString())
             .Concat(weights.Keys)
             .Distinct(StringComparer.Ordinal);
         foreach (var featureName in featureNames)

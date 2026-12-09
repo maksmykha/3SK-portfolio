@@ -268,7 +268,7 @@ public sealed class MainWindowTests
                 var input = Assert.Single(sidebarControls.OfType<NumericUpDown>());
                 input.Text = "42";
                 var features = sidebarControls.OfType<FeatureControl>().ToArray();
-                Assert.Equal(FeatureTemplate.AnalysisQueue.Length, features.Length);
+                Assert.Equal(FeatureTemplate.AnalysisQueue.Count, features.Length);
                 Assert.All(features, feature => Assert.Equal(1d, feature.Weight));
                 var amplitude = Assert.Single(features,
                     feature => feature.FeatureName == nameof(AmplitudeProfileDiscretization));

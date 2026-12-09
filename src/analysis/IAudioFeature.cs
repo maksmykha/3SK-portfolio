@@ -26,32 +26,21 @@ public interface IAudioFeature
         NumericTransientAssessment,
     }
 
-    // returns the 'Analyze' method of the feature specified by the enum
-    public static Func<FeatureResult, IFeatureParameter, FeatureResult> GetImplementationOf(IAudioFeature.Enum enum_value) => enum_value switch
+    public static Func<FeatureResult, IFeatureParameter, FeatureResult> GetImplementationOf(Enum feature) =>
+        GetDefinitionOf(feature).Analyze;
+
+    public static Enum GetInputOf(Enum feature) => GetDefinitionOf(feature).Input;
+
+    internal static (Enum Input, Func<FeatureResult, IFeatureParameter, FeatureResult> Analyze) GetDefinitionOf(Enum feature) => feature switch
     {
-
-        Enum.ShortTimeFourierTransform       => ShortTimeFourierTransform.Analyze,
-        Enum.DiscreteWaveletTransform        => DiscreteWaveletTransform.Analyze,
-        Enum.AmplitudeProfileDiscretization  => AmplitudeProfileDiscretization.Analyze,
-
-        Enum.DominantPitchDetection          => DominantPitchDetection.Analyze,
-        Enum.NumericTransientAssessment      => NumericTransientAssessment.Analyze,
-
-        _ => throw new ArgumentOutOfRangeException(nameof(enum_value))
+        Enum.ShortTimeFourierTransform => Describe<ShortTimeFourierTransform>(),
+        Enum.DiscreteWaveletTransform => Describe<DiscreteWaveletTransform>(),
+        Enum.AmplitudeProfileDiscretization => Describe<AmplitudeProfileDiscretization>(),
+        Enum.DominantPitchDetection => Describe<DominantPitchDetection>(),
+        Enum.NumericTransientAssessment => Describe<NumericTransientAssessment>(),
+        _ => throw new ArgumentOutOfRangeException(nameof(feature))
     };
 
-    // returns the feature (that returns the result (the feature (specified by the enum) requires))
-    // identifies which feature result is needed in order for the specified feature to work
-    public static IAudioFeature.Enum GetInputOf(IAudioFeature.Enum enum_value) => enum_value switch
-    {
-
-        Enum.ShortTimeFourierTransform       => ShortTimeFourierTransform.GetInput(),
-        Enum.DiscreteWaveletTransform        => DiscreteWaveletTransform.GetInput(),
-        Enum.AmplitudeProfileDiscretization  => AmplitudeProfileDiscretization.GetInput(),
-
-        Enum.DominantPitchDetection          => DominantPitchDetection.GetInput(),
-        Enum.NumericTransientAssessment      => NumericTransientAssessment.GetInput(),
-
-        _ => throw new ArgumentOutOfRangeException(nameof(enum_value))
-    };
+    private static (Enum Input, Func<FeatureResult, IFeatureParameter, FeatureResult> Analyze) Describe<T>()
+        where T : IAudioFeature => (T.GetInput(), T.Analyze);
 }
