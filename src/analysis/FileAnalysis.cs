@@ -1,10 +1,12 @@
+using _3SK.DATA_CONTROL;
+
 namespace _3SK.ANALYSIS;
 
 // a file analysis thread can be started using this class
 
 public static class FileAnalysis
 {
-    public static FeatureTemplate AnalyzeFilePSEUDOCODE(/*FileIdentifier file */)
+    public static FeatureTemplate AnalyzeFile(FileIdentifier file)
     {
         // step 1 - create a new empty template
 
