@@ -8,30 +8,29 @@ public class FeatureTemplate
 
         (IAudioFeature.Enum.ShortTimeFourierTransform, 
          new ShortTimeFourierTransform.Parameter(){
-            TemporalResolution = 5,
-            FrequencyResolution = 30
+            TemporalResolution = 16,
+            FrequencyResolution = 32
          }),
 
         (IAudioFeature.Enum.DiscreteWaveletTransform,
          new DiscreteWaveletTransform.Parameter(){
-             SegmentResolution = 42,
-             AveragedSegmentsCount = 0
-
+            SegmentResolution = 8,
+            AveragedSegmentsCount = 0
          }),
 
         (IAudioFeature.Enum.AmplitudeProfileDiscretization,
          new AmplitudeProfileDiscretization.Parameter(){
-             TemporalResolution = 42
+            TemporalResolution = 64
          }),
 
         (IAudioFeature.Enum.DominantPitchDetection,
          new DominantPitchDetection.Parameter{
-            NumberOfDominantPitches = 3
+            NumberOfDominantPitches = 7
          }),
 
         (IAudioFeature.Enum.NumericTransientAssessment,
          new NumericTransientAssessment.Parameter{
-             ApproximationDegree = 42
+            ApproximationDegree = 8
          }),
 
     ];
