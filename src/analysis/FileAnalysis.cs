@@ -6,7 +6,7 @@ public static class FileAnalysis
 {
     public static FeatureTemplate AnalyzeFile(FileIdentifier file)
     {
-        var (rawAudioData, sampleRate) = WavFileReader.Read(file.FullPath);
+        var (rawAudioData, sampleRate) = FileReader.ReadRawAudioData(file, WavFileReader.MaxDuration);
 
         // Ohne Audiodaten lassen sich keine Features berechnen (z. B. leere oder abgeschnittene Datei)
         if (rawAudioData.Length == 0)

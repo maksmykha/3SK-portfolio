@@ -2,6 +2,7 @@
     Das wäre die zugehörige Klasse zum Testen der Klasse DataControl
 */
 using System.Threading.Channels;
+using _3SK.ANALYSIS;
 using _3SK.CONTRACTS;
 using _3SK.DATA_CONTROL;
 using Xunit;
@@ -403,6 +404,58 @@ public sealed class DataControlTests
         finally
         {
             folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task TeamAnalysisIsPersistedAndReachesThePlot()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        var folder = Directory.CreateTempSubdirectory("3sk-team-analysis-");
+        var root = new FolderPath { Path = folder.FullName };
+        var dataDirectory = Path.Combine(folder.FullName, "3sk-data");
+        var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+        var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+        var toAnalysis = Channel.CreateUnbounded<AnalyseFileRequest>();
+        var fromAnalysis = Channel.CreateUnbounded<IAnalysis2DataControl>();
+        var dataControl = new DataControl(fromUi.Reader, toUi.Writer, toAnalysis.Writer, dataDirectory, fromAnalysis.Reader);
+        var dataControlTask = dataControl.Run(token);
+        var workerTask = AnalysisWorker.Run(toAnalysis.Reader, fromAnalysis.Writer, token);
+
+        try
+        {
+            await File.WriteAllBytesAsync(Path.Combine(root.Path, "sample.wav"), SilentWav(0.5), token);
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(root), token);
+            await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1), token);
+
+            var plot = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+            Assert.Equal("sample.wav", Assert.Single(plot.ScatterPlotData.Keys).FileName);
+
+            fromUi.Writer.Complete();
+            await Task.WhenAll(dataControlTask, workerTask);
+
+            var library = PersistentData.LoadOrCreate(PersistentData.FileFor(dataDirectory, root));
+            Assert.Equal(DataControl.CurrentAnalysisVersion, library.AnalysisVersion);
+            var features = Assert.Single(library.AnalysisResults).Value;
+            Assert.Equal(FeatureTemplate.AnalysisQueue.Count, features.Count);
+            foreach (var (feature, parameter) in FeatureTemplate.AnalysisQueue)
+            {
+                Assert.Equal(parameter.GetResultDimension(), (uint)features[feature.ToString()].Length);
+            }
+        }
+        finally
+        {
+            fromUi.Writer.TryComplete();
+            try
+            {
+                await Task.WhenAll(dataControlTask, workerTask);
+            }
+            finally
+            {
+                folder.Delete(recursive: true);
+            }
         }
     }
 

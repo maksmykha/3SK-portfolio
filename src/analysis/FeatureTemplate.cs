@@ -8,15 +8,15 @@ public class FeatureTemplate
     public static IReadOnlyList<(IAudioFeature.Enum Feature, IFeatureParameter Parameter)> AnalysisQueue { get; } =
         Array.AsReadOnly<(IAudioFeature.Enum, IFeatureParameter)>([
             (IAudioFeature.Enum.ShortTimeFourierTransform,
-                new ShortTimeFourierTransform.Parameter { TemporalResolution = 5, FrequencyResolution = 30 }),
+                new ShortTimeFourierTransform.Parameter { TemporalResolution = 16, FrequencyResolution = 32 }),
             (IAudioFeature.Enum.DiscreteWaveletTransform,
-                new DiscreteWaveletTransform.Parameter { SegmentResolution = 13, AveragedSegmentsCount = 17 }),
+                new DiscreteWaveletTransform.Parameter { SegmentResolution = 8, AveragedSegmentsCount = 1 }),
             (IAudioFeature.Enum.AmplitudeProfileDiscretization,
-                new AmplitudeProfileDiscretization.Parameter { TemporalResolution = 42 }),
+                new AmplitudeProfileDiscretization.Parameter { TemporalResolution = 64 }),
             (IAudioFeature.Enum.DominantPitchDetection,
-                new DominantPitchDetection.Parameter { NumberOfDominantPitches = 3 }),
+                new DominantPitchDetection.Parameter { NumberOfDominantPitches = 7 }),
             (IAudioFeature.Enum.NumericTransientAssessment,
-                new NumericTransientAssessment.Parameter { DummyParamNTA = 42 })
+                new NumericTransientAssessment.Parameter { ApproximationDegree = 8 })
         ]);
 
     private readonly Dictionary<IAudioFeature.Enum, FeatureResult> temporaryResults = [];

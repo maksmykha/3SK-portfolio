@@ -13,28 +13,37 @@ public class AmplitudeProfileDiscretization : IAudioFeature
         {
             throw new ArgumentException($"The provided parameter are of type {parameter.GetType()} and not {typeof(Parameter)} as required");
         }
-        
-        // Vorläufige einfache Umsetzung, bis die Analyse ihre eigene liefert:
-        // Lautstärkeverlauf als RMS (Effektivwert) pro Zeitabschnitt
-        var rawData = input.ResultValues;
-        var segmentCount = (int)parameter.GetResultDimension();
-        var profile = new double[segmentCount];
 
-        for (var segment = 0; segment < segmentCount; segment++)
+        var myParameter = (Parameter)parameter;
+        uint resultDimension = myParameter.GetResultDimension();
+        if(resultDimension > Array.MaxLength)
         {
-            var start = (int)((long)segment * rawData.Length / segmentCount);
-            var end = (int)((long)(segment + 1) * rawData.Length / segmentCount);
-            if (end <= start)
+            throw new ArgumentOutOfRangeException(nameof(parameter), "The requested result is too large to represent as an array.");
+        }
+
+        var rawData = input.ResultValues;
+        int temporalResolution = (int)resultDimension;
+        int samplesPerSegment = rawData.Length / temporalResolution;
+        int segmentsWithExtraSample = rawData.Length % temporalResolution;
+        var resultValues = new double[temporalResolution];
+        int sampleOffset = 0;
+
+        for(int segmentIndex = 0; segmentIndex < temporalResolution; segmentIndex++)
+        {
+            int sampleCount = samplesPerSegment + (segmentIndex < segmentsWithExtraSample ? 1 : 0);
+            if(sampleCount == 0)
             {
                 continue;
             }
 
-            var sumOfSquares = 0.0;
-            for (var i = start; i < end; i++)
+            double absoluteValueSum = 0;
+            for(int sampleIndex = sampleOffset; sampleIndex < sampleOffset + sampleCount; sampleIndex++)
             {
-                sumOfSquares += rawData[i] * rawData[i];
+                absoluteValueSum += Math.Abs(rawData[sampleIndex]);
             }
-            profile[segment] = Math.Sqrt(sumOfSquares / (end - start));
+
+            resultValues[segmentIndex] = absoluteValueSum / sampleCount;
+            sampleOffset += sampleCount;
         }
 
         return new FeatureResult()
@@ -43,7 +52,7 @@ public class AmplitudeProfileDiscretization : IAudioFeature
 
             CreatedWithParameters = parameter,
 
-            ResultValues = profile,
+            ResultValues = resultValues,
         };
     }
 

@@ -1,3 +1,5 @@
+using MathNet.Numerics.LinearAlgebra.Double;
+
 namespace _3SK.ANALYSIS;
 
 public class NumericTransientAssessment : IAudioFeature
@@ -13,23 +15,35 @@ public class NumericTransientAssessment : IAudioFeature
         {
             throw new ArgumentException($"The provided parameter are of type {parameter.GetType()} and not {typeof(Parameter)} as required");
         }
-        
-        // Vorläufige einfache Umsetzung, bis die Analyse ihre eigene liefert. Aus dem Lautstärkeverlauf (APD):
-        // [0] wo die lauteste Stelle liegt (0 = am Anfang, 1 = am Ende), also wie schnell der Anschlag ist
-        // [1] wie stark die Spitze den Durchschnitt überragt (Crest-Faktor), hoch bei perkussiven Sounds
-        // [2] welcher Anteil nach der Spitze noch mindestens halb so laut ist, also wie lang der Sound ausklingt
-        var profile = input.ResultValues;
-        var result = new double[parameter.GetResultDimension()];
 
-        var peak = profile.Length == 0 ? 0 : profile.Max();
-        if (peak > 0)
+        var myParameter = (Parameter)parameter;
+        uint resultDimension = myParameter.GetResultDimension();
+        if(resultDimension > (uint)Array.MaxLength)
         {
-            var peakIndex = Array.IndexOf(profile, peak);
-            var afterPeak = profile.Length - peakIndex - 1;
+            throw new ArgumentOutOfRangeException(nameof(parameter), "The requested result is too large to represent as an array.");
+        }
 
-            result[0] = profile.Length > 1 ? peakIndex / (double)(profile.Length - 1) : 0;
-            result[1] = peak / profile.Average();
-            result[2] = afterPeak > 0 ? profile.Skip(peakIndex + 1).Count(value => value >= peak / 2) / (double)afterPeak : 0;
+        var amplitudeProfile = input.ResultValues;
+        var resultValues = new double[(int)resultDimension];
+        int fittedCoefficientCount = Math.Min(amplitudeProfile.Length, resultValues.Length);
+        if(fittedCoefficientCount > 0)
+        {
+            var designMatrix = DenseMatrix.Create(amplitudeProfile.Length, fittedCoefficientCount, 0);
+            for(int pointIndex = 0; pointIndex < amplitudeProfile.Length; pointIndex++)
+            {
+                double x = amplitudeProfile.Length == 1
+                    ? 0
+                    : -1 + 2.0 * pointIndex / (amplitudeProfile.Length - 1);
+                designMatrix[pointIndex, 0] = 1;
+                for(int coefficientIndex = 1; coefficientIndex < fittedCoefficientCount; coefficientIndex++)
+                {
+                    designMatrix[pointIndex, coefficientIndex] =
+                        designMatrix[pointIndex, coefficientIndex - 1] * x;
+                }
+            }
+
+            var coefficients = designMatrix.QR().Solve(DenseVector.OfArray(amplitudeProfile));
+            Array.Copy(coefficients.ToArray(), resultValues, fittedCoefficientCount);
         }
 
         return new FeatureResult()
@@ -38,7 +52,7 @@ public class NumericTransientAssessment : IAudioFeature
 
             CreatedWithParameters = parameter,
 
-            ResultValues = result,
+            ResultValues = resultValues,
         };
     }
 
@@ -48,14 +62,19 @@ public class NumericTransientAssessment : IAudioFeature
 
     public class Parameter : IFeatureParameter
     {
-        // parameters this feature needs can be defined here and like this:
-
-        public required int DummyParamNTA {get; init;}
+        public required uint ApproximationDegree
+        {
+            get;
+            init
+            {
+                ArgumentOutOfRangeException.ThrowIfZero(value);
+                field = value;
+            }
+        }
 
         public IAudioFeature.Enum GetFeature() => GetIdentity();
 
 
-        // Anschlagposition, Crest-Faktor, Ausklinganteil (siehe Analyze)
-        public uint GetResultDimension() => 3;
+        public uint GetResultDimension() => ApproximationDegree;
     }
 }

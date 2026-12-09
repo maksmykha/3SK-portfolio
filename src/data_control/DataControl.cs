@@ -26,8 +26,8 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
     // Version der Analyse. Ändert sie sich, werden gespeicherte Ergebnisse verworfen und alle Samples neu analysiert.
     // TODO: Mit dem Analyse-Team klären, woher die Version kommt (z. B. Versionsnummer oder Hash der AnalysisQueue im FeatureTemplate)
-    // 3: STFT und Dominant Pitch Detection rechnen mit Zero-Padding auf Zweierpotenzen (schneller, feineres Frequenzraster)
-    public const string CurrentAnalysisVersion = "3";
+    // 4: Analyseverfahren und Feature-Dimensionen aus analysis_draft.
+    public const string CurrentAnalysisVersion = "4";
 
     // Globale Einstellungen (zuletzt gewählter Ordner, UIState)
     private Settings settings = new() { SettingsFile = Settings.FileIn(dataDirectory ?? DefaultDataDirectory) };

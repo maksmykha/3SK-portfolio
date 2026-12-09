@@ -1,7 +1,8 @@
+using System.Numerics;
+using MathNet.Numerics.IntegralTransforms;
 namespace _3SK.ANALYSIS;
 
-// Grundlage ist der Entwurf von analysis_draft. Fertiggestellt, damit 3SK mit echten Daten ausprobiert werden kann:
-// Ergebnis wird zurückgegeben, leere Frequenzbänder ergeben 0 statt NaN, Indizes beziehen sich auf das ungekürzte Spektrum.
+
 public class ShortTimeFourierTransform : IAudioFeature
 {
     public static FeatureResult Analyze(FeatureResult input, IFeatureParameter parameter)
@@ -16,89 +17,112 @@ public class ShortTimeFourierTransform : IAudioFeature
             throw new ArgumentException($"The provided parameter are of type {parameter.GetType()} and not {typeof(Parameter)} as required");
         }
 
-        var rawData = input.ResultValues;
-
-        uint sampleRate = ((RawAudioMetaDataParameters)input.CreatedWithParameters).SampleRate;
-
-        var myParameter = (Parameter)parameter;
-
-        var bins_per_segment = new double[myParameter.TemporalResolution][];
-
-        // split rawData into TemporalResolution snippets of equal length (dividing issues may be ignored)
-        for (int timeSegmentIdx = 0; timeSegmentIdx < myParameter.TemporalResolution; timeSegmentIdx++)
+        if(input.CreatedWithParameters is not RawAudioMetaDataParameters audioMetadata)
         {
-            int idxSegmentStart = (int)((long)timeSegmentIdx * rawData.Length / myParameter.TemporalResolution);
-            int idxSegmentEnd   = (int)((long)(timeSegmentIdx + 1) * rawData.Length / myParameter.TemporalResolution);
-            // Span statt Kopie, MagnitudeSpectrum kopiert die Werte ohnehin in seinen eigenen Puffer
-            ReadOnlySpan<double> segment = rawData.AsSpan(idxSegmentStart, idxSegmentEnd - idxSegmentStart);
+            throw new ArgumentException($"The provided input metadata are of type {input.CreatedWithParameters.GetType()} and not {typeof(RawAudioMetaDataParameters)} as required");
+        }
 
-            var bins = new double[myParameter.FrequencyResolution];
-            bins_per_segment[timeSegmentIdx] = bins;
+        uint sampleRate = audioMetadata.SampleRate;
+        ArgumentOutOfRangeException.ThrowIfZero(sampleRate);
 
-            // skip the segment if it is empty
-            if(segment.Length <= 1)
+        var rawData = input.ResultValues;
+        var myParameter = (Parameter)parameter;
+        ulong resultDimension = (ulong)myParameter.TemporalResolution * myParameter.FrequencyResolution;
+        if(resultDimension > (ulong)Array.MaxLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(parameter), "The requested result is too large to represent as an array.");
+        }
+
+        int temporalResolution = (int)myParameter.TemporalResolution;
+        int frequencyResolution = (int)myParameter.FrequencyResolution;
+        var resultValues = new double[(int)resultDimension];
+        int segmentLengthBase = rawData.Length / temporalResolution;
+        int remainder = rawData.Length % temporalResolution;
+        int segmentStart = 0;
+
+        for(int timeSegmentIdx = 0; timeSegmentIdx < temporalResolution; timeSegmentIdx++)
+        {
+            int segmentLength = segmentLengthBase + (timeSegmentIdx < remainder ? 1 : 0);
+            if(segmentLength > 0)
+            {
+                var frequencies = new Complex[segmentLength];
+                for(int sampleIdx = 0; sampleIdx < segmentLength; sampleIdx++)
+                {
+                    frequencies[sampleIdx] = new Complex(rawData[segmentStart + sampleIdx], 0);
+                }
+
+                Fourier.Forward(frequencies, FourierOptions.AsymmetricScaling);
+                var bins = resultValues.AsSpan(timeSegmentIdx * frequencyResolution, frequencyResolution);
+                AddAudibleCoefficientsToBins(frequencies, sampleRate, bins, myParameter.FrequencyResolution);
+
+                for(int binIdx = 0; binIdx < frequencyResolution; binIdx++)
+                {
+                    bins[binIdx] /= MelScaleHandler.HzSizeOfMelBin((uint)binIdx, myParameter.FrequencyResolution);
+                }
+            }
+
+            segmentStart += segmentLength;
+        }
+
+        return new FeatureResult()
+        {
+            ResultOfFeature = IAudioFeature.Enum.ShortTimeFourierTransform,
+            CreatedWithParameters = parameter,
+            ResultValues = resultValues,
+        };
+    }
+
+    private static void AddAudibleCoefficientsToBins(
+        Complex[] frequencies,
+        uint sampleRate,
+        Span<double> bins,
+        uint frequencyResolution)
+    {
+        int sampleCount = frequencies.Length;
+        int highestPositiveHarmonic = sampleCount / 2;
+
+        for(int harmonic = 1; harmonic <= highestPositiveHarmonic; harmonic++)
+        {
+            double frequencyHz = harmonic * (double)sampleRate / sampleCount;
+            if(frequencyHz < AudioKnowledge.MinAudibleHz || frequencyHz > AudioKnowledge.MaxAudibleHz)
             {
                 continue;
             }
 
-            // convert the samples to frequencies (magnitudes only), see MagnitudeSpectrum for why the
-            // segment is zero-padded to a power of two
-            using var spectrum = MagnitudeSpectrum.Of(segment);
-            var magnitudes = spectrum.Magnitudes;
+            bool isNyquist = sampleCount % 2 == 0 && harmonic == sampleCount / 2;
+            Complex fftValue = frequencies[harmonic];
+            double cosineCoefficient = isNyquist
+                ? fftValue.Real / sampleCount
+                : 2 * fftValue.Real / sampleCount;
+            double sineCoefficient = isNyquist
+                ? 0
+                : -2 * fftValue.Imaginary / sampleCount;
 
-            // length of the zero-padded segment in seconds, it determines the frequency of each bin
-            double fftLengthSec = spectrum.FftLength / (double)sampleRate;
+            int binIdx = FindMelBin(frequencyHz, frequencyResolution);
+            bins[binIdx] += Math.Abs(cosineCoefficient) + Math.Abs(sineCoefficient);
+        }
+    }
 
-            // Bei reellen Signalen ist die zweite Hälfte des Spektrums gespiegelt und wird nicht gebraucht
-            int usableLength = spectrum.FftLength / 2;
+    private static int FindMelBin(double frequencyHz, uint binCount)
+    {
+        int lowBin = 0;
+        int highBin = (int)binCount - 1;
 
-            // group the frequencies into bins of equal size on the mel scale and normalize by the bin size
-            for (uint binIdx = 0; binIdx < bins.Length; binIdx++)
+        while(lowBin < highBin)
+        {
+            int middleBin = lowBin + (highBin - lowBin) / 2;
+            double boundaryHz = MelScaleHandler.StartHzOfMelBin((uint)(middleBin + 1), binCount);
+            if(frequencyHz < boundaryHz)
             {
-                double melLow  = MelScaleHandler.MinAudibleMel + binIdx * MelScaleHandler.SizeAudibleMelSpectrum / bins.Length;
-                double melHigh = MelScaleHandler.MinAudibleMel + (binIdx + 1) * MelScaleHandler.SizeAudibleMelSpectrum / bins.Length;
-
-                int freqIdxStart = Math.Min(HzToFrequencyIdx(fftLengthSec, MelScaleHandler.MelToHz(melLow)), usableLength);
-                int freqIdxEnd   = Math.Min(HzToFrequencyIdx(fftLengthSec, MelScaleHandler.MelToHz(melHigh)), usableLength);
-
-                // Bei kurzen Segmenten können tiefe Bänder schmaler als die Frequenzauflösung sein, dann bleibt das Band 0
-                if (freqIdxEnd <= freqIdxStart)
-                {
-                    continue;
-                }
-
-                var sum = 0.0;
-                for (int i = freqIdxStart; i < freqIdxEnd; i++)
-                {
-                    sum += magnitudes[i];
-                }
-
-                bins[binIdx] = sum / (freqIdxEnd - freqIdxStart);
+                highBin = middleBin;
+            }
+            else
+            {
+                lowBin = middleBin + 1;
             }
         }
 
-        // build the result
-        return new FeatureResult()
-        {
-            ResultOfFeature = IAudioFeature.Enum.ShortTimeFourierTransform,
-
-            CreatedWithParameters = parameter,
-
-            // die Bänder aller Zeitabschnitte hintereinander
-            ResultValues = bins_per_segment.SelectMany(bins => bins).ToArray(),
-        };
-    }
-
-    // an fft of 1 sec length means that a frequency of x Hz is at magnitudes[x]
-    // if the fft gets longer but the amount of sampled amplitudes per second is fix, frequencies of x Hz are located later in the array
-    // e.g. if the length is doubled, magnitudes will mean 0.5Hz, 1Hz, 1.5Hz, ... instead of 1Hz, 2Hz, 3Hz, etc.
-    // to account for this, we have to scale the Hz by the fft length (including the zero-padding) to get the indices
-    private static int HzToFrequencyIdx(double fftLengthSec, double hz)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(fftLengthSec);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(hz);
-
-        return (int)Math.Ceiling(hz * fftLengthSec);
+        return lowBin;
     }
 
     public static IAudioFeature.Enum GetIdentity() => IAudioFeature.Enum.ShortTimeFourierTransform;
