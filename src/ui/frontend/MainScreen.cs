@@ -43,6 +43,7 @@ public sealed class MainScreen : UserControl
     public event Action? ResetRequested;
     public event Action<bool, bool, int>? PreferencesChanged;
     public event Action<string>? ThemeSelected;
+    public event Action<string?, bool>? MapImageChanged;
     public event Action? DuplicatesRequested;
     public event Action<FileIdentifier, bool>? SampleClicked;
     public event Action<bool>? PlaybackRequested;
@@ -90,6 +91,7 @@ public sealed class MainScreen : UserControl
         topBar.ClearFavoritesRequested += () => ClearFavoritesRequested?.Invoke();
         topBar.ResetRequested += () => ResetRequested?.Invoke();
         topBar.ThemeSelected += themeName => ThemeSelected?.Invoke(themeName);
+        topBar.MapImageChanged += (path, show) => MapImageChanged?.Invoke(path, show);
         topBar.PreferencesChanged += (playOnClick, showNames, volume) =>
         {
             centerArea.SetShowSampleNames(showNames);
@@ -187,7 +189,14 @@ public sealed class MainScreen : UserControl
     {
         topBar.SetPreferences(state.PlaySamplesOnClick, state.ShowSampleNames, state.PreviewVolume);
         topBar.SetTheme(state.Theme);
+        SetMapImage(state.MapImagePath, state.ShowMapImage);
         centerArea.SetShowSampleNames(state.ShowSampleNames);
+    }
+
+    public void SetMapImage(string? path, bool show)
+    {
+        var error = centerArea.SetMapImage(path, show);
+        topBar.SetMapImage(path, show, error);
     }
 
     public void UpdatePlot(

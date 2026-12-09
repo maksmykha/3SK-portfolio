@@ -62,6 +62,15 @@ public sealed class TopBar : Border
     public event Action<bool, bool, int>? PreferencesChanged;
     public event Action? DuplicatesRequested;
     public event Action<string>? ThemeSelected;
+    // Bild hinter der Map: Pfad (null = keins gewählt) und ob es angezeigt wird
+    public event Action<string?, bool>? MapImageChanged;
+    private readonly CheckBox showMapImage = new() { Content = "Show image behind the map" };
+    private readonly TextBlock mapImageName = new()
+    {
+        TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
+        FontSize = 12
+    };
+    private string? mapImagePath;
 
     public TopBar(Dictionary<string, List<string>> favoriteGroups)
     {
@@ -105,6 +114,39 @@ public sealed class TopBar : Border
             Spacing = 6,
             Children = { ThemeResources.SectionTitle("Theme"), themeSelector }
         };
+        var chooseMapImageButton = new Button
+        {
+            Content = "Choose image ...",
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        AutomationProperties.SetName(showMapImage, "Show image behind the map");
+        showMapImage.Click += (_, _) => MapImageChanged?.Invoke(mapImagePath, showMapImage.IsChecked == true);
+        // Ein neu gewähltes Bild wird gleich eingeschaltet
+        chooseMapImageButton.Click += async (_, _) =>
+        {
+            if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage)
+            {
+                return;
+            }
+
+            var files = await storage.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+            {
+                Title = "Choose an image for the map",
+                AllowMultiple = false,
+                FileTypeFilter = [Avalonia.Platform.Storage.FilePickerFileTypes.ImageAll]
+            });
+            if (files.Count > 0 && files[0].Path is { IsFile: true } uri)
+            {
+                var path = uri.LocalPath;
+                SetMapImage(path, show: true);
+                MapImageChanged?.Invoke(path, true);
+            }
+        };
+        var mapImageControl = new StackPanel
+        {
+            Spacing = 6,
+            Children = { ThemeResources.SectionTitle("Map image"), showMapImage, mapImageName, chooseMapImageButton }
+        };
         resetButton = new Button
         {
             Content = "Restore defaults",
@@ -140,6 +182,7 @@ public sealed class TopBar : Border
                         showSampleNames,
                         volumeControl,
                         themeControl,
+                        mapImageControl,
                         resetButton
                     }
                 }
@@ -401,6 +444,16 @@ public sealed class TopBar : Border
         showSampleNames.IsChecked = showNames;
         previewVolumePercent = volume;
         previewVolume.Value = volume;
+    }
+
+    // errorMessage: Grund, falls das Bild nicht geladen werden konnte
+    public void SetMapImage(string? path, bool show, string? errorMessage = null)
+    {
+        mapImagePath = path;
+        showMapImage.IsChecked = show;
+        showMapImage.IsEnabled = path is not null;
+        mapImageName.Text = errorMessage ?? (path is null ? "No image chosen yet." : Path.GetFileName(path));
+        mapImageName.Foreground = errorMessage is null ? ThemeResources.SecondaryText : ThemeResources.Danger;
     }
 
     public void SetTheme(string themeName)

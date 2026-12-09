@@ -241,4 +241,60 @@ public sealed class MainWindowTests
                 dataControlToUi.Writer.TryComplete();
             }
         });
+
+    // Ein eigenes Bild liegt hinter den Punkten der Map, lässt sich ausschalten und wird im UIState gespeichert;
+    // eine fehlende Datei zeigt einen Hinweis statt abzustürzen
+    [Fact]
+    public Task MapImageIsShownSwitchedOffAndSaved() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var image = Path.Combine(Path.GetTempPath(), $"3sk-map-{Guid.NewGuid():N}.png");
+            // Eine verschobene oder gelöschte Bilddatei; die Headless-Plattform der Tests dekodiert keine
+            // echten Bilder, deshalb steht eine fehlende Datei für "nicht lesbar"
+            var missing = Path.Combine(Path.GetTempPath(), $"3sk-map-{Guid.NewGuid():N}.png");
+            // 1x1-Pixel-PNG
+            File.WriteAllBytes(image, Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="));
+            var uiToDataControl = Channel.CreateUnbounded<IUI2DataControl>();
+            var dataControlToUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var window = new MainWindow(dataControlToUi.Reader, uiToDataControl.Writer);
+            void Receive(IDataControl2UI message) => window.GetType()
+                .GetMethod("ApplyMessage", System.Reflection.BindingFlags.NonPublic
+                                           | System.Reflection.BindingFlags.Instance)!
+                .Invoke(window, [message]);
+            try
+            {
+                Assert.True(uiToDataControl.Reader.TryRead(out _));
+                Assert.True(uiToDataControl.Reader.TryRead(out _));
+                var map = Assert.Single(window.GetLogicalDescendants().OfType<CenterArea2DPlot>());
+                var topBar = Assert.Single(window.GetLogicalDescendants().OfType<TopBar>());
+                var toggle = Assert.Single(topBar.GetLogicalDescendants().OfType<CheckBox>(),
+                    box => Equals(box.Content, "Show image behind the map"));
+                Assert.IsNotType<Avalonia.Media.ImageBrush>(map.Background);
+                Assert.False(toggle.IsEnabled);
+
+                Receive(new SendUIState(new UIState { MapImagePath = image, ShowMapImage = true }));
+                Assert.IsType<Avalonia.Media.ImageBrush>(map.Background);
+                Assert.True(toggle.IsChecked);
+
+                toggle.IsChecked = false;
+                toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.IsNotType<Avalonia.Media.ImageBrush>(map.Background);
+                Assert.True(uiToDataControl.Reader.TryRead(out var saveRequest));
+                var saved = Assert.IsType<SaveUIState>(saveRequest).UIState;
+                Assert.False(saved.ShowMapImage);
+                Assert.Equal(image, saved.MapImagePath);
+
+                Receive(new SendUIState(new UIState { MapImagePath = missing, ShowMapImage = true }));
+                Assert.IsNotType<Avalonia.Media.ImageBrush>(map.Background);
+                Assert.Contains(topBar.GetLogicalDescendants().OfType<TextBlock>(),
+                    text => text.Text == "The image could not be loaded.");
+            }
+            finally
+            {
+                uiToDataControl.Writer.TryComplete();
+                dataControlToUi.Writer.TryComplete();
+                File.Delete(image);
+            }
+        });
 }

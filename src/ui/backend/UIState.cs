@@ -25,4 +25,9 @@ public sealed class UIState
 
     // Name eines Themes aus ThemeResources.Themes; unbekannte Namen ergeben das Standard-Theme "Water"
     public string Theme { get; set; } = ThemeResources.DefaultTheme;
+
+    // Eigenes Bild hinter den Punkten der Map; der Pfad bleibt gespeichert, auch wenn das Bild aus ist
+    public string? MapImagePath { get; set; }
+
+    public bool ShowMapImage { get; set; }
 }

@@ -67,6 +67,13 @@ public class MainWindow : Window
             ThemeResources.ApplyTheme(state.Theme);
             Send(new SaveUIState(CaptureState()));
         };
+        mainScreen.MapImageChanged += (path, show) =>
+        {
+            state.MapImagePath = path;
+            state.ShowMapImage = show && path is not null;
+            mainScreen.SetMapImage(state.MapImagePath, state.ShowMapImage);
+            Send(new SaveUIState(CaptureState()));
+        };
         mainScreen.SampleClicked += (sample, isLeftClick) =>
             SelectSample(sample, toggleNeighbourAnchor: !isLeftClick, playSample: isLeftClick && state.PlaySamplesOnClick);
         mainScreen.PlaybackRequested += SetPlaybackState;
@@ -514,8 +521,10 @@ public class MainWindow : Window
                 group => group.Key,
                 group => group.Value.ToList(),
                 StringComparer.Ordinal),
-            // Das Theme ist Geschmack, keine Einstellung zum Zurücksetzen; es bleibt wie die Favoriten erhalten
-            Theme = state.Theme
+            // Theme und Bild sind Geschmack, keine Einstellungen zum Zurücksetzen; sie bleiben wie die Favoriten
+            Theme = state.Theme,
+            MapImagePath = state.MapImagePath,
+            ShowMapImage = state.ShowMapImage
         });
         SetFavoriteGroupFilter(null);
         Send(new SaveUIState(CaptureState()));
@@ -533,6 +542,8 @@ public class MainWindow : Window
         state.LeftSidebarWidth = ValidWidth(updatedState.LeftSidebarWidth, 260);
         state.RightSidebarWidth = ValidWidth(updatedState.RightSidebarWidth, 280);
         state.Theme = ThemeResources.Find(updatedState.Theme).Name;
+        state.MapImagePath = updatedState.MapImagePath;
+        state.ShowMapImage = updatedState.ShowMapImage && updatedState.MapImagePath is not null;
         if (ThemeResources.Current.Name != state.Theme)
         {
             ThemeResources.ApplyTheme(state.Theme);
@@ -564,7 +575,9 @@ public class MainWindow : Window
             LeftSidebarWidth = state.LeftSidebarWidth,
             RightSidebarWidth = state.RightSidebarWidth,
             MaxSampleLengthSeconds = state.MaxSampleLengthSeconds,
-            Theme = state.Theme
+            Theme = state.Theme,
+            MapImagePath = state.MapImagePath,
+            ShowMapImage = state.ShowMapImage
         };
     }
 

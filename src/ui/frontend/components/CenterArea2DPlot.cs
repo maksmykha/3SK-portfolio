@@ -25,6 +25,11 @@ public sealed class CenterArea2DPlot : Border
     private uint neighbourCount;
     private bool showSampleNames = true;
     private SamplePress? samplePress;
+    private Avalonia.Media.Imaging.Bitmap? mapImage;
+
+    // Deckkraft des eigenen Bildes: kräftig genug zum Erkennen, blass genug, dass die Punkte lesbar bleiben.
+    // Durch die übrige Transparenz scheint das Wasser des Fensters (Theme) durch.
+    private const double MapImageOpacity = 0.35;
 
     private sealed record SamplePress(FileIdentifier Sample, Point Origin, PointerPressedEventArgs Event)
     {
@@ -98,6 +103,39 @@ public sealed class CenterArea2DPlot : Border
             }
         };
         plot.AttachedToVisualTree += (_, _) => RenderPlot(autoScale: true);
+    }
+
+    // Zeigt ein eigenes Bild hinter den Punkten (null oder show = false: wieder das Wasser des Themes).
+    // Gibt bei einem nicht lesbaren Bild den Grund zurück, sonst null.
+    public string? SetMapImage(string? path, bool show)
+    {
+        var previous = mapImage;
+        mapImage = null;
+        Background = ThemeResources.Water;
+        string? error = null;
+        if (show && !string.IsNullOrWhiteSpace(path))
+        {
+            try
+            {
+                // Auf Bildschirmbreite verkleinert geladen, damit große Fotos nicht unnötig Speicher belegen
+                using var stream = File.OpenRead(path);
+                mapImage = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(stream, 2560);
+                Background = new Avalonia.Media.ImageBrush(mapImage)
+                {
+                    Stretch = Avalonia.Media.Stretch.UniformToFill,
+                    Opacity = MapImageOpacity
+                };
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                                  or ArgumentException or NotSupportedException
+                                                  or InvalidOperationException)
+            {
+                error = "The image could not be loaded.";
+            }
+        }
+
+        previous?.Dispose();
+        return error;
     }
 
     public void SetNeighbourCount(uint count)
