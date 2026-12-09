@@ -29,7 +29,7 @@ public class NumericTransientAssessment : IAudioFeature
         if(fittedCoefficientCount > 0)
         {
             var designMatrix = DenseMatrix.Create(amplitudeProfile.Length, fittedCoefficientCount, 0);
-            Parallel.For(0, amplitudeProfile.Length, pointIndex =>
+            Parallel.For(0, amplitudeProfile.Length, AnalysisParallelism.Options, pointIndex =>
             {
                 double x = amplitudeProfile.Length == 1
                     ? 0

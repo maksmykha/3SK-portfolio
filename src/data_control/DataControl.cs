@@ -27,7 +27,9 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     // Version der Analyse. Ändert sie sich, werden gespeicherte Ergebnisse verworfen und alle Samples neu analysiert.
     // TODO: Mit dem Analyse-Team klären, woher die Version kommt (z. B. Versionsnummer oder Hash der AnalysisQueue im FeatureTemplate)
     // 4: Analyseverfahren und Feature-Dimensionen aus analysis_draft.
-    public const string CurrentAnalysisVersion = "4";
+    // 5: Tonhöhe blockweise und nur noch eine, Länge als neues Feature, NTA nicht mehr in der Analyse
+    // 6: NTA wieder in der Analyse, mit 4 Koeffizienten
+    public const string CurrentAnalysisVersion = "6";
 
     // Globale Einstellungen (zuletzt gewählter Ordner, UIState)
     private Settings settings = new() { SettingsFile = Settings.FileIn(dataDirectory ?? DefaultDataDirectory) };
@@ -685,9 +687,11 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             .ToArray();
 
         // Die Wichtungen der UI gelten pro Feature, BuildFeatureMatrix verteilt sie auf die Matrix-Spalten
+        // Werte aufbereiten (z. B. Hz in Oktaven) und jedes Feature unabhängig von seiner Länge gleich gewichten, siehe FeatureScaling
+        var prepared = samples.Select(sample => FeatureScaling.Prepare(sample.Result)).ToArray();
         var (rows, columnWeights) = PlotCalculation.BuildFeatureMatrix(
-            samples.Select(sample => sample.Result).ToArray(),
-            request.Weights.FeatureWeights);
+            prepared,
+            FeatureScaling.Weights(prepared, request.Weights.FeatureWeights));
 
         // Erst standardisieren, dann wichten: Sonst würden Features mit großem Wertebereich die Abstände
         // dominieren, und die Wichtung der UI hätte kaum Einfluss

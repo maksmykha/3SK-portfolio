@@ -35,6 +35,11 @@ internal static class Program
         // Ein Kern bleibt für UI und DataControl frei
         using var analysisCancellation = new CancellationTokenSource();
         var workerCount = Math.Max(1, Environment.ProcessorCount - 1);
+        // Die Worker lasten die Kerne schon aus, die Schleifen innerhalb der Features laufen dann nacheinander
+        if (workerCount > 1)
+        {
+            AnalysisParallelism.Options = new ParallelOptions { MaxDegreeOfParallelism = 1 };
+        }
         for (var i = 0; i < workerCount; i++)
         {
             _ = Task.Run(() => AnalysisWorker.Run(datacontrol2analysis.Reader, analysis2datacontrol.Writer,

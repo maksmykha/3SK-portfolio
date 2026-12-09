@@ -27,7 +27,7 @@ public class AmplitudeProfileDiscretization : IAudioFeature
         int segmentsWithExtraSample = rawData.Length % temporalResolution;
         var resultValues = new double[temporalResolution];
 
-        Parallel.For(0, temporalResolution, segmentIndex =>
+        Parallel.For(0, temporalResolution, AnalysisParallelism.Options, segmentIndex =>
         {
             int sampleCount = samplesPerSegment + (segmentIndex < segmentsWithExtraSample ? 1 : 0);
             if(sampleCount == 0)

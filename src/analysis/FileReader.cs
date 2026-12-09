@@ -38,11 +38,9 @@ public static class FileReader
             throw new InvalidDataException("The RIFF/WAVE file has an invalid size.");
         }
 
-        long riffEnd = 8L + riffSize;
-        if (riffEnd > stream.Length)
-        {
-            throw new InvalidDataException("The RIFF/WAVE file is truncated.");
-        }
+        // Viele Sample-Packs haben eine zu große RIFF-Größe (z. B. abgeschnittene Downloads). Gelesen wird dann,
+        // was tatsächlich in der Datei steht, wie es auch DAWs und der Windows-Player machen.
+        long riffEnd = Math.Min(8L + riffSize, stream.Length);
 
         WaveFormat? format = null;
         long dataOffset = -1;
@@ -53,6 +51,12 @@ public static class FileReader
         {
             if (riffEnd - stream.Position < 8)
             {
+                // Reste hinter den Audiodaten stören nicht
+                if (format is not null && dataOffset >= 0)
+                {
+                    break;
+                }
+
                 throw new InvalidDataException("The RIFF/WAVE file contains an incomplete chunk header.");
             }
 
@@ -62,6 +66,21 @@ public static class FileReader
             long chunkEnd = chunkStart + chunkSize;
             if (chunkEnd > riffEnd)
             {
+                // Abgeschnittene Audiodaten: so viel nehmen, wie da ist
+                if (chunkHeader[..4].SequenceEqual("data"u8) && dataOffset < 0)
+                {
+                    dataOffset = chunkStart;
+                    dataSize = (uint)(riffEnd - chunkStart);
+                    break;
+                }
+
+                // Kaputte Zusatz-Chunks hinter den Audiodaten (oft ein fehlendes Füllbyte nach einem Chunk
+                // ungerader Länge, danach ist alles verschoben) werden nicht gebraucht
+                if (format is not null && dataOffset >= 0)
+                {
+                    break;
+                }
+
                 throw new InvalidDataException("A RIFF/WAVE chunk extends beyond the file.");
             }
 
@@ -82,6 +101,11 @@ public static class FileReader
             }
             if (nextChunk > riffEnd)
             {
+                if (format is not null && dataOffset >= 0)
+                {
+                    break;
+                }
+
                 throw new InvalidDataException("A RIFF/WAVE chunk has an invalid padding byte.");
             }
 
@@ -99,11 +123,7 @@ public static class FileReader
         {
             throw new InvalidDataException("The WAV block alignment does not match its format.");
         }
-        if (dataSize % format.Value.BlockAlign != 0)
-        {
-            throw new InvalidDataException("The WAV data size is not a whole number of audio frames.");
-        }
-
+        // Ein angefangener letzter Frame (abgeschnittene Datei) wird weggelassen
         long frameCount = dataSize / format.Value.BlockAlign;
         if (maxDuration is { } limit)
         {
@@ -115,19 +135,27 @@ public static class FileReader
         }
 
         var audioData = new double[(int)frameCount];
-        var frame = new byte[format.Value.BlockAlign];
         stream.Position = dataOffset;
 
-        for (int i = 0; i < audioData.Length; i++)
+        // In Blöcken lesen statt Frame für Frame, das spart bei langen Dateien sehr viele kleine Lesezugriffe
+        int blockAlign = format.Value.BlockAlign;
+        int framesPerBlock = Math.Max(1, 64 * 1024 / blockAlign);
+        var block = new byte[framesPerBlock * blockAlign];
+        for (int blockStart = 0; blockStart < audioData.Length; blockStart += framesPerBlock)
         {
-            stream.ReadExactly(frame);
-            double monoSample = 0;
-            for (int channel = 0; channel < format.Value.Channels; channel++)
+            int framesInBlock = Math.Min(framesPerBlock, audioData.Length - blockStart);
+            stream.ReadExactly(block.AsSpan(0, framesInBlock * blockAlign));
+            for (int frameIndex = 0; frameIndex < framesInBlock; frameIndex++)
             {
-                monoSample += DecodeSample(frame.AsSpan(channel * bytesPerSample, bytesPerSample), format.Value);
-            }
+                var frame = block.AsSpan(frameIndex * blockAlign, blockAlign);
+                double monoSample = 0;
+                for (int channel = 0; channel < format.Value.Channels; channel++)
+                {
+                    monoSample += DecodeSample(frame.Slice(channel * bytesPerSample, bytesPerSample), format.Value);
+                }
 
-            audioData[i] = monoSample / format.Value.Channels;
+                audioData[blockStart + frameIndex] = monoSample / format.Value.Channels;
+            }
         }
 
         return (audioData, format.Value.SampleRate);

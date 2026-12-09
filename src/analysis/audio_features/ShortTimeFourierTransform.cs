@@ -1,5 +1,4 @@
 using System.Numerics;
-using MathNet.Numerics.IntegralTransforms;
 namespace _3SK.ANALYSIS;
 
 
@@ -39,7 +38,7 @@ public class ShortTimeFourierTransform : IAudioFeature
         int segmentLengthBase = rawData.Length / temporalResolution;
         int remainder = rawData.Length % temporalResolution;
 
-        Parallel.For(0, temporalResolution, timeSegmentIdx =>
+        Parallel.For(0, temporalResolution, AnalysisParallelism.Options, timeSegmentIdx =>
         {
             int segmentLength = segmentLengthBase + (timeSegmentIdx < remainder ? 1 : 0);
             if(segmentLength > 0)
@@ -51,7 +50,7 @@ public class ShortTimeFourierTransform : IAudioFeature
                     frequencies[sampleIdx] = new Complex(rawData[segmentStart + sampleIdx], 0);
                 }
 
-                Fourier.Forward(frequencies, FourierOptions.AsymmetricScaling);
+                FastFourier.Forward(frequencies);
                 var bins = resultValues.AsSpan(timeSegmentIdx * frequencyResolution, frequencyResolution);
                 AddAudibleCoefficientsToBins(frequencies, sampleRate, bins, myParameter.FrequencyResolution);
 

@@ -190,9 +190,10 @@ public class LeftSidebar : Sidebar
     private void BuildFeatureControls(IReadOnlyDictionary<string, double> weights)
     {
         featureList.Children.Clear();
-        var featureNames = FeatureTemplate.AnalysisQueue
-            .Select(entry => entry.Feature.ToString())
-            .Concat(weights.Keys)
+        // Gespeicherte Gewichte von Features, die 3SK kennt, aber gerade nicht analysiert (z. B. Transients), bekommen keinen Regler
+        var analyzed = FeatureTemplate.AnalysisQueue.Select(entry => entry.Feature.ToString()).ToList();
+        var featureNames = analyzed
+            .Concat(weights.Keys.Where(name => !Enum.TryParse<IAudioFeature.Enum>(name, out _)))
             .Distinct(StringComparer.Ordinal);
         foreach (var featureName in featureNames)
         {
@@ -201,8 +202,9 @@ public class LeftSidebar : Sidebar
                 nameof(ShortTimeFourierTransform) => "Frequency spectrum (STFT)",
                 nameof(DiscreteWaveletTransform) => "Wavelets",
                 nameof(AmplitudeProfileDiscretization) => "Amplitude profile",
-                nameof(DominantPitchDetection) => "Dominant pitches",
+                nameof(DominantPitchDetection) => "Dominant pitch",
                 nameof(NumericTransientAssessment) => "Transients",
+                nameof(SampleDuration) => "Length",
                 _ => featureName
             };
             var control = new FeatureControl(featureName, weights.GetValueOrDefault(featureName, 1.0), label);

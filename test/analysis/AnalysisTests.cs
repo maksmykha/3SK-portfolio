@@ -26,7 +26,9 @@ public sealed class AnalysisTests
             var result = FileAnalysis.AnalyzeFile(new FileIdentifier { FullPath = path }).Result;
 
             Assert.Equal(FeatureTemplate.AnalysisQueue.Select(step => step.Feature), result.Keys);
-            Assert.InRange(result[IAudioFeature.Enum.DominantPitchDetection][0], 439.9, 440.1);
+            // Auf einen Frequenz-Bin genau (lange Signale werden in Blöcken von DominantPitchDetection.MaxFrameLength analysiert)
+            var binWidth = (double)sampleRate / DominantPitchDetection.MaxFrameLength;
+            Assert.InRange(result[IAudioFeature.Enum.DominantPitchDetection][0], 440 - binWidth, 440 + binWidth);
         }
         finally
         {
@@ -50,7 +52,7 @@ public sealed class AnalysisTests
         };
     }
 
-    // 2 Sekunden bei 44,1 kHz sind 88.200 Samples, also keine Zweierpotenz: Das Signal wird mit Nullen aufgefüllt
+    // 2 Sekunden bei 44,1 kHz sind länger als ein Block, die Spektren der Blöcke werden gemittelt
     [Fact]
     public void DominantPitchDetectionFindsFrequencyOfSine()
     {
@@ -59,8 +61,9 @@ public sealed class AnalysisTests
         var pitches = DominantPitchDetection.Analyze(Sine(440, 2, 44100), parameter).ResultValues;
 
         Assert.Equal(3, pitches.Length);
-        // Die stärkste Frequenz liegt im Bin, der 440 Hz am nächsten ist (Abstand der Bins: 44100 / 131072 Hz)
-        Assert.InRange(pitches[0], 439.9, 440.1);
+        // Die stärkste Frequenz liegt höchstens einen Bin neben 440 Hz (Abstand der Bins: 44100 / MaxFrameLength Hz)
+        var binWidth = 44100.0 / DominantPitchDetection.MaxFrameLength;
+        Assert.InRange(pitches[0], 440 - binWidth, 440 + binWidth);
         // Keine gespiegelten Frequenzen aus der zweiten Hälfte des Spektrums
         Assert.All(pitches, pitch => Assert.InRange(pitch, 0, 44100 / 2.0));
     }

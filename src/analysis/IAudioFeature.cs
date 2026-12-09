@@ -24,6 +24,7 @@ public interface IAudioFeature
 
         DominantPitchDetection,
         NumericTransientAssessment,
+        SampleDuration,
     }
 
     public static Func<FeatureResult, IFeatureParameter, FeatureResult> GetImplementationOf(Enum feature) =>
@@ -38,6 +39,7 @@ public interface IAudioFeature
         Enum.AmplitudeProfileDiscretization => Describe<AmplitudeProfileDiscretization>(),
         Enum.DominantPitchDetection => Describe<DominantPitchDetection>(),
         Enum.NumericTransientAssessment => Describe<NumericTransientAssessment>(),
+        Enum.SampleDuration => Describe<SampleDuration>(),
         _ => throw new ArgumentOutOfRangeException(nameof(feature))
     };
 

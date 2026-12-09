@@ -1,5 +1,4 @@
 using System.Numerics;
-using MathNet.Numerics.IntegralTransforms;
 namespace _3SK.ANALYSIS;
 
 public class DominantPitchDetection : IAudioFeature
@@ -36,29 +35,34 @@ public class DominantPitchDetection : IAudioFeature
 
         if(rawData.Length > 0)
         {
-            var frequencies = Array.ConvertAll(rawData, sample => new Complex(sample, 0));
-            Fourier.Forward(frequencies, FourierOptions.AsymmetricScaling);
+            // Spektrum in Blöcken von höchstens MaxFrameLength Samples, die Beträge werden über alle Blöcke gemittelt.
+            // Bis MaxFrameLength ist das genau die DFT des ganzen Signals. Längere Signale in einem Stück zu transformieren
+            // wäre sehr langsam und brächte nichts: Bei 0,3 Hz Auflösung landen alle gefundenen Tonhöhen
+            // direkt nebeneinander auf derselben Spitze.
+            int frameLength = Math.Min(rawData.Length, MaxFrameLength);
+            var magnitudes = AveragedMagnitudes(rawData, frameLength);
 
-            int highestPositiveHarmonic = rawData.Length / 2;
+            int highestPositiveHarmonic = frameLength / 2;
             Parallel.For(
                 1,
                 highestPositiveHarmonic + 1,
+                AnalysisParallelism.Options,
                 () => new List<(double Magnitude, double FrequencyHz)>(),
                 (harmonic, _, localCandidates) =>
                 {
-                    bool isNyquist = rawData.Length % 2 == 0 && harmonic == highestPositiveHarmonic;
+                    bool isNyquist = frameLength % 2 == 0 && harmonic == highestPositiveHarmonic;
                     if(isNyquist)
                     {
                         return localCandidates;
                     }
 
-                    double magnitude = frequencies[harmonic].Magnitude;
+                    double magnitude = magnitudes[harmonic];
                     if(!(magnitude > 0))
                     {
                         return localCandidates;
                     }
 
-                    double frequencyHz = harmonic * (double)audioMetadata.SampleRate / rawData.Length;
+                    double frequencyHz = harmonic * (double)audioMetadata.SampleRate / frameLength;
                     localCandidates.Add((magnitude, frequencyHz));
                     return localCandidates;
                 },
@@ -93,6 +97,36 @@ public class DominantPitchDetection : IAudioFeature
 
             ResultValues = dominantPitches,
         };
+    }
+
+    // 16384 Samples: bei 44,1 kHz etwa 0,37 s und 2,7 Hz Frequenzauflösung, genug auch für tiefe 808s.
+    // Eine Zweierpotenz, damit die FFT der Blöcke schnell ist.
+    public const int MaxFrameLength = 16384;
+
+    // Mittlerer Betrag jeder Frequenz über alle Blöcke. Der letzte Block wird mit Nullen aufgefüllt,
+    // damit alle Blöcke dasselbe Frequenzraster haben.
+    private static double[] AveragedMagnitudes(double[] rawData, int frameLength)
+    {
+        var magnitudes = new double[frameLength / 2 + 1];
+        var frame = new Complex[frameLength];
+        int frameCount = (rawData.Length + frameLength - 1) / frameLength;
+        for(int frameIndex = 0; frameIndex < frameCount; frameIndex++)
+        {
+            int start = frameIndex * frameLength;
+            int length = Math.Min(frameLength, rawData.Length - start);
+            for(int sampleIndex = 0; sampleIndex < frameLength; sampleIndex++)
+            {
+                frame[sampleIndex] = sampleIndex < length ? new Complex(rawData[start + sampleIndex], 0) : Complex.Zero;
+            }
+
+            FastFourier.Forward(frame);
+            for(int harmonic = 0; harmonic < magnitudes.Length; harmonic++)
+            {
+                magnitudes[harmonic] += frame[harmonic].Magnitude / frameCount;
+            }
+        }
+
+        return magnitudes;
     }
 
     public static IAudioFeature.Enum GetIdentity() => IAudioFeature.Enum.DominantPitchDetection;

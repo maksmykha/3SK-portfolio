@@ -42,7 +42,7 @@ public class DiscreteWaveletTransform : IAudioFeature
         ulong snippetsPerGroup = snippetCount / dwtParameter.AveragedSegmentsCount;
         ulong groupsWithExtraSnippet = snippetCount % dwtParameter.AveragedSegmentsCount;
 
-        Parallel.For(0, averagedSegmentsCount, groupIndex =>
+        Parallel.For(0, averagedSegmentsCount, AnalysisParallelism.Options, groupIndex =>
         {
             ulong snippetsInGroup = snippetsPerGroup + ((ulong)groupIndex < groupsWithExtraSnippet ? 1UL : 0UL);
             if(snippetsInGroup == 0)
