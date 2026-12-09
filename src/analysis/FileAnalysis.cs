@@ -14,7 +14,7 @@ public static class FileAnalysis
 
         // step 2 - read in raw audio data
 
-        (double[]  rawAudioData, uint sampleRate) = /* ReadRawAudioData(file) */ ([0,1,2], 0);
+        (double[] rawAudioData, uint sampleRate) = FileReader.ReadRawAudioData(file);
 
         // step 3 - create a FeatureResult from the data and add it to the template
         
