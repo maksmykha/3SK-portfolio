@@ -34,6 +34,9 @@ public sealed class PatternState
     // Export: true = die letzten Schläge klingen nach und werden leiser, false = genau nach dem letzten benutzten Takt abgeschnitten
     public bool ExportFadeOut { get; set; }
 
+    // Metronom beim Abspielen: klickt auf jedem Viertel, auf der Eins lauter. Landet nie im Export.
+    public bool Metronome { get; set; }
+
     // Wie viele Takte benutzt werden: bis einschließlich zum letzten Takt mit einem Schlag, mindestens einer.
     // Abgespielt und exportiert werden nur diese Takte.
     public static int UsedBars(IEnumerable<IEnumerable<bool>> steps)
@@ -51,6 +54,7 @@ public sealed class PatternState
         Steps = [.. Enumerable.Range(0, RowCount).Select(row => Enumerable.Range(0, StepCount)
             .Select(step => Steps?.ElementAtOrDefault(row)?.ElementAtOrDefault(step) ?? false).ToList())],
         IsExpanded = IsExpanded,
-        ExportFadeOut = ExportFadeOut
+        ExportFadeOut = ExportFadeOut,
+        Metronome = Metronome
     };
 }

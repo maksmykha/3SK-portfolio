@@ -37,6 +37,7 @@ public sealed class KeyboardShortcutTests
 
             Assert.Equal(Shortcut.NextNeighbour, KeyboardShortcuts.Find(Press(Key.Right, new Button())));
             Assert.Equal(Shortcut.TogglePattern, KeyboardShortcuts.Find(Press(Key.Space, null)));
+            Assert.Equal(Shortcut.ToggleMetronome, KeyboardShortcuts.Find(Press(Key.M, null)));
             Assert.Equal(Shortcut.FocusSearch, KeyboardShortcuts.Find(Press(Key.F, null, KeyModifiers.Control)));
             Assert.Null(KeyboardShortcuts.Find(Press(Key.Right, new TextBox())));
             Assert.Null(KeyboardShortcuts.Find(Press(Key.Space, new TextBox())));

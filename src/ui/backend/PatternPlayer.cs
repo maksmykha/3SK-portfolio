@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using Avalonia.Platform;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 
@@ -6,7 +7,7 @@ namespace _3SK.UI;
 
 // Spielt das Pattern über die Soundkarte ab und merkt sich die schon geladenen Samples.
 // Die Ausgabe läuft wie die Vorschau über WASAPI und damit nur unter Windows.
-internal sealed class PatternPlayer : IDisposable
+public sealed class PatternPlayer : IDisposable
 {
     private readonly Dictionary<string, float[]> loadedSounds = new(StringComparer.OrdinalIgnoreCase);
     private float[]?[] sounds = new float[PatternState.RowCount][];
@@ -14,6 +15,10 @@ internal sealed class PatternPlayer : IDisposable
     private float volume = 1f;
     private PatternEngine? engine;
     private IDisposable? output;
+
+    // Eigener Metronom-Sound; fehlt die Datei, klickt 3SK mit einem erzeugten Ton
+    public static readonly Uri MetronomeUri = new("avares://3SK/assets/sounds/metronome.wav");
+    private float[]? metronome;
 
     public static bool IsSupported => OperatingSystem.IsWindows();
 
@@ -62,8 +67,34 @@ internal sealed class PatternPlayer : IDisposable
         }
 
         sounds = newSounds;
-        engine?.Update(sounds, Steps(), pattern.Bpm, volume);
+        engine?.Update(sounds, Steps(), pattern.Bpm, volume, Metronome());
         return failed;
+    }
+
+    // Erst laden, wenn das Metronom zum ersten Mal an ist
+    private float[]? Metronome() => pattern.Metronome ? metronome ??= LoadMetronome() : null;
+
+    public static float[] LoadMetronome()
+    {
+        try
+        {
+            if (AssetLoader.Exists(MetronomeUri))
+            {
+                using var stream = AssetLoader.Open(MetronomeUri);
+                var sound = PatternEngine.LoadSound(stream);
+                if (sound.Length > 0)
+                {
+                    return sound;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or FormatException or InvalidOperationException
+                                              or ArgumentException)
+        {
+            // Unlesbare Datei: dann eben der erzeugte Klick
+        }
+
+        return PatternEngine.CreateClick();
     }
 
     private bool[][] Steps() => [.. pattern.Steps.Select(row => row.ToArray())];
@@ -100,7 +131,7 @@ internal sealed class PatternPlayer : IDisposable
         }
 
         // Jeder Start beginnt beim ersten Achtel
-        engine = new PatternEngine(sounds, Steps(), pattern.Bpm, volume);
+        engine = new PatternEngine(sounds, Steps(), pattern.Bpm, volume, Metronome());
         output = StartOnWindows(engine);
     }
 

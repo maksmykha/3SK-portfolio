@@ -14,6 +14,8 @@
   <ItemGroup>
     <Compile Include="..\src\**\*.cs" />
     <AvaloniaResource Include="..\assets\logo\logo3SK-topbar.png" Link="assets\logo\logo3SK-topbar.png" />
+    <!-- Metronom-Sound des Patterns; fehlt er, erzeugt 3SK selbst einen Klick -->
+    <AvaloniaResource Include="..\assets\sounds\*.wav" Link="assets\sounds\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

@@ -11,13 +11,20 @@ public sealed class PatternEngine : ISampleProvider
     private const int Channels = 2;
     // Damit vier gleichzeitige Samples nicht übersteuern
     private const float MixGain = 0.7f;
+    // Metronom: die Eins jedes Takts voll, die anderen Viertel leiser
+    public const float MetronomeAccentGain = 1f;
+    public const float MetronomeBeatGain = 0.55f;
 
     // LoopSteps: nur die benutzten Takte laufen im Kreis
-    private sealed record Snapshot(float[]?[] Sounds, bool[][] Steps, int Bpm, float Volume, int LoopSteps);
+    // Metronome: Klick-Sound, null = Metronom aus
+    private sealed record Snapshot(float[]?[] Sounds, bool[][] Steps, int Bpm, float Volume, int LoopSteps, float[]? Metronome);
 
     private volatile Snapshot snapshot;
     private readonly float[]?[] voices = new float[PatternState.RowCount][];
     private readonly int[] voicePositions = new int[PatternState.RowCount];
+    private float[]? click;
+    private int clickPosition;
+    private float clickGain;
     private int step = -1;
     private double framesUntilNextStep;
     private volatile int currentStep = -1;
@@ -27,14 +34,15 @@ public sealed class PatternEngine : ISampleProvider
     // Das gerade hörbare Achtel, -1 vor dem Start
     public int CurrentStep => currentStep;
 
-    public PatternEngine(float[]?[] sounds, bool[][] steps, int bpm, float volume = 1f) =>
-        snapshot = CreateSnapshot(sounds, steps, bpm, volume);
+    public PatternEngine(float[]?[] sounds, bool[][] steps, int bpm, float volume = 1f, float[]? metronome = null) =>
+        snapshot = CreateSnapshot(sounds, steps, bpm, volume, metronome);
 
-    // sounds: je Spur Stereo-Samples (abwechselnd links/rechts) mit 44,1 kHz, null = leer
-    public void Update(float[]?[] sounds, bool[][] steps, int bpm, float volume = 1f) =>
-        snapshot = CreateSnapshot(sounds, steps, bpm, volume);
+    // sounds: je Spur Stereo-Samples (abwechselnd links/rechts) mit 44,1 kHz, null = leer.
+    // metronome: Klick im selben Format, null = kein Metronom
+    public void Update(float[]?[] sounds, bool[][] steps, int bpm, float volume = 1f, float[]? metronome = null) =>
+        snapshot = CreateSnapshot(sounds, steps, bpm, volume, metronome);
 
-    private static Snapshot CreateSnapshot(float[]?[] sounds, bool[][] steps, int bpm, float volume)
+    private static Snapshot CreateSnapshot(float[]?[] sounds, bool[][] steps, int bpm, float volume, float[]? metronome)
     {
         bool[][] grid = [.. Enumerable.Range(0, PatternState.RowCount).Select(row => Enumerable.Range(0, PatternState.StepCount)
             .Select(index => steps.ElementAtOrDefault(row)?.ElementAtOrDefault(index) ?? false).ToArray())];
@@ -43,7 +51,8 @@ public sealed class PatternEngine : ISampleProvider
             grid,
             Math.Clamp(bpm, PatternState.MinBpm, PatternState.MaxBpm),
             Math.Clamp(volume, 0f, 1f),
-            PatternState.UsedBars(grid) * PatternState.StepsPerBar);
+            PatternState.UsedBars(grid) * PatternState.StepsPerBar,
+            metronome is { Length: > 0 } ? metronome : null);
     }
 
     // Ein Schritt ist ein Achtel
@@ -72,6 +81,13 @@ public sealed class PatternEngine : ISampleProvider
                         voicePositions[row] = 0;
                     }
                 }
+
+                if (current.Metronome is { } metronome && step % PatternState.StepsPerBeat == 0)
+                {
+                    click = metronome;
+                    clickPosition = 0;
+                    clickGain = step % PatternState.StepsPerBar == 0 ? MetronomeAccentGain : MetronomeBeatGain;
+                }
             }
 
             framesUntilNextStep--;
@@ -93,6 +109,20 @@ public sealed class PatternEngine : ISampleProvider
                 left += voice[position];
                 right += voice[position + 1];
                 voicePositions[row] = position + Channels;
+            }
+
+            if (click is { } clickSound)
+            {
+                if (clickPosition + 1 >= clickSound.Length)
+                {
+                    click = null;
+                }
+                else
+                {
+                    left += clickSound[clickPosition] * clickGain;
+                    right += clickSound[clickPosition + 1] * clickGain;
+                    clickPosition += Channels;
+                }
             }
 
             buffer[frame] = Math.Clamp(left * gain, -1f, 1f);
@@ -142,11 +172,34 @@ public sealed class PatternEngine : ISampleProvider
         writer.WriteSamples(samples, 0, samples.Length);
     }
 
+    // Ersatz, wenn keine Metronom-Datei mitgeliefert ist: 30 ms Sinus bei 1,5 kHz, der schnell ausklingt
+    public static float[] CreateClick()
+    {
+        const double frequency = 1500;
+        var frames = SampleRate * 30 / 1000;
+        var stereo = new float[frames * Channels];
+        for (var frame = 0; frame < frames; frame++)
+        {
+            var envelope = Math.Exp(-frame / (SampleRate * 0.006));
+            var value = (float)(0.8 * envelope * Math.Sin(2 * Math.PI * frequency * frame / SampleRate));
+            stereo[frame * Channels] = value;
+            stereo[frame * Channels + 1] = value;
+        }
+
+        return stereo;
+    }
+
     // Lädt eine WAV-Datei als Stereo mit 44,1 kHz. Mehr als 8 s braucht ein Sound im Pattern nicht.
     public static float[] LoadSound(string path)
     {
+        using var stream = File.OpenRead(path);
+        return LoadSound(stream);
+    }
+
+    public static float[] LoadSound(Stream stream)
+    {
         const int maxSeconds = 8;
-        using var reader = new WaveFileReader(path);
+        using var reader = new WaveFileReader(stream);
         ISampleProvider source = reader.ToSampleProvider();
         if (source.WaveFormat.SampleRate != SampleRate)
         {

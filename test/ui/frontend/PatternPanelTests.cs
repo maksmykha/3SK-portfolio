@@ -106,6 +106,44 @@ public sealed class PatternPanelTests
             Assert.EndsWith("hat.wav", pattern.Samples[3]);
         });
 
+    // Der Metronom-Schalter steht im Pattern, M schaltet ihn um, und Clear lässt ihn stehen
+    [Fact]
+    public Task MetronomeCanBeSwitchedAndSurvivesClear() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var panel = new PatternPanel();
+            var changes = new List<PatternState>();
+            panel.PatternChanged += changes.Add;
+            var metronome = Assert.Single(panel.GetLogicalDescendants().OfType<ToggleButton>(),
+                button => Equals(button.Content, "Metronome"));
+            Assert.False(metronome.IsChecked);
+
+            metronome.IsChecked = true;
+            Assert.True(panel.Pattern.Metronome);
+            Assert.True(changes[^1].Metronome);
+
+            Assert.Single(panel.GetLogicalDescendants().OfType<Button>(), button => Equals(button.Content, "Clear"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(panel.Pattern.Metronome);
+
+            panel.ToggleMetronome();
+            Assert.False(metronome.IsChecked);
+            Assert.False(changes[^1].Metronome);
+
+            panel.SetPattern(new PatternState { Metronome = true });
+            Assert.True(metronome.IsChecked);
+        });
+
+    // Ohne mitgelieferte Datei (oder mit unlesbarer) gibt es trotzdem einen hörbaren Klick
+    [Fact]
+    public Task MetronomeSoundIsAlwaysAvailable() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var sound = PatternPlayer.LoadMetronome();
+            Assert.NotEmpty(sound);
+            Assert.Equal(0, sound.Length % 2);
+        });
+
     [Fact]
     public Task FadeOutChoiceIsKeptInThePattern() =>
         AvaloniaTestSession.Dispatch(() =>

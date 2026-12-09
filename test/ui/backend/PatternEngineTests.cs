@@ -197,4 +197,51 @@ public sealed class PatternEngineTests
         Assert.True(loaded.IsExpanded);
         Assert.True(loaded.ExportFadeOut);
     }
+
+    // Das Metronom klickt auf jedem Viertel (jedem zweiten Achtel), auf der Eins lauter, auch ohne Schläge
+    [Fact]
+    public void MetronomeClicksOnEveryBeatWithAnAccentOnTheOne()
+    {
+        var engine = new PatternEngine([null], Steps(), bpm: 60, metronome: Click);
+        var mix = 0.7f;
+
+        var output = Render(engine, FramesPerStep * (PatternState.StepsPerBar + 1));
+
+        Assert.Equal(PatternEngine.MetronomeAccentGain * mix, output[0], 3);
+        Assert.Equal(0f, output[FramesPerStep * 2]);
+        Assert.Equal(PatternEngine.MetronomeBeatGain * mix, output[FramesPerStep * 2 * 2], 3);
+        // Nach einem Takt (8 Achtel) wieder die betonte Eins
+        Assert.Equal(PatternEngine.MetronomeAccentGain * mix, output[FramesPerStep * PatternState.StepsPerBar * 2], 3);
+    }
+
+    [Fact]
+    public void WithoutMetronomeAnEmptyPatternStaysSilent()
+    {
+        var engine = new PatternEngine([null], Steps(), bpm: 60);
+        engine.Update([null], Steps(), 60, metronome: Click);
+        engine.Update([null], Steps(), 60, metronome: null);
+
+        Assert.All(Render(engine, FramesPerStep * 4), sample => Assert.Equal(0f, sample));
+    }
+
+    // Der Export enthält nie das Metronom, auch wenn es beim Abspielen an ist
+    [Fact]
+    public void ExportNeverContainsTheMetronome()
+    {
+        var state = new PatternState { Metronome = true };
+
+        var output = PatternEngine.Render([null], Steps(), state.Bpm, fadeOut: false);
+
+        Assert.All(output, sample => Assert.Equal(0f, sample));
+    }
+
+    [Fact]
+    public void GeneratedClickIsShortAndAudible()
+    {
+        var click = PatternEngine.CreateClick();
+
+        Assert.InRange(click.Length / 2, 1, PatternEngine.SampleRate / 10);
+        Assert.Contains(click, sample => Math.Abs(sample) > 0.3f);
+        Assert.All(click, sample => Assert.InRange(sample, -1f, 1f));
+    }
 }

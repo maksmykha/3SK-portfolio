@@ -11,6 +11,7 @@ public enum Shortcut
     StopAll,
     TogglePattern,
     TogglePatternPanel,
+    ToggleMetronome,
     ToggleFavorite,
     FocusSearch
 }
@@ -27,6 +28,7 @@ public static class KeyboardShortcuts
         (["Space"], "Play or stop the pattern"),
         (["Esc"], "Stop all playback"),
         (["P"], "Show or hide the pattern"),
+        (["M"], "Metronome on or off"),
         (["F"], "Add to or remove from the chosen favorite group"),
         (["Ctrl", "F"], "Search for a sample")
     ];
@@ -57,6 +59,7 @@ public static class KeyboardShortcuts
             Key.Escape => Shortcut.StopAll,
             Key.Space => Shortcut.TogglePattern,
             Key.P => Shortcut.TogglePatternPanel,
+            Key.M => Shortcut.ToggleMetronome,
             Key.F => Shortcut.ToggleFavorite,
             _ => null
         };

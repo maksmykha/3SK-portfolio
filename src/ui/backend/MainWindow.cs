@@ -300,6 +300,9 @@ public partial class MainWindow : Window
             case Shortcut.TogglePatternPanel:
                 mainScreen.TogglePatternPanel();
                 break;
+            case Shortcut.ToggleMetronome:
+                mainScreen.ToggleMetronome();
+                break;
             case Shortcut.ToggleFavorite:
                 mainScreen.ToggleSelectedFavorite();
                 break;

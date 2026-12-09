@@ -271,6 +271,8 @@ public sealed class MainScreen : UserControl
 
     public void TogglePatternPanel() => patternPanel.ToggleExpanded();
 
+    public void ToggleMetronome() => patternPanel.ToggleMetronome();
+
     public void FocusSearch() => topBar.FocusSearch();
 
     public bool ToggleSelectedFavorite() => rightSidebar.ToggleSelectedFavorite();

@@ -22,6 +22,7 @@ public class PatternPanel : Border
     private readonly NumericUpDown bpmInput;
     private readonly TextBlock status;
     private readonly CheckBox fadeOutBox;
+    private readonly ToggleButton metronomeButton;
     private readonly Control body;
     private readonly TextBlock[] sampleNames = new TextBlock[PatternState.RowCount];
     private readonly Button[] removeButtons = new Button[PatternState.RowCount];
@@ -53,10 +54,11 @@ public class PatternPanel : Border
 
         playButton = new ToggleButton
         {
-            Content = "▶",
-            FontFamily = new FontFamily("Segoe UI Symbol, sans-serif"),
+            Content = TransportIcon(isPlaying: false),
             Width = 40,
+            Padding = new Thickness(0),
             HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             IsEnabled = PatternPlayer.IsSupported
         };
         AutomationProperties.SetName(playButton, "Play pattern");
@@ -85,6 +87,18 @@ public class PatternPanel : Border
             }
         };
 
+        metronomeButton = new ToggleButton { Content = "Metronome" };
+        AutomationProperties.SetName(metronomeButton, "Metronome");
+        ToolTip.SetTip(metronomeButton, "Click on every beat while the pattern plays (M). Not included in the export.");
+        metronomeButton.IsCheckedChanged += (_, _) =>
+        {
+            if (!settingPattern)
+            {
+                pattern.Metronome = metronomeButton.IsChecked == true;
+                NotifyChanged();
+            }
+        };
+
         var clearButton = new Button { Content = "Clear" };
         ToolTip.SetTip(clearButton, "Remove all samples and steps");
         clearButton.Click += (_, _) =>
@@ -93,7 +107,8 @@ public class PatternPanel : Border
             {
                 Bpm = pattern.Bpm,
                 IsExpanded = pattern.IsExpanded,
-                ExportFadeOut = pattern.ExportFadeOut
+                ExportFadeOut = pattern.ExportFadeOut,
+                Metronome = pattern.Metronome
             });
             NotifyChanged();
         };
@@ -123,7 +138,7 @@ public class PatternPanel : Border
 
         var header = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("Auto, Auto, Auto, Auto, Auto, Auto, Auto, *"),
+            ColumnDefinitions = new ColumnDefinitions("Auto, Auto, Auto, Auto, Auto, Auto, Auto, Auto, *"),
             ColumnSpacing = 8,
             Children =
             {
@@ -131,6 +146,7 @@ public class PatternPanel : Border
                 playButton,
                 new TextBlock { Text = "BPM", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) },
                 ThemeResources.Framed(bpmInput),
+                metronomeButton,
                 clearButton,
                 exportButton,
                 fadeOutBox,
@@ -334,6 +350,7 @@ public class PatternPanel : Border
         {
             bpmInput.Value = pattern.Bpm;
             fadeOutBox.IsChecked = pattern.ExportFadeOut;
+            metronomeButton.IsChecked = pattern.Metronome;
             for (var row = 0; row < PatternState.RowCount; row++)
             {
                 var path = pattern.Samples[row];
@@ -376,6 +393,8 @@ public class PatternPanel : Border
         }
     }
 
+    public void ToggleMetronome() => metronomeButton.IsChecked = metronomeButton.IsChecked != true;
+
     public void ToggleExpanded()
     {
         pattern.IsExpanded = !pattern.IsExpanded;
@@ -383,10 +402,22 @@ public class PatternPanel : Border
         NotifyChanged();
     }
 
+    // Gezeichnete statt Schrift-Symbole: "▶" und "■" sitzen je nach Schrift wegen der Grundlinie
+    // nicht mittig im Knopf. Das Dreieck rückt optisch einen Pixel nach rechts, damit es mittig wirkt.
+    private static PathIcon TransportIcon(bool isPlaying) => new()
+    {
+        Data = Geometry.Parse(isPlaying ? "M0,0 H10 V10 H0 Z" : "M0,0 L10,6 L0,12 Z"),
+        Width = 10,
+        Height = isPlaying ? 10 : 12,
+        Margin = new Thickness(isPlaying ? 0 : 2, 0, 0, 0),
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center
+    };
+
     public void SetPlaying(bool isPlaying)
     {
         playButton.IsChecked = isPlaying;
-        playButton.Content = isPlaying ? "■" : "▶";
+        playButton.Content = TransportIcon(isPlaying);
         AutomationProperties.SetName(playButton, isPlaying ? "Stop pattern" : "Play pattern");
         if (!isPlaying)
         {
