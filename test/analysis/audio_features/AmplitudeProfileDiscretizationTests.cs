@@ -3,203 +3,169 @@ using Xunit;
 
 namespace TESTS._3SK.ANALYSIS;
 
-//  test code for the class ShortTimeFourierTransform
 [Collection("Analysis")]
 public class AmplitudeProfileDiscretizationTests
 {
     public static readonly TheoryDataRow<uint, uint, double[], double[]>[] AnalyzeTestData =
     [
-        // test data
-
-        // empty case
         new(
-            1, // temporal resolution
-
-            // sample rate
-            44100, // typical 44.1 kHz
-
-            // input values
+            1,
+            44100,
             [],
-
-            // expected result
             [0.0]
         )
         {
             TestDisplayName = "empty input"
         },
-
-        // zero case
         new(
-            1, // temporal resolution
-
-            // sample rate
-            44100, // typical 44.1 kHz
-
-            // input values
+            1,
+            44100,
             [0.0],
-
-            // expected result
             [0.0]
         )
         {
             TestDisplayName = "zero input"
         },
-
-        // zero case - high resolution
         new(
-            137, // temporal resolution
-
-            // sample rate
-            44100, // typical 44.1 kHz
-
-            // input values
+            137,
+            44100,
             [0.0],
-
-            // expected result
             new double[137]
         )
         {
             TestDisplayName = "zero input - high resolution"
         },
-
-        // length 1 value case
         new(
-            1, // temporal resolution
-
-            // sample rate
-            44100, // typical 44.1 kHz
-
-            // input values
+            1,
+            44100,
             [7.0],
-
-            // expected result
             [7.0]
         )
         {
             TestDisplayName = "length 1 value"
         },
-
-        // length 2 res 1
         new(
-            1, // temporal resolution
-
-            // sample rate
-            44100, // typical 44.1 kHz
-
-            // input values
-            [7.0,2.0],
-
-            // expected result
+            1,
+            44100,
+            [7.0, 2.0],
             [(7+2)/2.0]
         )
         {
             TestDisplayName = "length 2 res 1"
         },
-
-        // length 1 res 2
         new(
-            2, // temporal resolution
-
-            // sample rate
-            44100, // typical 44.1 kHz
-
-            // input values
+            2,
+            44100,
             [42],
-
-            // expected result
             [42,0]
         )
         {
             TestDisplayName = "length 1 res 2"
         },
-
-        // length 5 res 3
         new(
-            3, // temporal resolution
-
-            // sample rate
-            44100, // typical 44.1 kHz
-
-            // input values
+            3,
+            44100,
             [1,2,3,4,5],
-
-            // expected result
-            [(1+2)/2.0, (3+4)/2.0, 5/2.0]
+            [(1+2)/2.0, (3+4)/2.0, 5.0]
         )
         {
             TestDisplayName = "length 5 res 3"
         },
-
-        // length 9 res 3
         new(
-            3, // temporal resolution
-
-            // sample rate
-            44100, // typical 44.1 kHz
-
-            // input values
+            3,
+            44100,
             [1,2,3,4,5,6,7,8,9],
-
-            // expected result
             [(1+2+3)/3.0, (4+5+6)/3.0, (7+8+9)/3.0]
         )
         {
             TestDisplayName = "length 9 res 3"
         },
-
-        // length 10 res 3
         new(
-            3, // temporal resolution
-
-            // sample rate
-            44100, // typical 44.1 kHz
-
-            // input values
+            3,
+            44100,
             [1,2,3,4,5,6,7,8,9,10],
-
-            // expected result
-            [(1+2+3+4)/3.0, (5+6+7)/3.0, (8+9+10)/3.0]
+            [(1+2+3+4)/4.0, (5+6+7)/3.0, (8+9+10)/3.0]
         )
         {
-            TestDisplayName = "length 9 res 3"
+            TestDisplayName = "length 10 res 3"
         },
     ];
 
     [Theory]
     [MemberData(nameof(AnalyzeTestData))]
-    public void TestDPDAnalyze(uint     temporalResolution,
-                               uint     sampleRate, 
-                               double[] inputSamples, 
-                               double[] expectedResultValues)
+    public void AnalyzeReturnsExpectedProfile(
+        uint temporalResolution,
+        uint sampleRate,
+        double[] inputSamples,
+        double[] expectedResultValues)
     {
-        var inputParams = new AmplitudeProfileDiscretization.Parameter()
+        AssertAnalyzesTo(inputSamples, sampleRate, temporalResolution, expectedResultValues);
+    }
+
+    [Fact]
+    public void UsesMeanAbsoluteSampleValue()
+    {
+        AssertAnalyzesTo([-2, 4, -6, 8], 44100, 2, [3, 7]);
+    }
+
+    [Fact]
+    public void SampleRateDoesNotAffectTheProfile()
+    {
+        AssertAnalyzesTo([-1, 3, 7], 0, 2, [2, 7]);
+    }
+
+    [Fact]
+    public void RejectsZeroTemporalResolution()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new AmplitudeProfileDiscretization.Parameter
+            {
+                TemporalResolution = 0
+            });
+    }
+
+    [Fact]
+    public void RejectsResultDimensionsTooLargeForArray()
+    {
+        var input = CreateInput([], 44100);
+        var parameter = new AmplitudeProfileDiscretization.Parameter
         {
-            TemporalResolution = temporalResolution,
+            TemporalResolution = uint.MaxValue
         };
 
-        var input = new FeatureResult()
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            AmplitudeProfileDiscretization.Analyze(input, parameter));
+    }
+
+    private static void AssertAnalyzesTo(
+        double[] samples,
+        uint sampleRate,
+        uint temporalResolution,
+        double[] expected)
+    {
+        var parameter = new AmplitudeProfileDiscretization.Parameter
+        {
+            TemporalResolution = temporalResolution
+        };
+
+        var result = AmplitudeProfileDiscretization.Analyze(CreateInput(samples, sampleRate), parameter);
+        Assert.Equal(IAudioFeature.Enum.AmplitudeProfileDiscretization, result.ResultOfFeature);
+        Assert.Same(parameter, result.CreatedWithParameters);
+        Assert.Equal(parameter.GetResultDimension(), (uint)result.ResultValues.Length);
+        Assert.Equal(expected.Length, result.ResultValues.Length);
+        for(int i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i], result.ResultValues[i], precision: 8);
+        }
+    }
+
+    private static FeatureResult CreateInput(double[] samples, uint sampleRate)
+    {
+        return new FeatureResult
         {
             ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-            CreatedWithParameters = new RawAudioMetaDataParameters()
-            {
-                SampleRate = sampleRate
-            },
-            ResultValues = inputSamples
+            CreatedWithParameters = new RawAudioMetaDataParameters { SampleRate = sampleRate },
+            ResultValues = samples
         };
-
-        // run feature
-
-        var result = AmplitudeProfileDiscretization.Analyze(input, inputParams);
-
-        // check result
-
-        Assert.Equal(IAudioFeature.Enum.AmplitudeProfileDiscretization, result.ResultOfFeature);
-
-        Assert.Equal(inputParams, result.CreatedWithParameters);
-
-        Assert.Equal(inputParams.GetResultDimension(), (uint)result.ResultValues.Length);
-
-        Assert.Equal(expectedResultValues, result.ResultValues);
     }
-    
 }
