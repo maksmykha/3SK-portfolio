@@ -101,6 +101,33 @@ public class ShortTimeFourierTransformTests
     }
 
     [Fact]
+    public void SameHarmonicCosineAndSineContributeSeparateMagnitudes()
+    {
+        var samples = FourierEvaluationHelper([0.0, 3.0, 4.0, 0.0]);
+        var expected = 7.0 / MelScaleHandler.HzSizeOfMelBin(0, 1);
+
+        AssertAnalyzesTo(samples, 80, 1, 1, [expected]);
+    }
+
+    [Fact]
+    public void EvenLengthNyquistCosineIsIncludedOnce()
+    {
+        var samples = FourierEvaluationHelper([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2.0]);
+        var expected = 2.0 / MelScaleHandler.HzSizeOfMelBin(0, 1);
+
+        AssertAnalyzesTo(samples, 160, 1, 1, [expected]);
+    }
+
+    [Fact]
+    public void OddLengthSegmentMapsItsHighestPositiveHarmonic()
+    {
+        var samples = FourierEvaluationHelper([0.0, 0.0, 0.0, 3.0, 0.0]);
+        var expected = 3.0 / MelScaleHandler.HzSizeOfMelBin(0, 1);
+
+        AssertAnalyzesTo(samples, 100, 1, 1, [expected]);
+    }
+
+    [Fact]
     public void NegativeCoefficientsContributeByMagnitudeInEachTimeSegment()
     {
         var firstSegment = FourierEvaluationHelper([17.0, 0.0, 3.0, 2.0]);
@@ -232,6 +259,32 @@ public class ShortTimeFourierTransformTests
         var parameter = new RawAudioMetaDataParameters { SampleRate = 44100 };
 
         Assert.Throws<ArgumentException>(() => ShortTimeFourierTransform.Analyze(input, parameter));
+    }
+
+    [Fact]
+    public void RejectsZeroSampleRate()
+    {
+        var input = CreateInput([1.0], 0);
+        var parameter = new ShortTimeFourierTransform.Parameter
+        {
+            TemporalResolution = 1,
+            FrequencyResolution = 1
+        };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => ShortTimeFourierTransform.Analyze(input, parameter));
+    }
+
+    [Fact]
+    public void RejectsResultDimensionsTooLargeForArray()
+    {
+        var input = CreateInput([], 44100);
+        var parameter = new ShortTimeFourierTransform.Parameter
+        {
+            TemporalResolution = uint.MaxValue,
+            FrequencyResolution = 1
+        };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => ShortTimeFourierTransform.Analyze(input, parameter));
     }
 
     private static double[] CreateFourierSamples(
