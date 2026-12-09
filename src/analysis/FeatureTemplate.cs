@@ -31,7 +31,7 @@ public class FeatureTemplate
 
         (IAudioFeature.Enum.NumericTransientAssessment,
          new NumericTransientAssessment.Parameter{
-             DummyParamNTA = 42
+             ApproximationDegree = 42
          }),
 
     ];
