@@ -22,4 +22,7 @@ public sealed class UIState
 
     // Längere Samples werden nicht auf der Map gezeigt; null heißt keine Grenze
     public double? MaxSampleLengthSeconds { get; set; }
+
+    // Name eines Themes aus ThemeResources.Themes; unbekannte Namen ergeben das Standard-Theme "Water"
+    public string Theme { get; set; } = ThemeResources.DefaultTheme;
 }

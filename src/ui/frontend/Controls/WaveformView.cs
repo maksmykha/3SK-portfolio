@@ -8,6 +8,20 @@ internal sealed class WaveformView : Control
 {
     private float[]? amplitudes;
 
+    // Die Wellenform zeichnet ihre Farben selbst, nach einem Theme-Wechsel also neu zeichnen.
+    // Nur angemeldet, solange sie angezeigt wird, damit das statische Ereignis sie nicht festhält.
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        ThemeResources.ThemeChanged += InvalidateVisual;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        ThemeResources.ThemeChanged -= InvalidateVisual;
+        base.OnDetachedFromVisualTree(e);
+    }
+
     public void SetAmplitudes(float[]? values)
     {
         amplitudes = values;

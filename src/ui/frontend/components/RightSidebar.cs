@@ -57,7 +57,7 @@ public class RightSidebar : Sidebar
             Background = ThemeResources.Raised,
             BorderThickness = new Thickness(1),
             BorderBrush = ThemeResources.ControlBorder,
-            CornerRadius = new CornerRadius(8),
+            [ThemedCorners.RadiusProperty] = 8d,
             Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.DragMove),
             IsEnabled = false,
             Child = new Grid
@@ -103,7 +103,7 @@ public class RightSidebar : Sidebar
             Content = playbackGlyph,
             Width = 56,
             Height = 56,
-            CornerRadius = new CornerRadius(28),
+            [ThemedCorners.RadiusProperty] = 28d,
             BorderThickness = new Thickness(1.5),
             BorderBrush = ThemeResources.Beacon,
             IsEnabled = false,
@@ -222,7 +222,7 @@ public class RightSidebar : Sidebar
                         Background = ThemeResources.Deep,
                         BorderThickness = new Thickness(1),
                         BorderBrush = ThemeResources.Border,
-                        CornerRadius = new CornerRadius(8),
+                        [ThemedCorners.RadiusProperty] = 8d,
                         ClipToBounds = true,
                         Child = new Grid
                         {

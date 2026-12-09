@@ -40,7 +40,7 @@ public sealed class CenterArea2DPlot : Border
         Background = ThemeResources.Water;
         BorderBrush = ThemeResources.Border;
         BorderThickness = new Thickness(1);
-        CornerRadius = new CornerRadius(10);
+        SetValue(ThemedCorners.RadiusProperty, 10d);
         ClipToBounds = true;
         plot = new AvaPlot();
         plot.Menu?.Clear();
@@ -70,7 +70,7 @@ public sealed class CenterArea2DPlot : Border
             Background = ThemeResources.Surface,
             Padding = new Thickness(10, 6),
             Margin = new Thickness(12),
-            CornerRadius = new CornerRadius(6),
+            [ThemedCorners.RadiusProperty] = 6d,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom,
             IsHitTestVisible = false,
@@ -367,6 +367,22 @@ public sealed class CenterArea2DPlot : Border
     private static ScottPlot.Color ToPlotColor(Avalonia.Media.Color color) => new(color.R, color.G, color.B, color.A);
 
     // Die Map ist das Meer: Wasser-Verlauf wie das Fenster, Gitter nur als schwaches Kartennetz
+    // Punkte, Linien und Gitter bekommen ihre Farben beim Zeichnen, nach einem Theme-Wechsel also neu zeichnen.
+    // Nur angemeldet, solange die Map angezeigt wird, damit das statische Ereignis sie nicht festhält.
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        ThemeResources.ThemeChanged += RedrawForTheme;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        ThemeResources.ThemeChanged -= RedrawForTheme;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void RedrawForTheme() => RenderPlot();
+
     private void ApplyTheme()
     {
         // Transparent, damit der Wasser-Verlauf des Rahmens durchscheint

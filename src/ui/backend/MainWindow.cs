@@ -61,6 +61,12 @@ public class MainWindow : Window
             state.PreviewVolume = volume;
             Send(new SaveUIState(CaptureState()));
         };
+        mainScreen.ThemeSelected += themeName =>
+        {
+            state.Theme = ThemeResources.Find(themeName).Name;
+            ThemeResources.ApplyTheme(state.Theme);
+            Send(new SaveUIState(CaptureState()));
+        };
         mainScreen.SampleClicked += (sample, isLeftClick) =>
             SelectSample(sample, toggleNeighbourAnchor: !isLeftClick, playSample: isLeftClick && state.PlaySamplesOnClick);
         mainScreen.PlaybackRequested += SetPlaybackState;
@@ -507,7 +513,9 @@ public class MainWindow : Window
             FavoriteGroups = state.FavoriteGroups.ToDictionary(
                 group => group.Key,
                 group => group.Value.ToList(),
-                StringComparer.Ordinal)
+                StringComparer.Ordinal),
+            // Das Theme ist Geschmack, keine Einstellung zum Zurücksetzen; es bleibt wie die Favoriten erhalten
+            Theme = state.Theme
         });
         SetFavoriteGroupFilter(null);
         Send(new SaveUIState(CaptureState()));
@@ -524,6 +532,12 @@ public class MainWindow : Window
         state.FavoriteGroups = updatedState.FavoriteGroups ?? new Dictionary<string, List<string>>(StringComparer.Ordinal);
         state.LeftSidebarWidth = ValidWidth(updatedState.LeftSidebarWidth, 260);
         state.RightSidebarWidth = ValidWidth(updatedState.RightSidebarWidth, 280);
+        state.Theme = ThemeResources.Find(updatedState.Theme).Name;
+        if (ThemeResources.Current.Name != state.Theme)
+        {
+            ThemeResources.ApplyTheme(state.Theme);
+        }
+
         mainScreen.ApplyState(state);
     }
 
@@ -549,7 +563,8 @@ public class MainWindow : Window
                 StringComparer.Ordinal),
             LeftSidebarWidth = state.LeftSidebarWidth,
             RightSidebarWidth = state.RightSidebarWidth,
-            MaxSampleLengthSeconds = state.MaxSampleLengthSeconds
+            MaxSampleLengthSeconds = state.MaxSampleLengthSeconds,
+            Theme = state.Theme
         };
     }
 

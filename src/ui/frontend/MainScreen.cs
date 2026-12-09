@@ -42,6 +42,7 @@ public sealed class MainScreen : UserControl
     public event Action? ClearFavoritesRequested;
     public event Action? ResetRequested;
     public event Action<bool, bool, int>? PreferencesChanged;
+    public event Action<string>? ThemeSelected;
     public event Action? DuplicatesRequested;
     public event Action<FileIdentifier, bool>? SampleClicked;
     public event Action<bool>? PlaybackRequested;
@@ -88,6 +89,7 @@ public sealed class MainScreen : UserControl
             FavoriteGroupFilterRequested?.Invoke(groupName);
         topBar.ClearFavoritesRequested += () => ClearFavoritesRequested?.Invoke();
         topBar.ResetRequested += () => ResetRequested?.Invoke();
+        topBar.ThemeSelected += themeName => ThemeSelected?.Invoke(themeName);
         topBar.PreferencesChanged += (playOnClick, showNames, volume) =>
         {
             centerArea.SetShowSampleNames(showNames);
@@ -150,14 +152,14 @@ public sealed class MainScreen : UserControl
         IsVisible = false,
         // Halbtransparent abgedunkelt: Die alte Karte bleibt erkennbar, wirkt aber gesperrt.
         // Der Hintergrund sorgt dafür, dass das Overlay alle Klicks abfängt.
-        Background = new Avalonia.Media.SolidColorBrush(ThemeResources.DeepColor, 0.8),
-        CornerRadius = new CornerRadius(10),
+        Background = ThemeResources.Overlay,
+        [ThemedCorners.RadiusProperty] = 10d,
         Child = new Border
         {
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Padding = new Thickness(28, 24),
-            CornerRadius = new CornerRadius(12),
+            [ThemedCorners.RadiusProperty] = 12d,
             BorderThickness = new Thickness(1),
             Background = ThemeResources.Surface,
             BorderBrush = ThemeResources.Border,
@@ -184,6 +186,7 @@ public sealed class MainScreen : UserControl
     private void ApplyPreferences(UIState state)
     {
         topBar.SetPreferences(state.PlaySamplesOnClick, state.ShowSampleNames, state.PreviewVolume);
+        topBar.SetTheme(state.Theme);
         centerArea.SetShowSampleNames(state.ShowSampleNames);
     }
 

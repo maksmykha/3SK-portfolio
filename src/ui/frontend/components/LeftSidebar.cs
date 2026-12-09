@@ -84,7 +84,7 @@ public class LeftSidebar : Sidebar
         maxLengthLabel = new TextBlock
         {
             FontFamily = ThemeResources.DisplayFont,
-            Foreground = new SolidColorBrush(ThemeResources.SeaglassColor),
+            Foreground = ThemeResources.Accent,
             VerticalAlignment = VerticalAlignment.Center
         };
         maxLengthSlider = new Slider

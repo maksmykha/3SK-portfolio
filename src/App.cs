@@ -3,7 +3,6 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Styling;
 using SukiUI;
-using SukiUI.Models;
 
 namespace _3SK;
 
@@ -15,10 +14,9 @@ public sealed class App : Application
         var theme = new SukiTheme();
         Styles.Add(theme);
 
-        // Buttons, Slider und Eingabefelder von SukiUI in den Farben der Tiefsee-Palette statt im Standard-Grau/Blau
-        var deepSea = new SukiColorTheme("Deep sea", ThemeResources.PrimaryColor, ThemeResources.BeaconColor);
-        theme.AddColorTheme(deepSea);
-        theme.ChangeColorTheme(deepSea);
+        // Buttons, Slider und Eingabefelder von SukiUI in den Farben des Themes statt im Standard-Grau/Blau.
+        // Das gespeicherte Theme setzt das MainWindow, sobald der UIState da ist (ThemeResources.ApplyTheme).
+        ThemeResources.ApplySukiColorTheme(theme);
         ThemeResources.ApplySukiOverrides(Resources);
         Styles.Add(ThemeResources.CreateInputStyles());
     }

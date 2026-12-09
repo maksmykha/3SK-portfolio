@@ -179,4 +179,66 @@ public sealed class MainWindowTests
             }
         });
 
+
+    // Ein Theme aus den Einstellungen wirkt sofort auf die ganze UI und wird im UIState gespeichert;
+    // ein gespeichertes Theme wird beim Laden übernommen, "Restore defaults" behält es
+    [Fact]
+    public Task SelectedThemeIsAppliedAndSaved() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var uiToDataControl = Channel.CreateUnbounded<IUI2DataControl>();
+            var dataControlToUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var window = new MainWindow(dataControlToUi.Reader, uiToDataControl.Writer);
+            try
+            {
+                Assert.True(uiToDataControl.Reader.TryRead(out _));
+                Assert.True(uiToDataControl.Reader.TryRead(out _));
+                var screen = Assert.IsType<MainScreen>(window.Content);
+                var topBar = Assert.IsType<TopBar>(Assert.IsType<DockPanel>(screen.Content).Children[0]);
+                var themeSelector = Assert.Single(topBar.GetLogicalDescendants().OfType<ComboBox>(),
+                    combo => Avalonia.Automation.AutomationProperties.GetName(combo) == "Theme");
+                var windowForeground = Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(window.Foreground);
+                Assert.Equal("Water", themeSelector.SelectedItem);
+                // Angezeigt, damit die Map wie in der App auf Theme-Wechsel reagiert
+                window.Show();
+                var map = Assert.Single(window.GetLogicalDescendants().OfType<CenterArea2DPlot>());
+                Assert.Equal(new Avalonia.CornerRadius(10), map.CornerRadius);
+
+                // Lydias Legacy ist eckig, alle anderen Themes behalten ihre Rundungen
+                themeSelector.SelectedItem = "Lydias Legacy";
+                Assert.Equal(new Avalonia.CornerRadius(0), map.CornerRadius);
+                Assert.True(uiToDataControl.Reader.TryRead(out _));
+
+                themeSelector.SelectedItem = "Light mode";
+                Assert.Equal(new Avalonia.CornerRadius(10), map.CornerRadius);
+
+                // Derselbe Brush hat jetzt die dunkle Schrift des Light Mode, die UI wird nicht neu gebaut
+                Assert.Equal(Avalonia.Media.Color.Parse("#141A21"), windowForeground.Color);
+                Assert.Equal(Avalonia.Styling.ThemeVariant.Light, Avalonia.Application.Current!.RequestedThemeVariant);
+                Assert.True(uiToDataControl.Reader.TryRead(out var saveRequest));
+                Assert.Equal("Light mode", Assert.IsType<SaveUIState>(saveRequest).UIState.Theme);
+
+                window.GetType().GetMethod("ApplyMessage", System.Reflection.BindingFlags.NonPublic
+                        | System.Reflection.BindingFlags.Instance)!
+                    .Invoke(window, [new SendUIState(new UIState { Theme = "Halloween" })]);
+                Assert.Equal("Halloween", themeSelector.SelectedItem);
+                Assert.Equal(Avalonia.Media.Color.Parse("#FBF1FF"), windowForeground.Color);
+
+                var resetButton = Assert.Single(topBar.GetLogicalDescendants().OfType<Button>(),
+                    button => Equals(button.Content, "Restore defaults"));
+                resetButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal("Halloween", themeSelector.SelectedItem);
+                Assert.Equal(Avalonia.Media.Color.Parse("#FBF1FF"), windowForeground.Color);
+
+                // Das Theme gilt für die ganze App, andere Tests erwarten das Standard-Theme
+                themeSelector.SelectedItem = "Water";
+                Assert.Equal(Avalonia.Media.Color.Parse("#EEF6FA"), windowForeground.Color);
+            }
+            finally
+            {
+                window.Close();
+                uiToDataControl.Writer.TryComplete();
+                dataControlToUi.Writer.TryComplete();
+            }
+        });
 }

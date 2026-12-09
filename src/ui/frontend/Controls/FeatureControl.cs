@@ -38,7 +38,7 @@ public class FeatureControl : UserControl
         {
             Text = $"{weight:0.##}×",
             FontFamily = ThemeResources.DisplayFont,
-            Foreground = new Avalonia.Media.SolidColorBrush(ThemeResources.SeaglassColor),
+            Foreground = ThemeResources.Accent,
             Margin = new Thickness(8, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center
         };

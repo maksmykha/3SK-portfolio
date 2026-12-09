@@ -111,7 +111,7 @@ internal sealed class NeighbourList : StackPanel
         var dragSource = new Border
         {
             Background = ThemeResources.Raised,
-            CornerRadius = new CornerRadius(6),
+            [ThemedCorners.RadiusProperty] = 6d,
             Padding = new Thickness(7, 5),
             Cursor = new Cursor(StandardCursorType.DragMove),
             Child = new Grid

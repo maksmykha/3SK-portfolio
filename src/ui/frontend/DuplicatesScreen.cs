@@ -167,7 +167,7 @@ public sealed class DuplicatesScreen : UserControl
             // Abstand zwischen den Karten; das virtualisierende Panel hat kein Spacing
             Margin = new Thickness(0, 0, 0, 12),
             Padding = new Thickness(16, 14),
-            CornerRadius = new CornerRadius(10),
+            [ThemedCorners.RadiusProperty] = 10d,
             BorderThickness = new Thickness(1),
             Background = ThemeResources.Surface,
             BorderBrush = ThemeResources.Border,
@@ -253,7 +253,7 @@ public sealed class DuplicatesScreen : UserControl
             Width = 36,
             Height = 36,
             Padding = new Thickness(0),
-            CornerRadius = new CornerRadius(18),
+            [ThemedCorners.RadiusProperty] = 18d,
             BorderThickness = new Thickness(1.5),
             BorderBrush = ThemeResources.Beacon,
             HorizontalContentAlignment = HorizontalAlignment.Center,
@@ -277,7 +277,7 @@ public sealed class DuplicatesScreen : UserControl
         return new Border
         {
             Padding = new Thickness(12, 8),
-            CornerRadius = new CornerRadius(6),
+            [ThemedCorners.RadiusProperty] = 6d,
             Background = ThemeResources.Deep,
             Child = new StackPanel { Children = { row, confirmation } }
         };

@@ -10,7 +10,7 @@ public abstract class Sidebar : Border
         Background = ThemeResources.Surface;
         BorderBrush = ThemeResources.Border;
         BorderThickness = new Thickness(1);
-        CornerRadius = new CornerRadius(10);
+        SetValue(ThemedCorners.RadiusProperty, 10d);
         ClipToBounds = true;
     }
 }

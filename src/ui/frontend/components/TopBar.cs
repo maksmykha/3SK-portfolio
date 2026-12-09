@@ -32,6 +32,13 @@ public sealed class TopBar : Border
         Value = UIState.DefaultPreviewVolume,
         HorizontalAlignment = HorizontalAlignment.Stretch
     };
+    private readonly ComboBox themeSelector = new()
+    {
+        ItemsSource = ThemeResources.Themes.Select(theme => theme.Name).ToArray(),
+        SelectedItem = ThemeResources.DefaultTheme,
+        HorizontalAlignment = HorizontalAlignment.Stretch
+    };
+    private bool settingTheme;
     private readonly TextBlock previewVolumeLabel = ThemeResources.SectionTitle($"{UIState.DefaultPreviewVolume}%");
     private int previewVolumePercent = UIState.DefaultPreviewVolume;
     private bool isDraggingPreviewVolume;
@@ -54,6 +61,7 @@ public sealed class TopBar : Border
     public event Action? ResetRequested;
     public event Action<bool, bool, int>? PreferencesChanged;
     public event Action? DuplicatesRequested;
+    public event Action<string>? ThemeSelected;
 
     public TopBar(Dictionary<string, List<string>> favoriteGroups)
     {
@@ -83,6 +91,20 @@ public sealed class TopBar : Border
         Grid.SetColumn(previewVolumeLabel, 1);
         Grid.SetRow(previewVolume, 1);
         Grid.SetColumnSpan(previewVolume, 2);
+        AutomationProperties.SetName(themeSelector, "Theme");
+        // Das Theme wirkt sofort; beim Setzen von außen (gespeicherter Zustand) wird nichts gemeldet
+        themeSelector.SelectionChanged += (_, _) =>
+        {
+            if (!settingTheme && themeSelector.SelectedItem is string themeName)
+            {
+                ThemeSelected?.Invoke(themeName);
+            }
+        };
+        var themeControl = new StackPanel
+        {
+            Spacing = 6,
+            Children = { ThemeResources.SectionTitle("Theme"), themeSelector }
+        };
         resetButton = new Button
         {
             Content = "Restore defaults",
@@ -101,7 +123,7 @@ public sealed class TopBar : Border
                 Background = ThemeResources.Surface,
                 BorderBrush = ThemeResources.Border,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(12),
+                [ThemedCorners.RadiusProperty] = 12d,
                 Child = new StackPanel
                 {
                     Spacing = 8,
@@ -117,6 +139,7 @@ public sealed class TopBar : Border
                         playSamplesOnClick,
                         showSampleNames,
                         volumeControl,
+                        themeControl,
                         resetButton
                     }
                 }
@@ -236,7 +259,7 @@ public sealed class TopBar : Border
                 Background = ThemeResources.Surface,
                 BorderBrush = ThemeResources.Border,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(12),
+                [ThemedCorners.RadiusProperty] = 12d,
                 Child = new StackPanel
                 {
                     Spacing = 12,
@@ -316,12 +339,18 @@ public sealed class TopBar : Border
             Margin = new Thickness(4, 0, 16, 0),
             Children =
             {
-                new Image
+                new Border
                 {
-                    Source = new Bitmap(logoStream),
-                    Width = 64,
-                    Height = 38,
-                    VerticalAlignment = VerticalAlignment.Center
+                    Background = ThemeResources.LogoBackdrop,
+                    [ThemedCorners.RadiusProperty] = 8d,
+                    Padding = new Thickness(4, 2),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new Image
+                    {
+                        Source = new Bitmap(logoStream),
+                        Width = 64,
+                        Height = 38
+                    }
                 },
                 new TextBlock
                 {
@@ -372,6 +401,19 @@ public sealed class TopBar : Border
         showSampleNames.IsChecked = showNames;
         previewVolumePercent = volume;
         previewVolume.Value = volume;
+    }
+
+    public void SetTheme(string themeName)
+    {
+        settingTheme = true;
+        try
+        {
+            themeSelector.SelectedItem = ThemeResources.Find(themeName).Name;
+        }
+        finally
+        {
+            settingTheme = false;
+        }
     }
 
     private void NotifyPreferencesChanged() =>
