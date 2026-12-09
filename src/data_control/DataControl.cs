@@ -1,7 +1,6 @@
 using System.Threading.Channels;
 using _3SK.CONTRACTS;
 using _3SK.UI;
-using System.Security.Cryptography;
 
 namespace _3SK.DATA_CONTROL;
 
@@ -535,18 +534,10 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
         persistentData.SampleRoot = sampleRoot;
 
-        var enumerationOptions = new EnumerationOptions
-        {
-            RecurseSubdirectories = true,
-            IgnoreInaccessible = true,
-            MatchCasing = MatchCasing.CaseInsensitive,
-        };
-
         var existingFiles = new HashSet<string>();
         var filesToHash = new List<(string Path, SampleRecord Sample)>();
 
-        foreach (var path in Directory.EnumerateFiles(
-            sampleRoot.Path, "*.wav", enumerationOptions))
+        foreach (var path in SampleFileScanner.EnumerateWavePaths(sampleRoot.Path))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -583,31 +574,15 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             }
         }
 
-        // Hashen ist durch das Lesen der Dateien begrenzt, mehrere Dateien gleichzeitig sind deutlich schneller,
-        // vor allem beim ersten Scan eines großen Ordners. Jede Aufgabe schreibt nur in ihren eigenen
-        // SampleRecord, der restliche Zustand wird erst nach dem Warten wieder angefasst, daher keine Locks.
-        // Fortschritt: höchstens etwa 100 Meldungen. Send ist thread-sicher (Channel mit mehreren Schreibern),
-        // _userLoadActive wird während des Wartens nur gelesen.
-        var hashed = 0;
-        var reportEvery = Math.Max(1, filesToHash.Count / 100);
         if (_userLoadActive && filesToHash.Count > 0)
         {
             SendProgress(LoadingPhase.Hashing, 0, filesToHash.Count, force: true);
         }
 
-        await Parallel.ForEachAsync(filesToHash, cancellationToken, async (file, token) =>
-        {
-            file.Sample.ContentHash ??= await TryComputeContentHashAsync(file.Path, token);
-            file.Sample.DurationSeconds ??= TryReadDurationSeconds(file.Path);
-
-            var done = Interlocked.Increment(ref hashed);
-            if (_userLoadActive && done % reportEvery == 0)
-            {
-                Send(new SendLoadingProgress(LoadingPhase.Hashing, done, filesToHash.Count));
-            }
-        });
-
-        if (filesToHash.Any(file => file.Sample.ContentHash is not null || file.Sample.DurationSeconds is not null))
+        Action<int>? reportHashingProgress = _userLoadActive
+            ? completed => Send(new SendLoadingProgress(LoadingPhase.Hashing, completed, filesToHash.Count))
+            : null;
+        if (await SampleFileScanner.FillMissingDetailsAsync(filesToHash, reportHashingProgress, cancellationToken))
         {
             MarkDataChanged();
         }
@@ -758,40 +733,6 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             // Der Channel ist unbounded (Program.cs), TryWrite scheitert also nur, wenn er geschlossen ist,
             // d. h. die UI beendet sich gerade. Erneut versuchen bringt dann nichts.
             Console.WriteLine($"Nachricht an die UI konnte nicht gesendet werden: {message.GetType().Name}");
-        }
-    }
-
-
-    // SHA256 des Dateiinhalts als Hex-String (Standard FIPS 180-4: https://doi.org/10.6028/NIST.FIPS.180-4).
-    // null, wenn die Datei gerade nicht lesbar ist (z. B. noch von einem anderen Programm geöffnet),
-    // dann wird es beim nächsten Scan erneut versucht.
-    // Liest nur den WAV-Header. Bei Dateien ohne gültigen Header (z. B. umbenannte MP3s) null.
-    private static double? TryReadDurationSeconds(string path)
-    {
-        try
-        {
-            return _3SK.ANALYSIS.WavFileReader.ReadDuration(path).TotalSeconds;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
-            or InvalidDataException)
-        {
-            return null;
-        }
-    }
-
-    private static async Task<string?> TryComputeContentHashAsync(
-        string path, CancellationToken cancellationToken)
-    {
-        try
-        {
-            using var stream = File.OpenRead(path);
-            var hash = await SHA256.HashDataAsync(stream, cancellationToken);
-            return Convert.ToHexString(hash);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            Console.WriteLine($"Datei konnte nicht gelesen werden: {path} ({exception.Message})");
-            return null;
         }
     }
 }

@@ -15,10 +15,8 @@ public partial class MainWindow : Window
     private readonly DuplicatesScreen duplicatesScreen = new();
     // Wurde auf dem Duplikat-Bildschirm etwas gelöscht? Dann wird beim Verlassen neu gescannt.
     private bool deletedDuplicates;
-    private readonly SampleAudioPlayer audioPlayer = new();
-    // Pattern unter der Map; der Timer bewegt die Markierung des gerade gespielten Viertels
-    private readonly PatternPlayer patternPlayer = new();
-    private readonly DispatcherTimer patternPlayheadTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
+    private readonly SamplePreview samplePreview = new();
+    private readonly PatternTransport patternTransport;
     // Sample, dessen Nachbarn gerade gezeigt werden (Rechtsklick), und diese Nachbarn
     private FileIdentifier? neighbourAnchor;
     private IReadOnlyList<FileIdentifier> anchorNeighbours = [];
@@ -27,7 +25,6 @@ public partial class MainWindow : Window
     private Dictionary<FileIdentifier, (FileIdentifier, double)[]> sortedDistancesPerSample = new();
     private FileIdentifier? selectedSample;
     private string? activeFavoriteGroup;
-    private long playbackGeneration;
     private readonly SampleDetailsLoader sampleDetails;
 
     // Die erste Karte wird automatisch angefordert, sobald ein Ordner fertig geladen ist und die gespeicherten
@@ -45,6 +42,12 @@ public partial class MainWindow : Window
 
         mainScreen = CreateMainScreen();
         sampleDetails = new SampleDetailsLoader(mainScreen);
+        patternTransport = new PatternTransport(mainScreen);
+        samplePreview.PlaybackChanged += (sample, error) =>
+        {
+            mainScreen.SetPlaybackState(isPlaying: sample is not null, message: error, playingSample: sample);
+            duplicatesScreen.SetPlayingSample(sample, error);
+        };
         mainScreen.SampleRootChanged += UpdateSampleRoot;
         mainScreen.PlotUpdateRequested += RequestPlotUpdate;
         mainScreen.WeightsChanged += weights => state.VisualisationWeights = weights;
@@ -60,7 +63,7 @@ public partial class MainWindow : Window
             state.ShowSampleNames = showNames;
             state.PreviewVolume = volume;
             // Die Vorschau-Lautstärke gilt auch für das Pattern
-            patternPlayer.Update(state.Pattern, state.PreviewVolume);
+            patternTransport.Update(state.Pattern, state.PreviewVolume, reportLoadErrors: false);
             Send(new SaveUIState(CaptureState()));
         };
         mainScreen.ColorByCategoryChanged += enabled =>
@@ -93,15 +96,13 @@ public partial class MainWindow : Window
         };
         // Tunnel: Das Fenster sieht die Taste vor dem fokussierten Knopf, sonst würde Space z. B. den Knopf auslösen
         AddHandler(KeyDownEvent, OnKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        mainScreen.PatternPlayRequested += SetPatternPlaying;
-        mainScreen.PatternExportRequested += (path, fadeOut) =>
-            mainScreen.SetPatternStatus(patternPlayer.Export(path, fadeOut) ?? $"Exported {Path.GetFileName(path)}.");
-        patternPlayheadTimer.Tick += (_, _) => mainScreen.SetPatternPlayhead(patternPlayer.CurrentStep);
+        mainScreen.PatternPlayRequested += patternTransport.SetPlaying;
+        mainScreen.PatternExportRequested += patternTransport.Export;
         mainScreen.DuplicatesRequested += ShowDuplicates;
         duplicatesScreen.DeleteRequested += sample =>
         {
             // Eine Datei, die gerade abgespielt wird, ist unter Windows gesperrt und ließe sich nicht löschen
-            StopPlayback();
+            samplePreview.Stop();
             deletedDuplicates = true;
             Send(new DeleteDuplicate(sample));
         };
@@ -110,19 +111,19 @@ public partial class MainWindow : Window
         {
             if (sample is null)
             {
-                StopPlayback();
+                samplePreview.Stop();
             }
             else
             {
-                StartPlayback(sample);
+                samplePreview.Play(sample, state.PreviewVolume);
             }
         };
         Content = mainScreen;
 
         Closed += (_, _) =>
         {
-            StopPlayback();
-            SetPatternPlaying(false);
+            samplePreview.Stop();
+            patternTransport.SetPlaying(false);
             Send(new SaveUIState(CaptureState()));
         };
 
@@ -184,7 +185,7 @@ public partial class MainWindow : Window
         if (!mainScreen.IsLoading)
         {
             // Beim Start öffnet DataControl den letzten Ordner von sich aus, dann kommt die erste Meldung hier an
-            StopPlayback();
+            samplePreview.Stop();
         }
 
         var message = progress.Phase switch
@@ -200,7 +201,7 @@ public partial class MainWindow : Window
 
     private void ShowDuplicates()
     {
-        StopPlayback();
+        samplePreview.Stop();
         deletedDuplicates = false;
         duplicatesScreen.ShowLoading();
         Content = duplicatesScreen;
@@ -211,7 +212,7 @@ public partial class MainWindow : Window
     // danach schickt DataControl von sich aus einen aktualisierten Plot.
     private void HideDuplicates()
     {
-        StopPlayback();
+        samplePreview.Stop();
         Content = mainScreen;
         if (deletedDuplicates)
         {
@@ -224,7 +225,7 @@ public partial class MainWindow : Window
     // antwortet auf jedes UpdateSampleRoot am Ende mit Finished, auch wenn der Ordner nicht existiert.
     private void UpdateSampleRoot(string path)
     {
-        StopPlayback();
+        samplePreview.Stop();
         mainScreen.ShowLoading("Opening sample folder ...");
         Send(new UpdateSampleRoot(new FolderPath { Path = path }));
     }
@@ -290,11 +291,11 @@ public partial class MainWindow : Window
                 SetPlaybackState(true);
                 break;
             case Shortcut.StopAll:
-                StopPlayback();
-                SetPatternPlaying(false);
+                samplePreview.Stop();
+                patternTransport.SetPlaying(false);
                 break;
             case Shortcut.TogglePattern:
-                SetPatternPlaying(!patternPlayer.IsPlaying);
+                patternTransport.SetPlaying(!patternTransport.IsPlaying);
                 break;
             case Shortcut.TogglePatternPanel:
                 mainScreen.TogglePatternPanel();
@@ -334,37 +335,7 @@ public partial class MainWindow : Window
     private void ChangePattern(PatternState pattern)
     {
         state.Pattern = pattern;
-        ShowPatternLoadErrors(patternPlayer.Update(pattern, state.PreviewVolume));
-    }
-
-    private void ShowPatternLoadErrors(IReadOnlyList<string> failedSamples) =>
-        mainScreen.SetPatternStatus(failedSamples.Count == 0
-            ? null
-            : $"Could not load {string.Join(", ", failedSamples)}.");
-
-    private void SetPatternPlaying(bool play)
-    {
-        if (play)
-        {
-            try
-            {
-                patternPlayer.Start();
-                patternPlayheadTimer.Start();
-            }
-            catch (Exception exception) when (exception is InvalidOperationException or PlatformNotSupportedException)
-            {
-                mainScreen.SetPatternStatus(exception.Message);
-                play = false;
-            }
-        }
-
-        if (!play)
-        {
-            patternPlayer.Stop();
-            patternPlayheadTimer.Stop();
-        }
-
-        mainScreen.SetPatternPlaying(play);
+        patternTransport.Update(pattern, state.PreviewVolume);
     }
 
     private void SearchSample(string query)
@@ -389,14 +360,14 @@ public partial class MainWindow : Window
 
     private void SelectSample(FileIdentifier? sample, bool toggleNeighbourAnchor, bool playSample = false)
     {
-        StopPlayback();
+        samplePreview.Stop();
         selectedSample = sample;
         mainScreen.SetSelectedSample(sample, toggleNeighbourAnchor);
         sampleDetails.Load(sample);
 
         if (playSample && sample is not null)
         {
-            StartPlayback(sample);
+            samplePreview.Play(sample, state.PreviewVolume);
         }
     }
 
@@ -404,75 +375,12 @@ public partial class MainWindow : Window
     {
         if (shouldPlay && selectedSample is not null)
         {
-            StartPlayback(selectedSample);
+            samplePreview.Play(selectedSample, state.PreviewVolume);
         }
         else
         {
-            StopPlayback();
+            samplePreview.Stop();
         }
-    }
-
-    private void StartPlayback(FileIdentifier sample)
-    {
-        try
-        {
-            var playbackTask = audioPlayer.Play(sample, state.PreviewVolume);
-            var generation = ++playbackGeneration;
-            mainScreen.SetPlaybackState(isPlaying: true, playingSample: sample);
-            duplicatesScreen.SetPlayingSample(sample);
-            _ = ResetPlaybackStateWhenComplete(playbackTask, generation);
-        }
-        catch (Exception exception) when (
-            exception is PlatformNotSupportedException
-            or FileNotFoundException
-            or InvalidOperationException)
-        {
-            ShowPlaybackStopped(exception.Message);
-        }
-    }
-
-    private void StopPlayback()
-    {
-        playbackGeneration++;
-        try
-        {
-            audioPlayer.Stop();
-        }
-        catch (InvalidOperationException exception)
-        {
-            ShowPlaybackStopped(exception.Message);
-            return;
-        }
-
-        ShowPlaybackStopped();
-    }
-
-    // Hauptbildschirm und Duplikate-Screen teilen sich einen Player, beide zeigen den Zustand an
-    private void ShowPlaybackStopped(string? errorMessage = null)
-    {
-        mainScreen.SetPlaybackState(isPlaying: false, errorMessage);
-        duplicatesScreen.SetPlayingSample(null, errorMessage);
-    }
-
-    private async Task ResetPlaybackStateWhenComplete(Task playbackTask, long generation)
-    {
-        string? errorMessage = null;
-        try
-        {
-            await playbackTask.ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is InvalidOperationException)
-        {
-            errorMessage = exception.Message;
-        }
-
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (generation == playbackGeneration)
-            {
-                ShowPlaybackStopped(errorMessage);
-            }
-        });
     }
 
     private void AddFavoriteGroup(string name)
@@ -591,7 +499,7 @@ public partial class MainWindow : Window
         state.MapImagePath = updatedState.MapImagePath;
         state.ShowMapImage = updatedState.ShowMapImage && updatedState.MapImagePath is not null;
         state.Pattern = (updatedState.Pattern ?? new PatternState()).Normalized();
-        ShowPatternLoadErrors(patternPlayer.Update(state.Pattern, state.PreviewVolume));
+        patternTransport.Update(state.Pattern, state.PreviewVolume);
         if (ThemeResources.Current.Name != state.Theme)
         {
             ThemeResources.ApplyTheme(state.Theme);
