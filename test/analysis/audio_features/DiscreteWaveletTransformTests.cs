@@ -3,89 +3,235 @@ using Xunit;
 
 namespace TESTS._3SK.ANALYSIS;
 
-//  test code for the class ShortTimeFourierTransform
 [Collection("Analysis")]
 public class DiscreteWaveletTransformTests
 {
-    public static readonly TheoryDataRow<uint, uint, uint, double[], double[]>[] AnalyzeTestData =
-    [
-        // test data
+    [Fact]
+    public void EmptyAndZeroSignalsProduceZeroValues()
+    {
+        AssertAnalyzesTo([], 160, 2, 2, new double[6]);
+        AssertAnalyzesTo(new double[8], 160, 3, 2, new double[14]);
+    }
 
-        // empty case
-        new(
-            1, // segment resolution
-            1, // averaged segments count
+    [Fact]
+    public void ResolutionTwoProducesCoarseThenChronologicalDetailCells()
+    {
+        AssertAnalyzesTo(
+            [1, 2, 3, 4, 5, 6, 7, 8],
+            160,
+            2,
+            1,
+            [202, 1, 1]);
+    }
 
-            // sample rate
-            44100, // typical 44.1 kHz
+    [Fact]
+    public void ResolutionThreeProducesCoarseToFineCells()
+    {
+        AssertAnalyzesTo(
+            [1, 2, 3, 4, 5, 6, 7, 8],
+            160,
+            3,
+            1,
+            [194, 4, 4, 0.5, 0.5, 0.5, 0.5]);
+    }
 
-            // input values
-            [],
+    [Fact]
+    public void CorrespondingCellsAreAveragedAcrossSnippets()
+    {
+        var samples = new double[16];
+        samples[0] = 1;
+        samples[15] = 2;
 
-            // expected result
-            [0.0]
-        )
-        {
-            TestDisplayName = "empty input"
-        },
+        AssertAnalyzesTo(samples, 160, 2, 1, [1.25, 0.25, 1]);
+    }
 
-        // zero case 
-        new(
-            1, // segment resolution
-            1, // averaged segments count
+    [Fact]
+    public void UnevenSnippetGroupsGiveRemainderToEarlierGroups()
+    {
+        var samples = new double[24];
+        samples[0] = 1;
+        samples[8] = 2;
+        samples[16] = 3;
 
-            // sample rate
-            44100, // typical 44.1 kHz
+        AssertAnalyzesTo(samples, 160, 1, 2, [2.5, 9]);
+    }
 
-            // input values
-            [],
+    [Fact]
+    public void EmptySnippetGroupsAreZeroFilled()
+    {
+        var samples = new double[8];
+        samples[0] = 2;
 
-            // expected result
-            [0.0]
-        )
-        {
-            TestDisplayName = "zero input "
-        },
-    ];
+        AssertAnalyzesTo(samples, 160, 1, 3, [4, 0, 0]);
+    }
+
+    [Fact]
+    public void RoundedFrameBoundariesAndPartialFinalFrameAreHandled()
+    {
+        var samples = new double[12];
+        samples[5] = 1;
+        samples[11] = 2;
+
+        AssertAnalyzesTo(samples, 111, 1, 3, [1, 0, 4]);
+    }
+
+    [Fact]
+    public void PartialFrameIsZeroPaddedToTheSnippetLength()
+    {
+        AssertAnalyzesTo(
+            [1, 2, 3, 4, 5],
+            160,
+            2,
+            1,
+            [41.5, 1, 12.5]);
+    }
+
+    [Fact]
+    public void UnmatchedHaarValueIsZeroPaddedAndPaddingDetailIsIgnored()
+    {
+        AssertAnalyzesTo(
+            [1, 2, 3, 4, 5],
+            100,
+            2,
+            1,
+            [41.5, 0.5, 0.5]);
+    }
+
+    [Fact]
+    public void NonDivisibleDetailCoefficientsGiveRemainderToEarlierCells()
+    {
+        AssertAnalyzesTo(
+            [1, 0, 2, 0, 3, 0, 4, 0, 5, 0],
+            200,
+            2,
+            1,
+            [27.5, 7, 20.5]);
+    }
 
     [Theory]
-    [MemberData(nameof(AnalyzeTestData))]
-    public void TestDPDAnalyze(uint     segmentResolution, 
-                               uint     averagedSegmentsCount,
-                               uint     sampleRate, 
-                               double[] inputSamples, 
-                               double[] expectedResultValues)
+    [InlineData(1u, 1u, 1u)]
+    [InlineData(2u, 1u, 3u)]
+    [InlineData(3u, 2u, 14u)]
+    public void ResultDimensionUsesAllWaveletCells(
+        uint segmentResolution,
+        uint averagedSegmentsCount,
+        uint expectedDimension)
     {
-        var inputParams = new DiscreteWaveletTransform.Parameter()
+        var parameter = new DiscreteWaveletTransform.Parameter
         {
             SegmentResolution = segmentResolution,
-
             AveragedSegmentsCount = averagedSegmentsCount
         };
 
-        var input = new FeatureResult()
+        Assert.Equal(expectedDimension, parameter.GetResultDimension());
+    }
+
+    [Fact]
+    public void RejectsResultDimensionsOutsideSupportedRange()
+    {
+        var tooManyCells = new DiscreteWaveletTransform.Parameter
         {
-            ResultOfFeature = IAudioFeature.Enum.RawAudioData,
-            CreatedWithParameters = new RawAudioMetaDataParameters()
-            {
-                SampleRate = sampleRate
-            },
-            ResultValues = inputSamples
+            SegmentResolution = 33,
+            AveragedSegmentsCount = 1
+        };
+        var tooLargeForArray = new DiscreteWaveletTransform.Parameter
+        {
+            SegmentResolution = 1,
+            AveragedSegmentsCount = uint.MaxValue
         };
 
-        // run feature
+        Assert.Throws<ArgumentOutOfRangeException>(() => tooManyCells.GetResultDimension());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            DiscreteWaveletTransform.Analyze(CreateInput([], 160), tooLargeForArray));
+    }
 
-        var result = DiscreteWaveletTransform.Analyze(input, inputParams);
+    [Fact]
+    public void RejectsZeroResolutions()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new DiscreteWaveletTransform.Parameter
+            {
+                SegmentResolution = 0,
+                AveragedSegmentsCount = 1
+            });
 
-        // check result
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new DiscreteWaveletTransform.Parameter
+            {
+                SegmentResolution = 1,
+                AveragedSegmentsCount = 0
+            });
+    }
+
+    [Fact]
+    public void RejectsZeroSampleRate()
+    {
+        var parameter = new DiscreteWaveletTransform.Parameter
+        {
+            SegmentResolution = 1,
+            AveragedSegmentsCount = 1
+        };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            DiscreteWaveletTransform.Analyze(CreateInput([1], 0), parameter));
+    }
+
+    [Fact]
+    public void RejectsNonRawAudioMetadata()
+    {
+        var input = new FeatureResult
+        {
+            ResultOfFeature = IAudioFeature.Enum.RawAudioData,
+            CreatedWithParameters = new RawAudioMetadataWithIncompatibleType(),
+            ResultValues = []
+        };
+        var parameter = new DiscreteWaveletTransform.Parameter
+        {
+            SegmentResolution = 1,
+            AveragedSegmentsCount = 1
+        };
+
+        Assert.Throws<ArgumentException>(() => DiscreteWaveletTransform.Analyze(input, parameter));
+    }
+
+    private static void AssertAnalyzesTo(
+        double[] samples,
+        uint sampleRate,
+        uint segmentResolution,
+        uint averagedSegmentsCount,
+        double[] expected)
+    {
+        var parameter = new DiscreteWaveletTransform.Parameter
+        {
+            SegmentResolution = segmentResolution,
+            AveragedSegmentsCount = averagedSegmentsCount
+        };
+
+        var result = DiscreteWaveletTransform.Analyze(CreateInput(samples, sampleRate), parameter);
 
         Assert.Equal(IAudioFeature.Enum.DiscreteWaveletTransform, result.ResultOfFeature);
+        Assert.Same(parameter, result.CreatedWithParameters);
+        Assert.Equal(expected.Length, result.ResultValues.Length);
+        Assert.Equal(parameter.GetResultDimension(), (uint)result.ResultValues.Length);
 
-        Assert.Equal(inputParams, result.CreatedWithParameters);
-
-        Assert.Equal(inputParams.GetResultDimension(), (uint)result.ResultValues.Length);
-
-        Assert.Equal(expectedResultValues, result.ResultValues);
+        for (int i = 0; i < expected.Length; i++)
+            Assert.Equal(expected[i], result.ResultValues[i], precision: 8);
     }
-    
+
+    private static FeatureResult CreateInput(double[] samples, uint sampleRate)
+    {
+        return new FeatureResult
+        {
+            ResultOfFeature = IAudioFeature.Enum.RawAudioData,
+            CreatedWithParameters = new RawAudioMetaDataParameters { SampleRate = sampleRate },
+            ResultValues = samples
+        };
+    }
+
+    private sealed class RawAudioMetadataWithIncompatibleType : IFeatureParameter
+    {
+        public IAudioFeature.Enum GetFeature() => IAudioFeature.Enum.RawAudioData;
+
+        public uint GetResultDimension() => 0;
+    }
 }
