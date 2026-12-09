@@ -45,6 +45,7 @@ public sealed class MainScreen : UserControl
     public event Action? DuplicatesRequested;
     public event Action<FileIdentifier, bool>? SampleClicked;
     public event Action<bool>? PlaybackRequested;
+    public event Action<uint>? NeighbourCountChanged;
 
     public uint NearestNeighboursCount => leftSidebar.NearestNeighboursCount;
 
@@ -69,6 +70,12 @@ public sealed class MainScreen : UserControl
         leftSidebar.SampleRootChanged += path => SampleRootChanged?.Invoke(path);
         leftSidebar.PlotUpdateRequested += (weights, count) => PlotUpdateRequested?.Invoke(weights, count);
         leftSidebar.WeightsChanged += weights => WeightsChanged?.Invoke(weights);
+        // Die Pfeile werden sofort mit der neuen Anzahl gezeichnet, aus den schon vorhandenen Nachbarlisten
+        leftSidebar.NeighbourCountChanged += count =>
+        {
+            centerArea.SetNeighbourCount(count);
+            NeighbourCountChanged?.Invoke(count);
+        };
         centerArea.SampleClicked += (sample, isLeftClick) =>
             SampleClicked?.Invoke(sample, isLeftClick);
         rightSidebar.PlaybackRequested += shouldPlay => PlaybackRequested?.Invoke(shouldPlay);

@@ -1,6 +1,7 @@
 using _3SK.DATA_CONTROL;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 
@@ -11,7 +12,13 @@ namespace _3SK.UI;
 // Gelöscht wird von DataControl, das danach die aktualisierte Liste schickt (SetDuplicates).
 public sealed class DuplicatesScreen : UserControl
 {
-    private readonly StackPanel groupList = new() { Spacing = 12 };
+    // Virtualisiert: Große Bibliotheken haben tausende Gruppen. Alle Karten auf einmal zu bauen (rund 15
+    // Controls pro Datei) hat den UI-Thread nach jedem Löschen sekundenlang blockiert, Windows meldete
+    // "reagiert nicht". Jetzt werden nur die Karten im sichtbaren Bereich gebaut.
+    private readonly ItemsControl groupList = new()
+    {
+        ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel())
+    };
     private readonly TextBlock statusText = new()
     {
         TextWrapping = TextWrapping.Wrap,
@@ -76,6 +83,8 @@ public sealed class DuplicatesScreen : UserControl
         DockPanel.SetDock(playbackError, Dock.Top);
         Content = page;
 
+        groupList.ItemTemplate = new FuncDataTemplate<IReadOnlyList<FileIdentifier>>(
+            (group, _) => group is null ? null : CreateGroupCard(group));
         ShowLoading();
     }
 
@@ -106,15 +115,16 @@ public sealed class DuplicatesScreen : UserControl
     public void ShowLoading()
     {
         playGlyphs.Clear();
-        groupList.Children.Clear();
+        groupList.ItemsSource = null;
         statusText.Text = "Comparing file contents ...";
         statusText.Foreground = ThemeResources.SecondaryText;
     }
 
     public void SetDuplicates(IReadOnlyList<IReadOnlyList<FileIdentifier>> duplicateGroups, string? errorMessage)
     {
+        // Karten werden erst beim Sichtbarwerden gebaut und tragen ihre Play-Symbole dann selbst ein
         playGlyphs.Clear();
-        groupList.Children.Clear();
+        groupList.ItemsSource = duplicateGroups;
 
         var fileCount = duplicateGroups.Sum(group => group.Count);
         statusText.Text = errorMessage ?? (duplicateGroups.Count == 0
@@ -125,11 +135,6 @@ public sealed class DuplicatesScreen : UserControl
         statusText.Foreground = errorMessage is null
             ? ThemeResources.SecondaryText
             : ThemeResources.Danger;
-
-        foreach (var group in duplicateGroups)
-        {
-            groupList.Children.Add(CreateGroupCard(group));
-        }
     }
 
     private Border CreateGroupCard(IReadOnlyList<FileIdentifier> group)
@@ -159,6 +164,8 @@ public sealed class DuplicatesScreen : UserControl
 
         return new Border
         {
+            // Abstand zwischen den Karten; das virtualisierende Panel hat kein Spacing
+            Margin = new Thickness(0, 0, 0, 12),
             Padding = new Thickness(16, 14),
             CornerRadius = new CornerRadius(10),
             BorderThickness = new Thickness(1),

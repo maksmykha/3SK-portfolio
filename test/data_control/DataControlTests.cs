@@ -232,8 +232,9 @@ public sealed class DataControlTests
             await running;
 
             Assert.Equal(["a-copy.wav", "b.wav", "c.wav"], plot.ScatterPlotData.Keys.Select(file => file.FileName).Order());
-            var (nearestToB, _) = Assert.Single(plot.SortedDistancesPerSample[new FileIdentifier { FullPath = Sample("b.wav") }]);
-            Assert.Equal("a-copy.wav", nearestToB.FileName);
+            // Auch bei Anzahl 1 kommen alle Nachbarn (bis 100), damit die UI die Anzahl ohne neue Karte ändern kann
+            var neighboursOfB = plot.SortedDistancesPerSample[new FileIdentifier { FullPath = Sample("b.wav") }];
+            Assert.Equal(["a-copy.wav", "c.wav"], neighboursOfB.Select(neighbour => neighbour.Item1.FileName));
         }
         finally
         {

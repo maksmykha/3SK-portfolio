@@ -13,6 +13,7 @@ public class LeftSidebar : Sidebar
     private readonly StackPanel featureList;
     private readonly NumericUpDown neighbourCountInput;
     private uint lastNeighbourCount;
+    private bool settingNeighbourCount;
 
     // Stufen des Längen-Sliders in Sekunden. Feste Stufen statt stufenlos, weil Samples von Bruchteilen
     // einer Sekunde bis zu Minuten reichen; die letzte Stufe hinter dem Array heißt "keine Grenze".
@@ -23,6 +24,7 @@ public class LeftSidebar : Sidebar
     public event Action<string>? SampleRootChanged;
     public event Action<VisualisationWeights, uint>? PlotUpdateRequested;
     public event Action<VisualisationWeights>? WeightsChanged;
+    public event Action<uint>? NeighbourCountChanged;
 
     public uint NearestNeighboursCount =>
         decimal.TryParse(neighbourCountInput.Text, neighbourCountInput.ParsingNumberStyle,
@@ -60,6 +62,11 @@ public class LeftSidebar : Sidebar
             if (neighbourCountInput.Value is { } count)
             {
                 lastNeighbourCount = (uint)count;
+                // Die Nachbaranzahl wirkt sofort, ohne "Update visualization"; nicht beim Setzen von außen
+                if (!settingNeighbourCount)
+                {
+                    NeighbourCountChanged?.Invoke(lastNeighbourCount);
+                }
             }
         };
         SetNearestNeighboursCount(nearestNeighboursCount);
@@ -186,8 +193,17 @@ public class LeftSidebar : Sidebar
     public void SetNearestNeighboursCount(uint count)
     {
         // Preserve counts above 100 from existing settings.
-        neighbourCountInput.Maximum = Math.Max(100u, count);
-        neighbourCountInput.Value = count;
+        settingNeighbourCount = true;
+        try
+        {
+            neighbourCountInput.Maximum = Math.Max(100u, count);
+            neighbourCountInput.Value = count;
+        }
+        finally
+        {
+            settingNeighbourCount = false;
+        }
+
         lastNeighbourCount = count;
     }
 

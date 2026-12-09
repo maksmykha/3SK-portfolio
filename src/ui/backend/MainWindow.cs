@@ -64,6 +64,7 @@ public class MainWindow : Window
         mainScreen.SampleClicked += (sample, isLeftClick) =>
             SelectSample(sample, setNeighbourAnchor: !isLeftClick, playSample: isLeftClick && state.PlaySamplesOnClick);
         mainScreen.PlaybackRequested += SetPlaybackState;
+        mainScreen.NeighbourCountChanged += ChangeNeighbourCount;
         mainScreen.DuplicatesRequested += ShowDuplicates;
         duplicatesScreen.DeleteRequested += sample =>
         {
@@ -213,6 +214,25 @@ public class MainWindow : Window
         state.MaxSampleLengthSeconds = mainScreen.MaxSampleLengthSeconds;
         Send(new RequestPlotUpdate(weights, nearestNeighboursCount, state.MaxSampleLengthSeconds));
         mainScreen.ShowLoading("Calculating map ...");
+    }
+
+    // Die Nachbaranzahl wirkt sofort. DataControl schickt pro Sample nur so viele Nachbarn, wie zuletzt angefragt
+    // wurden; weniger zeichnet die Karte selbst. Nur wenn mehr gewünscht sind, als vorhanden sein können, wird
+    // die Karte neu angefragt, mit den zuletzt angewendeten Gewichten (nicht verstellten, aber nicht übernommenen).
+    private void ChangeNeighbourCount(uint count)
+    {
+        state.NearestNeighboursCount = count;
+        if (sortedDistancesPerSample.Count == 0)
+        {
+            return;
+        }
+
+        var available = sortedDistancesPerSample.Values.Max(neighbours => neighbours.Length);
+        var possible = sortedDistancesPerSample.Count - 1;
+        if (count > available && available < possible)
+        {
+            RequestPlotUpdate(state.VisualisationWeights, count);
+        }
     }
 
     private void SearchSample(string query)

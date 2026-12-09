@@ -19,6 +19,9 @@ public sealed class DuplicatesScreenTests
             var second = new FileIdentifier { FullPath = Path.Combine(Path.GetTempPath(), "b", "kick.wav") };
             var screen = new DuplicatesScreen();
             screen.SetDuplicates([[first, second]], errorMessage: null);
+            // Die Liste ist virtualisiert, Karten entstehen erst in einem sichtbaren Fenster
+            var window = new Window { Width = 900, Height = 600, Content = screen };
+            window.Show();
             var requests = new List<FileIdentifier?>();
             screen.PlaybackRequested += sample => requests.Add(sample);
 
@@ -38,5 +41,36 @@ public sealed class DuplicatesScreenTests
 
             PlayButton(second).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Null(requests[^1]);
+            window.Close();
+        });
+
+    // Große Bibliotheken haben tausende Gruppen; gebaut werden nur die sichtbaren Karten, sonst hängt die UI
+    [Fact]
+    public Task OnlyVisibleGroupsAreBuilt() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var groups = Enumerable.Range(0, 2000)
+                .Select(index => (IReadOnlyList<FileIdentifier>)
+                [
+                    new FileIdentifier { FullPath = Path.Combine(Path.GetTempPath(), "a", $"sample{index}.wav") },
+                    new FileIdentifier { FullPath = Path.Combine(Path.GetTempPath(), "b", $"sample{index}.wav") }
+                ])
+                .ToList();
+            var screen = new DuplicatesScreen();
+            var window = new Window { Width = 900, Height = 600, Content = screen };
+            window.Show();
+            try
+            {
+                screen.SetDuplicates(groups, errorMessage: null);
+                window.UpdateLayout();
+
+                var builtPlayButtons = screen.GetLogicalDescendants().OfType<Button>()
+                    .Count(button => Avalonia.Automation.AutomationProperties.GetName(button)?.StartsWith("Play ") == true);
+                Assert.InRange(builtPlayButtons, 2, 100);
+            }
+            finally
+            {
+                window.Close();
+            }
         });
 }

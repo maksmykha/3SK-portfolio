@@ -186,6 +186,23 @@ public sealed class MainWindowTests
         });
 
     [Fact]
+    public Task ChangingNeighbourCountTakesEffectWithoutUpdateButton() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var sidebar = new LeftSidebar(new VisualisationWeights(), 5);
+            var input = Assert.Single(sidebar.GetLogicalDescendants().OfType<NumericUpDown>());
+            var changes = new List<uint>();
+            sidebar.NeighbourCountChanged += changes.Add;
+
+            input.Value = 7;
+            // Setzen von außen (gespeicherter Zustand, Restore defaults) meldet keine Änderung
+            sidebar.SetNearestNeighboursCount(3);
+
+            Assert.Equal([7u], changes);
+            Assert.Equal(3u, sidebar.NearestNeighboursCount);
+        });
+
+    [Fact]
     public Task ResetWeightsRestoresEveryFeatureAndKeepsNeighbourCount() =>
         AvaloniaTestSession.Dispatch(() =>
         {

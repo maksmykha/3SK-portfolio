@@ -54,6 +54,9 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     private readonly Queue<AnalyseFileRequest> _queuedRequests = new();
     private const int MaxRequestsInFlight = 64;
 
+    // So viele Nachbarn pro Sample gehen immer an die UI, das ist das Standard-Maximum ihres Eingabefelds
+    private const uint PrecomputedNeighbours = 100;
+
     // Verschickte Aufträge, deren Antwort noch aussteht, auch veraltete, deren Antwort später ignoriert wird.
     // Jeder Worker beantwortet jeden Auftrag genau einmal (Erfolg oder Fehler).
     private int _requestsInFlight;
@@ -859,9 +862,11 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         PlotCalculation.Standardize(rows);
         PlotCalculation.ApplyWeights(rows, columnWeights);
 
-        // NearestNeighboursCount ist uint und kann größer als int.MaxValue sein
+        // NearestNeighboursCount ist uint und kann größer als int.MaxValue sein. Es werden mindestens
+        // PrecomputedNeighbours Nachbarn geschickt, damit die UI die Anzahl ohne neue Karte ändern kann
+        // (eine neue Karte würde UMAP neu würfeln). Die UI zeichnet davon nur so viele, wie eingestellt sind.
         var nearestNeighboursCount = (int)Math.Min(
-            request.NearestNeighboursCount, int.MaxValue);
+            Math.Max(request.NearestNeighboursCount, PrecomputedNeighbours), int.MaxValue);
 
         // 2D-Koordinaten und Nachbarsuche sind unabhängig voneinander und laufen parallel
         var coordinatesTask = Task.Run(
