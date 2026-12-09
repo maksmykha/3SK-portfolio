@@ -10,6 +10,7 @@ public class LeftSidebar : Sidebar
 {
     private readonly PathInputField pathInput;
     private readonly StackPanel featureList;
+    private readonly NeighbourCountInput neighbourCountInput;
 
     // Stufen des Längen-Sliders in Sekunden. Feste Stufen statt stufenlos, weil Samples von Bruchteilen
     // einer Sekunde bis zu Minuten reichen; die letzte Stufe hinter dem Array heißt "keine Grenze".
@@ -20,6 +21,9 @@ public class LeftSidebar : Sidebar
     public event Action<string>? SampleRootChanged;
     public event Action<VisualisationWeights>? PlotUpdateRequested;
     public event Action<VisualisationWeights>? WeightsChanged;
+    public event Action<uint>? NeighbourCountChanged;
+
+    public uint NearestNeighboursCount => neighbourCountInput.Count;
 
     // null heißt keine Grenze
     public double? MaxSampleLengthSeconds
@@ -31,9 +35,10 @@ public class LeftSidebar : Sidebar
         }
     }
 
-    // Die Anzahl der nächsten Nachbarn steht in den Einstellungen der TopBar (NeighbourCountInput)
-    public LeftSidebar(VisualisationWeights weights, double? maxSampleLengthSeconds = null)
+    public LeftSidebar(VisualisationWeights weights, uint nearestNeighboursCount = 5, double? maxSampleLengthSeconds = null)
     {
+        neighbourCountInput = new NeighbourCountInput(nearestNeighboursCount);
+        neighbourCountInput.CountChanged += count => NeighbourCountChanged?.Invoke(count);
         // In der schmalen Seitenleiste nur der Ordnername, der volle Pfad steht im Tooltip und lässt sich kopieren
         pathInput = new PathInputField(path => SampleRootChanged?.Invoke(path), compact: true);
         featureList = new StackPanel { Spacing = 10 };
@@ -111,7 +116,11 @@ public class LeftSidebar : Sidebar
             BorderBrush = ThemeResources.Border,
             BorderThickness = new Thickness(0, 1, 0, 0),
             Padding = new Thickness(16, 12, 16, 16),
-            Child = updateButton
+            Child = new StackPanel
+            {
+                Spacing = 12,
+                Children = { CreateNeighbourControls(), updateButton }
+            }
         };
         Grid.SetRow(footer, 1);
 
@@ -120,6 +129,21 @@ public class LeftSidebar : Sidebar
             RowDefinitions = new RowDefinitions("*, Auto"),
             Children = { scrollableControls, footer }
         };
+    }
+
+    private Control CreateNeighbourControls()
+    {
+        var label = ThemeResources.SectionTitle("Nearest neighbours");
+        label.TextWrapping = TextWrapping.Wrap;
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var controls = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
+            ColumnSpacing = 8,
+            Children = { label, neighbourCountInput }
+        };
+        Grid.SetColumn(neighbourCountInput, 1);
+        return controls;
     }
 
     private static TextBlock Hint(string text) => new()
@@ -133,11 +157,14 @@ public class LeftSidebar : Sidebar
 
     public void SetSampleRoot(string path) => pathInput.SetPath(path);
 
-    public void ApplyState(VisualisationWeights weights, double? maxSampleLengthSeconds = null)
+    public void ApplyState(VisualisationWeights weights, uint nearestNeighboursCount, double? maxSampleLengthSeconds = null)
     {
+        SetNearestNeighboursCount(nearestNeighboursCount);
         SetMaxSampleLength(maxSampleLengthSeconds);
         BuildFeatureControls(weights.FeatureWeights);
     }
+
+    public void SetNearestNeighboursCount(uint count) => neighbourCountInput.SetCount(count);
 
     // Gespeicherte Werte zwischen zwei Stufen landen auf der nächstgrößeren, damit kein Sample verschwindet,
     // das vorher sichtbar war

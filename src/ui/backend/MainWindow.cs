@@ -90,17 +90,6 @@ public class MainWindow : Window
         mainScreen.SampleClicked += (sample, isLeftClick) =>
             SelectSample(sample, toggleNeighbourAnchor: !isLeftClick, playSample: isLeftClick && state.PlaySamplesOnClick);
         mainScreen.PlaybackRequested += SetPlaybackState;
-        mainScreen.NeighbourPlaybackRequested += (sample, shouldPlay) =>
-        {
-            if (shouldPlay)
-            {
-                SelectSample(sample, toggleNeighbourAnchor: false, playSample: true);
-            }
-            else
-            {
-                StopPlayback();
-            }
-        };
         mainScreen.NeighbourCountChanged += ChangeNeighbourCount;
         mainScreen.PatternChanged += ChangePattern;
         mainScreen.NeighboursChanged += (anchor, neighbours) =>

@@ -50,7 +50,6 @@ public sealed class MainScreen : UserControl
     public event Action? DuplicatesRequested;
     public event Action<FileIdentifier, bool>? SampleClicked;
     public event Action<bool>? PlaybackRequested;
-    public event Action<FileIdentifier, bool>? NeighbourPlaybackRequested;
     public event Action<uint>? NeighbourCountChanged;
     public event Action<PatternState>? PatternChanged;
     // Ausgangssample und seine sichtbaren nächsten Nachbarn, z. B. für das Durchschalten per Pfeiltasten
@@ -58,7 +57,7 @@ public sealed class MainScreen : UserControl
     public event Action<bool>? PatternPlayRequested;
     public event Action<string, bool>? PatternExportRequested;
 
-    public uint NearestNeighboursCount => topBar.NearestNeighboursCount;
+    public uint NearestNeighboursCount => leftSidebar.NearestNeighboursCount;
 
     public double? MaxSampleLengthSeconds => leftSidebar.MaxSampleLengthSeconds;
 
@@ -70,28 +69,27 @@ public sealed class MainScreen : UserControl
     public MainScreen(UIState initialState)
     {
         mainGrid = CreateMainGrid(initialState);
-        leftSidebar = new LeftSidebar(initialState.VisualisationWeights, initialState.MaxSampleLengthSeconds);
+        leftSidebar = new LeftSidebar(initialState.VisualisationWeights, initialState.NearestNeighboursCount,
+            initialState.MaxSampleLengthSeconds);
         centerArea = new CenterArea2DPlot(initialState.NearestNeighboursCount);
         rightSidebar = new RightSidebar();
-        topBar = new TopBar(initialState.FavoriteGroups, initialState.NearestNeighboursCount);
+        topBar = new TopBar(initialState.FavoriteGroups);
         ApplyPreferences(initialState);
         rightSidebar.SetFavoriteGroups(initialState.FavoriteGroups);
 
         leftSidebar.SampleRootChanged += path => SampleRootChanged?.Invoke(path);
-        leftSidebar.PlotUpdateRequested += weights => PlotUpdateRequested?.Invoke(weights, topBar.NearestNeighboursCount);
+        leftSidebar.PlotUpdateRequested += weights => PlotUpdateRequested?.Invoke(weights, leftSidebar.NearestNeighboursCount);
         leftSidebar.WeightsChanged += weights => WeightsChanged?.Invoke(weights);
         // Die Pfeile werden sofort mit der neuen Anzahl gezeichnet, aus den schon vorhandenen Nachbarlisten
-        topBar.NeighbourCountChanged += count =>
+        leftSidebar.NeighbourCountChanged += count =>
         {
             centerArea.SetNeighbourCount(count);
             NeighbourCountChanged?.Invoke(count);
         };
         centerArea.SampleClicked += (sample, isLeftClick) =>
             SampleClicked?.Invoke(sample, isLeftClick);
-        centerArea.NeighboursChanged += rightSidebar.SetNeighbours;
         centerArea.NeighboursChanged += (anchor, neighbours) => NeighboursChanged?.Invoke(anchor, neighbours);
         rightSidebar.PlaybackRequested += shouldPlay => PlaybackRequested?.Invoke(shouldPlay);
-        rightSidebar.NeighbourPlaybackRequested += (sample, shouldPlay) => NeighbourPlaybackRequested?.Invoke(sample, shouldPlay);
         topBar.SearchRequested += query => SearchRequested?.Invoke(query);
         topBar.FavoriteGroupRequested += name => FavoriteGroupRequested?.Invoke(name);
         topBar.FavoriteGroupFilterRequested += groupName =>
@@ -194,7 +192,8 @@ public sealed class MainScreen : UserControl
 
     public void ApplyState(UIState updatedState)
     {
-        leftSidebar.ApplyState(updatedState.VisualisationWeights, updatedState.MaxSampleLengthSeconds);
+        leftSidebar.ApplyState(updatedState.VisualisationWeights, updatedState.NearestNeighboursCount,
+            updatedState.MaxSampleLengthSeconds);
         SetNearestNeighboursCount(updatedState.NearestNeighboursCount);
         ApplyPreferences(updatedState);
         topBar.SetFavoriteGroups(updatedState.FavoriteGroups);
@@ -229,7 +228,7 @@ public sealed class MainScreen : UserControl
 
     public void SetNearestNeighboursCount(uint count)
     {
-        topBar.SetNearestNeighboursCount(count);
+        leftSidebar.SetNearestNeighboursCount(count);
         centerArea.SetNeighbourCount(count);
     }
 

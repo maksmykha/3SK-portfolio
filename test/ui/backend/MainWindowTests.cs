@@ -61,13 +61,12 @@ public sealed class MainWindowTests
                 {
                     [nameof(DominantPitchDetection)] = 4
                 });
-                sidebar.ApplyState(savedWeights);
+                sidebar.ApplyState(savedWeights, 5);
                 var sidebarControls = sidebar.GetLogicalDescendants().ToArray();
                 var pitches = Assert.Single(sidebarControls.OfType<FeatureControl>(),
                     feature => feature.FeatureName == nameof(DominantPitchDetection));
                 Assert.Equal(4d, pitches.Weight);
-                Assert.Single(Assert.IsType<TopBar>(dock.Children[0]).GetLogicalDescendants().OfType<NumericUpDown>())
-                    .Text = "42";
+                Assert.Single(sidebarControls.OfType<NumericUpDown>()).Text = "42";
                 Assert.Single(sidebarControls.OfType<Button>(), button => Equals(button.Content, "Update visualization"))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 

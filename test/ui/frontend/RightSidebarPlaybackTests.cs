@@ -62,7 +62,7 @@ public sealed class RightSidebarPlaybackTests
 
             var content = Assert.IsType<StackPanel>(
                 Assert.IsType<ScrollViewer>(sidebar.Child).Content);
-            var metadataPanel = Assert.IsType<StackPanel>(content.Children[8]);
+            var metadataPanel = Assert.IsType<StackPanel>(content.Children[7]);
             var metadataPath = Assert.IsType<TextBox>(metadataPanel.Children[1]);
             Assert.True(metadataPath.IsReadOnly);
             Assert.Equal(string.Empty, metadataPath.Text);

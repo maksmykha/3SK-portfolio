@@ -73,15 +73,11 @@ public sealed class TopBar : Border
         FontSize = 12
     };
     private string? mapImagePath;
-    // Wie viele Pfeile zu den nächsten Nachbarn gezeichnet werden (früher in der linken Seitenleiste)
-    private readonly NeighbourCountInput neighbourCountInput;
-    public event Action<uint>? NeighbourCountChanged;
-    public uint NearestNeighboursCount => neighbourCountInput.Count;
     // Unter dieser Breite wird nur das Logo ohne "SimpleSampleSeaKing" gezeigt, damit nichts überlappt
     private const double WordmarkTextMinWidth = 1000;
     private readonly TextBlock wordmarkText;
 
-    public TopBar(Dictionary<string, List<string>> favoriteGroups, uint nearestNeighboursCount = 5)
+    public TopBar(Dictionary<string, List<string>> favoriteGroups)
     {
         groups = favoriteGroups;
         // Keine große Mindestbreite: Bei kleinem Fenster schrumpft das Suchfeld, statt sich über das Logo zu schieben
@@ -152,22 +148,6 @@ public sealed class TopBar : Border
                 MapImageChanged?.Invoke(path, true);
             }
         };
-        neighbourCountInput = new NeighbourCountInput(nearestNeighboursCount);
-        neighbourCountInput.CountChanged += count => NeighbourCountChanged?.Invoke(count);
-        var neighbourLabel = new TextBlock
-        {
-            Text = "Arrows to nearest neighbours",
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        var neighbourControl = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
-            ColumnSpacing = 8,
-            Children = { neighbourLabel, neighbourCountInput }
-        };
-        Grid.SetColumn(neighbourCountInput, 1);
-        ToolTip.SetTip(neighbourControl, "How many arrows point from the selected sample to its most similar samples.");
         var mapImageControl = new StackPanel
         {
             Spacing = 6,
@@ -207,7 +187,6 @@ public sealed class TopBar : Border
                         playSamplesOnClick,
                         showSampleNames,
                         colorByCategory,
-                        neighbourControl,
                         volumeControl,
                         themeControl,
                         mapImageControl,
@@ -657,8 +636,6 @@ public sealed class TopBar : Border
             groupList.Children.Add(groupButton);
         }
     }
-
-    public void SetNearestNeighboursCount(uint count) => neighbourCountInput.SetCount(count);
 
     public void SetActiveFavoriteGroup(string? groupName)
     {

@@ -128,8 +128,8 @@ public sealed class MainWindowTests
             var sidebar = new RightSidebar();
             var content = Assert.IsType<StackPanel>(
                 Assert.IsType<ScrollViewer>(sidebar.Child).Content);
-            var groupSelector = Assert.IsType<ComboBox>(content.Children[10]);
-            var addButton = Assert.IsType<Button>(content.Children[11]);
+            var groupSelector = Assert.IsType<ComboBox>(content.Children[9]);
+            var addButton = Assert.IsType<Button>(content.Children[10]);
             var groups = new Dictionary<string, List<string>> { ["Drums"] = new() };
             string? requestedGroup = null;
             sidebar.FavoriteSampleRequested += groupName => requestedGroup = groupName;
@@ -265,10 +265,7 @@ public sealed class MainWindowTests
                 var layout = Assert.IsType<Grid>(dock.Children[1]);
                 var sidebar = Assert.IsType<LeftSidebar>(layout.Children[0]);
                 var sidebarControls = sidebar.GetLogicalDescendants().ToArray();
-                // Die Nachbaranzahl steht jetzt in den Einstellungen der TopBar
-                var topBar = Assert.IsType<TopBar>(dock.Children[0]);
-                var input = Assert.Single(topBar.GetLogicalDescendants().OfType<NumericUpDown>());
-                Assert.Empty(sidebarControls.OfType<NumericUpDown>());
+                var input = Assert.Single(sidebarControls.OfType<NumericUpDown>());
                 input.Text = "42";
                 var features = sidebarControls.OfType<FeatureControl>().ToArray();
                 Assert.Equal(FeatureTemplate.AnalysisQueue.Length, features.Length);

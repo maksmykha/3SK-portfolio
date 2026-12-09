@@ -15,8 +15,9 @@ namespace TESTS._3SK.UI.FRONTEND;
 [Collection("Avalonia UI")]
 public sealed class CenterArea2DPlotTests
 {
+    // Die Nachbarn sieht man nur noch als Pfeile auf der Map, die rechte Seitenleiste hat keine Nachbarliste mehr
     [Fact]
-    public Task SidebarShowsTheSameNeighboursAsThePlotAndCanRequestPlayback() =>
+    public Task NeighboursAreOnlyShownAsArrowsOnTheMap() =>
         AvaloniaTestSession.Dispatch(() =>
         {
             var sample = CreateSample("anchor.wav");
@@ -24,43 +25,21 @@ public sealed class CenterArea2DPlotTests
             var next = CreateSample("next.wav");
             var screen = new MainScreen(new UIState { NearestNeighboursCount = 2 });
             var sidebar = Assert.Single(screen.GetLogicalDescendants().OfType<RightSidebar>());
-            var section = Assert.Single(sidebar.GetLogicalDescendants().OfType<StackPanel>(), panel =>
-                panel.Children.OfType<TextBlock>().Any(label => label.Text == "Nearest neighbours"));
             var plot = Assert.Single(screen.GetLogicalDescendants().OfType<AvaPlot>()).Plot;
             screen.UpdatePlot(new() { [sample] = (0, 0), [nearest] = (1, 1), [next] = (2, 2) }, new()
             {
                 [sample] = [(nearest, 1), (next, 2)]
             });
-            Assert.False(section.IsVisible);
 
             screen.SetSelectedSample(sample, toggleNeighbourAnchor: true);
-            Assert.True(section.IsVisible);
             Assert.Equal(2, plot.GetPlottables<ScottPlot.Plottables.LinePlot>().Count());
-            var names = section.GetLogicalDescendants().OfType<TextBlock>()
-                .Select(label => label.Text).Where(text => text is "nearest.wav" or "next.wav");
-            Assert.Equal(["nearest.wav", "next.wav"], names);
-
-            var requests = new List<(FileIdentifier Sample, bool ShouldPlay)>();
-            screen.NeighbourPlaybackRequested += (file, shouldPlay) => requests.Add((file, shouldPlay));
-            var play = section.GetLogicalDescendants().OfType<ToggleButton>().First();
-            play.IsChecked = true;
-            play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.Equal((nearest, true), Assert.Single(requests));
-
-            screen.SetSelectedSample(nearest, toggleNeighbourAnchor: false);
-            screen.SetPlaybackState(isPlaying: true, playingSample: nearest);
-            Assert.True(play.IsChecked);
-            Assert.True(section.IsVisible);
-            play.IsChecked = false;
-            play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.Equal((nearest, false), requests[1]);
+            Assert.DoesNotContain(sidebar.GetLogicalDescendants().OfType<TextBlock>(),
+                text => text.Text is "Nearest neighbours" or "nearest.wav" or "next.wav");
 
             screen.SetNearestNeighboursCount(1);
             Assert.Single(plot.GetPlottables<ScottPlot.Plottables.LinePlot>());
-            Assert.Equal("nearest.wav", Assert.Single(names));
 
             screen.SetSelectedSample(sample, toggleNeighbourAnchor: true);
-            Assert.False(section.IsVisible);
             Assert.Empty(plot.GetPlottables<ScottPlot.Plottables.LinePlot>());
 
             static FileIdentifier CreateSample(string name) => new() { FullPath = Path.Combine(Path.GetTempPath(), name) };

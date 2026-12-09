@@ -62,18 +62,18 @@ public sealed class TopBarAndSidebarLayoutTests
         });
 
     [Fact]
-    public Task NeighbourCountIsInTheSettingsNotTheSidebar() =>
+    public Task NeighbourCountIsInTheSidebarNotTheSettings() =>
         AvaloniaTestSession.Dispatch(() =>
         {
             var screen = new MainScreen(new UIState { NearestNeighboursCount = 7 });
             var sidebar = Assert.Single(screen.GetLogicalDescendants().OfType<LeftSidebar>());
             var topBar = Assert.Single(screen.GetLogicalDescendants().OfType<TopBar>());
 
-            Assert.Empty(sidebar.GetLogicalDescendants().OfType<NumericUpDown>());
-            Assert.Single(topBar.GetLogicalDescendants().OfType<NeighbourCountInput>());
+            Assert.Single(sidebar.GetLogicalDescendants().OfType<NeighbourCountInput>());
+            Assert.Empty(topBar.GetLogicalDescendants().OfType<NeighbourCountInput>());
             Assert.Equal(7u, screen.NearestNeighboursCount);
             screen.SetNearestNeighboursCount(3);
-            Assert.Equal(3u, topBar.NearestNeighboursCount);
+            Assert.Equal(3u, sidebar.NearestNeighboursCount);
         });
 
     [Fact]
