@@ -200,6 +200,9 @@ public sealed class CenterArea2DPlot : Border
         Dictionary<FileIdentifier, (double x, double y)> scatterPlotData,
         Dictionary<FileIdentifier, (FileIdentifier, double)[]> sortedDistancesPerSample)
     {
+        // Kommt dieselbe Karte noch einmal (z. B. nach einem Rescan ohne Änderungen), bleibt der Zoom des Nutzers
+        var unchanged = points.Count == scatterPlotData.Count
+            && scatterPlotData.All(point => points.TryGetValue(point.Key, out var old) && old == point.Value);
         points = scatterPlotData;
         categories = points.Keys.ToDictionary(sample => sample, SampleCategories.Classify);
         neighbours = sortedDistancesPerSample;
@@ -214,7 +217,7 @@ public sealed class CenterArea2DPlot : Border
 
         UpdateVisibleNeighbours();
         emptyMessage.IsVisible = points.Count == 0;
-        RenderPlot(autoScale: true);
+        RenderPlot(autoScale: !unchanged);
     }
 
     public void SetSelectedSample(FileIdentifier? sample, bool toggleNeighbourAnchor)

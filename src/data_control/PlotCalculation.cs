@@ -223,8 +223,11 @@ public static class PlotCalculation
         var numberOfNeighbors = Math.Min(defaultNeighbors, rows.Length - 1);
 
         // Verwendet dieselbe Distanzmetrik wie NearestNeighbours.
+        // Fester Seed: Dieselben Daten ergeben immer dieselbe Karte. Sonst würfelt jede Neuberechnung
+        // (z. B. wenn DataControl nach einem Rescan von sich aus neue Plot-Daten schickt) die Anordnung neu.
         var umap = new Umap(
             distance: Umap.DistanceFunctions.Euclidean,
+            random: new SeededRandom(UmapSeed),
             dimensions: 2,
             numberOfNeighbors: numberOfNeighbors);
 
@@ -245,6 +248,29 @@ public static class PlotCalculation
     }
 
 
+
+    public const int UmapSeed = 3;
+
+    // Zufallsquelle für UMAP mit festem Seed. IsThreadSafe = false, damit UMAP die Zufallszahlen in fester
+    // Reihenfolge zieht; parallel gezogen wäre das Ergebnis trotz Seed nicht reproduzierbar.
+    private sealed class SeededRandom(int seed) : IProvideRandomValues
+    {
+        private readonly Random random = new(seed);
+
+        public bool IsThreadSafe => false;
+
+        public int Next(int minValue, int maxValue) => random.Next(minValue, maxValue);
+
+        public float NextFloat() => random.NextSingle();
+
+        public void NextFloats(Span<float> buffer)
+        {
+            for (var i = 0; i < buffer.Length; i++)
+            {
+                buffer[i] = random.NextSingle();
+            }
+        }
+    }
 
     public static double EuclideanDistance(double[] a, double[] b)
     {

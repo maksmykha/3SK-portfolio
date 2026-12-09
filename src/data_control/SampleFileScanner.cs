@@ -19,12 +19,23 @@ internal static class SampleFileScanner
         CancellationToken cancellationToken)
     {
         var completed = 0;
+        // Zählt nur Dateien, bei denen wirklich etwas Neues dazukam. Eine Datei, deren Hash oder Länge sich nicht
+        // lesen lässt, landet bei jedem Rescan wieder hier; sie darf die Karte nicht alle 5 Minuten neu
+        // berechnen lassen.
+        var filled = 0;
         var reportEvery = Math.Max(1, files.Count / 100);
         // Jede Aufgabe bearbeitet ihren eigenen Eintrag. Der Aufrufer wartet, bevor er ihn weiterverwendet.
         await Parallel.ForEachAsync(files, cancellationToken, async (file, token) =>
         {
+            var hadHash = file.Sample.ContentHash is not null;
+            var hadDuration = file.Sample.DurationSeconds is not null;
             file.Sample.ContentHash ??= await TryComputeContentHashAsync(file.Path, token);
             file.Sample.DurationSeconds ??= TryReadDurationSeconds(file.Path);
+            if ((!hadHash && file.Sample.ContentHash is not null)
+                || (!hadDuration && file.Sample.DurationSeconds is not null))
+            {
+                Interlocked.Increment(ref filled);
+            }
 
             var count = Interlocked.Increment(ref completed);
             if (count % reportEvery == 0)
@@ -33,7 +44,7 @@ internal static class SampleFileScanner
             }
         });
 
-        return files.Any(file => file.Sample.ContentHash is not null || file.Sample.DurationSeconds is not null);
+        return filled > 0;
     }
 
     // Liest nur den WAV-Header. Bei Dateien ohne gültigen Header (z. B. umbenannte MP3s) null.

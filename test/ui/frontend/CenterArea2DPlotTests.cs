@@ -45,6 +45,27 @@ public sealed class CenterArea2DPlotTests
             static FileIdentifier CreateSample(string name) => new() { FullPath = Path.Combine(Path.GetTempPath(), name) };
         });
 
+    // Schickt DataControl dieselbe Karte noch einmal, bleibt der Zoom; eine neue Karte wird wieder ganz gezeigt
+    [Fact]
+    public Task SameMapAgainKeepsTheZoomButANewMapIsScaledToFit() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var a = new FileIdentifier { FullPath = Path.Combine(Path.GetTempPath(), "a.wav") };
+            var b = new FileIdentifier { FullPath = Path.Combine(Path.GetTempPath(), "b.wav") };
+            var center = new CenterArea2DPlot(5);
+            center.UpdatePlot(new() { [a] = (0, 0), [b] = (10, 10) }, new());
+            var plot = Assert.IsType<AvaPlot>(Assert.IsType<Grid>(center.Child).Children[0]).Plot;
+
+            plot.Axes.SetLimits(2, 3, 2, 3);
+            center.UpdatePlot(new() { [a] = (0, 0), [b] = (10, 10) }, new());
+            var kept = plot.Axes.GetLimits();
+            Assert.Equal((2.0, 3.0, 2.0, 3.0), (kept.Left, kept.Right, kept.Bottom, kept.Top));
+
+            center.UpdatePlot(new() { [a] = (0, 0), [b] = (20, 20) }, new());
+            var fitted = plot.Axes.GetLimits();
+            Assert.True(fitted.Left <= 0 && fitted.Right >= 20 && fitted.Bottom <= 0 && fitted.Top >= 20);
+        });
+
     [Fact]
     public Task RightClickTogglesNeighbourConnectionsForTheSameSample() =>
         AvaloniaTestSession.Dispatch(() =>

@@ -246,4 +246,20 @@ public sealed class PlotCalculationTests
             [(1, 1.0), (2, 1.0)],
             neighbours[0]);
     }
+
+    // Dieselben Daten müssen dieselbe Karte ergeben. Sonst ordnet jede automatische Neuberechnung
+    // (z. B. nach einem Rescan) die Samples neu an, während der Nutzer gerade zoomt.
+    [Fact]
+    public void ReduceTo2DIsReproducibleForTheSameData()
+    {
+        var random = new Random(7);
+        var rows = Enumerable.Range(0, 60)
+            .Select(_ => Enumerable.Range(0, 8).Select(_ => random.NextDouble()).ToArray())
+            .ToArray();
+
+        var first = PlotCalculation.ReduceTo2D(rows);
+        var second = PlotCalculation.ReduceTo2D(rows);
+
+        Assert.Equal(first, second);
+    }
 }
