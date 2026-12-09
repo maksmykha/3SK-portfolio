@@ -33,4 +33,7 @@ public sealed class UIState
     public string? MapImagePath { get; set; }
 
     public bool ShowMapImage { get; set; }
+
+    // Pattern unter der Map: Samples, angeklickte Viertel und Tempo
+    public PatternState Pattern { get; set; } = new();
 }

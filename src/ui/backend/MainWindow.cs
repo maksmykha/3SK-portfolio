@@ -16,6 +16,9 @@ public class MainWindow : Window
     // Wurde auf dem Duplikat-Bildschirm etwas gelöscht? Dann wird beim Verlassen neu gescannt.
     private bool deletedDuplicates;
     private readonly SampleAudioPlayer audioPlayer = new();
+    // Pattern unter der Map; der Timer bewegt die Markierung des gerade gespielten Viertels
+    private readonly PatternPlayer patternPlayer = new();
+    private readonly DispatcherTimer patternPlayheadTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
     private Dictionary<FileIdentifier, (double x, double y)> allPoints = new();
     private Dictionary<FileIdentifier, (double x, double y)> visiblePoints = new();
     private Dictionary<FileIdentifier, (FileIdentifier, double)[]> sortedDistancesPerSample = new();
@@ -59,6 +62,8 @@ public class MainWindow : Window
             state.PlaySamplesOnClick = playOnClick;
             state.ShowSampleNames = showNames;
             state.PreviewVolume = volume;
+            // Die Vorschau-Lautstärke gilt auch für das Pattern
+            patternPlayer.Update(state.Pattern, state.PreviewVolume);
             Send(new SaveUIState(CaptureState()));
         };
         mainScreen.ColorByCategoryChanged += enabled =>
@@ -94,6 +99,9 @@ public class MainWindow : Window
             }
         };
         mainScreen.NeighbourCountChanged += ChangeNeighbourCount;
+        mainScreen.PatternChanged += ChangePattern;
+        mainScreen.PatternPlayRequested += SetPatternPlaying;
+        patternPlayheadTimer.Tick += (_, _) => mainScreen.SetPatternPlayhead(patternPlayer.CurrentStep);
         mainScreen.DuplicatesRequested += ShowDuplicates;
         duplicatesScreen.DeleteRequested += sample =>
         {
@@ -119,6 +127,7 @@ public class MainWindow : Window
         Closed += (_, _) =>
         {
             StopPlayback();
+            SetPatternPlaying(false);
             Send(new SaveUIState(CaptureState()));
         };
 
@@ -262,6 +271,42 @@ public class MainWindow : Window
         {
             RequestPlotUpdate(state.VisualisationWeights, count);
         }
+    }
+
+    private void ChangePattern(PatternState pattern)
+    {
+        state.Pattern = pattern;
+        ShowPatternLoadErrors(patternPlayer.Update(pattern, state.PreviewVolume));
+    }
+
+    private void ShowPatternLoadErrors(IReadOnlyList<string> failedSamples) =>
+        mainScreen.SetPatternStatus(failedSamples.Count == 0
+            ? null
+            : $"Could not load {string.Join(", ", failedSamples)}.");
+
+    private void SetPatternPlaying(bool play)
+    {
+        if (play)
+        {
+            try
+            {
+                patternPlayer.Start();
+                patternPlayheadTimer.Start();
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or PlatformNotSupportedException)
+            {
+                mainScreen.SetPatternStatus(exception.Message);
+                play = false;
+            }
+        }
+
+        if (!play)
+        {
+            patternPlayer.Stop();
+            patternPlayheadTimer.Stop();
+        }
+
+        mainScreen.SetPatternPlaying(play);
     }
 
     private void SearchSample(string query)
@@ -529,7 +574,8 @@ public class MainWindow : Window
             // Theme und Bild sind Geschmack, keine Einstellungen zum Zurücksetzen; sie bleiben wie die Favoriten
             Theme = state.Theme,
             MapImagePath = state.MapImagePath,
-            ShowMapImage = state.ShowMapImage
+            ShowMapImage = state.ShowMapImage,
+            Pattern = state.Pattern
         });
         SetFavoriteGroupFilter(null);
         Send(new SaveUIState(CaptureState()));
@@ -550,6 +596,8 @@ public class MainWindow : Window
         state.Theme = ThemeResources.Find(updatedState.Theme).Name;
         state.MapImagePath = updatedState.MapImagePath;
         state.ShowMapImage = updatedState.ShowMapImage && updatedState.MapImagePath is not null;
+        state.Pattern = (updatedState.Pattern ?? new PatternState()).Normalized();
+        ShowPatternLoadErrors(patternPlayer.Update(state.Pattern, state.PreviewVolume));
         if (ThemeResources.Current.Name != state.Theme)
         {
             ThemeResources.ApplyTheme(state.Theme);
@@ -584,7 +632,8 @@ public class MainWindow : Window
             MaxSampleLengthSeconds = state.MaxSampleLengthSeconds,
             Theme = state.Theme,
             MapImagePath = state.MapImagePath,
-            ShowMapImage = state.ShowMapImage
+            ShowMapImage = state.ShowMapImage,
+            Pattern = mainScreen.Pattern
         };
     }
 

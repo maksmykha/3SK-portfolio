@@ -1,0 +1,127 @@
+using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
+
+namespace _3SK.UI;
+
+// Mischt das Pattern sample-genau und spielt es endlos im Kreis. Läuft auf dem Audio-Thread;
+// die UI tauscht mit Update nur einen fertigen, unveränderlichen Stand aus (wie bei UpdatePlotVariables).
+public sealed class PatternEngine : ISampleProvider
+{
+    public const int SampleRate = 44100;
+    private const int Channels = 2;
+    // Damit vier gleichzeitige Samples nicht übersteuern
+    private const float MixGain = 0.7f;
+
+    private sealed record Snapshot(float[]?[] Sounds, bool[][] Steps, int Bpm, float Volume);
+
+    private volatile Snapshot snapshot;
+    private readonly float[]?[] voices = new float[PatternState.RowCount][];
+    private readonly int[] voicePositions = new int[PatternState.RowCount];
+    private int step = -1;
+    private double framesUntilNextStep;
+    private volatile int currentStep = -1;
+
+    public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, Channels);
+
+    // Das gerade hörbare Viertel, -1 vor dem Start
+    public int CurrentStep => currentStep;
+
+    public PatternEngine(float[]?[] sounds, bool[][] steps, int bpm, float volume = 1f) =>
+        snapshot = CreateSnapshot(sounds, steps, bpm, volume);
+
+    // sounds: je Spur Stereo-Samples (abwechselnd links/rechts) mit 44,1 kHz, null = leer
+    public void Update(float[]?[] sounds, bool[][] steps, int bpm, float volume = 1f) =>
+        snapshot = CreateSnapshot(sounds, steps, bpm, volume);
+
+    private static Snapshot CreateSnapshot(float[]?[] sounds, bool[][] steps, int bpm, float volume) => new(
+        [.. Enumerable.Range(0, PatternState.RowCount).Select(row => sounds.ElementAtOrDefault(row))],
+        [.. Enumerable.Range(0, PatternState.RowCount).Select(row => Enumerable.Range(0, PatternState.StepCount)
+            .Select(index => steps.ElementAtOrDefault(row)?.ElementAtOrDefault(index) ?? false).ToArray())],
+        Math.Clamp(bpm, PatternState.MinBpm, PatternState.MaxBpm),
+        Math.Clamp(volume, 0f, 1f));
+
+    public int Read(Span<float> buffer)
+    {
+        var current = snapshot;
+        // Ein Step ist ein Viertel; ein neues Tempo gilt ab dem nächsten Viertel
+        var framesPerStep = SampleRate * 60.0 / current.Bpm;
+        var gain = MixGain * current.Volume;
+        buffer.Clear();
+        for (var frame = 0; frame + 1 < buffer.Length; frame += Channels)
+        {
+            if (framesUntilNextStep <= 0)
+            {
+                step = (step + 1) % PatternState.StepCount;
+                currentStep = step;
+                framesUntilNextStep += framesPerStep;
+                for (var row = 0; row < PatternState.RowCount; row++)
+                {
+                    // Ein neuer Schlag schneidet den alten derselben Spur ab, wie bei einer Drum-Machine
+                    if (current.Steps[row][step] && current.Sounds[row] is { } sound)
+                    {
+                        voices[row] = sound;
+                        voicePositions[row] = 0;
+                    }
+                }
+            }
+
+            framesUntilNextStep--;
+            float left = 0, right = 0;
+            for (var row = 0; row < PatternState.RowCount; row++)
+            {
+                if (voices[row] is not { } voice)
+                {
+                    continue;
+                }
+
+                var position = voicePositions[row];
+                if (position + 1 >= voice.Length)
+                {
+                    voices[row] = null;
+                    continue;
+                }
+
+                left += voice[position];
+                right += voice[position + 1];
+                voicePositions[row] = position + Channels;
+            }
+
+            buffer[frame] = Math.Clamp(left * gain, -1f, 1f);
+            buffer[frame + 1] = Math.Clamp(right * gain, -1f, 1f);
+        }
+
+        return buffer.Length;
+    }
+
+    // Lädt eine WAV-Datei als Stereo mit 44,1 kHz. Länger als 2 Takte bei 60 BPM (8 s) wird nie gebraucht.
+    public static float[] LoadSound(string path)
+    {
+        const int maxSeconds = 8;
+        using var reader = new WaveFileReader(path);
+        ISampleProvider source = reader.ToSampleProvider();
+        if (source.WaveFormat.SampleRate != SampleRate)
+        {
+            source = new WdlResamplingSampleProvider(source, SampleRate);
+        }
+
+        var channels = source.WaveFormat.Channels;
+        var raw = new float[SampleRate * maxSeconds * channels];
+        var read = 0;
+        int count;
+        while (read < raw.Length && (count = source.Read(raw.AsSpan(read))) > 0)
+        {
+            read += count;
+        }
+
+        // Mono wird auf beide Seiten gelegt, bei mehr als zwei Kanälen zählen die ersten beiden
+        var frames = read / channels;
+        var stereo = new float[frames * Channels];
+        for (var frame = 0; frame < frames; frame++)
+        {
+            stereo[frame * 2] = raw[frame * channels];
+            stereo[frame * 2 + 1] = raw[frame * channels + (channels > 1 ? 1 : 0)];
+        }
+
+        return stereo;
+    }
+}

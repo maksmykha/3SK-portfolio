@@ -1,0 +1,105 @@
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using _3SK.UI;
+using Xunit;
+
+namespace TESTS._3SK.UI.FRONTEND;
+
+[Collection("Avalonia UI")]
+public sealed class PatternPanelTests
+{
+    private static ToggleButton[] StepButtons(PatternPanel panel) =>
+        [.. panel.GetLogicalDescendants().OfType<ToggleButton>().Where(button => button.Width == 34)];
+
+    [Fact]
+    public Task PanelIsCollapsedAndOpensBelowTheMap() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var screen = new MainScreen(new UIState());
+            var layout = Assert.IsType<Grid>(Assert.IsType<DockPanel>(screen.Content).Children[1]);
+            var panel = Assert.Single(layout.Children.OfType<PatternPanel>());
+            var map = Assert.Single(layout.Children.OfType<CenterArea2DPlot>());
+
+            // Gleiche Spalte wie die Map, eine Zeile darunter
+            Assert.Equal(Grid.GetColumn(map), Grid.GetColumn(panel));
+            Assert.Equal(Grid.GetRow(map) + 1, Grid.GetRow(panel));
+            Assert.IsType<Border>(layout.Children[^1]);
+
+            var expand = Assert.Single(panel.GetLogicalDescendants().OfType<Button>(),
+                button => Equals(button.Content, "▸ Pattern"));
+            var body = Assert.Single(panel.GetLogicalDescendants().OfType<ScrollViewer>());
+            Assert.False(body.IsVisible);
+            var changes = new List<PatternState>();
+            screen.PatternChanged += changes.Add;
+
+            expand.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Assert.True(body.IsVisible);
+            Assert.Equal("▾ Pattern", expand.Content);
+            Assert.True(Assert.Single(changes).IsExpanded);
+        });
+
+    [Fact]
+    public Task FourTracksWithEightBeatsCanBeFilled() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var panel = new PatternPanel();
+            var changes = new List<PatternState>();
+            panel.PatternChanged += changes.Add;
+            Assert.Equal(PatternState.RowCount * PatternState.StepCount, StepButtons(panel).Length);
+
+            panel.SetSample(1, Path.Combine(Path.GetTempPath(), "Kick 01.wav"));
+
+            // Ein neues Sample spielt gleich auf der 1 jedes Takts
+            var added = changes[^1];
+            Assert.EndsWith("Kick 01.wav", added.Samples[1]);
+            Assert.Equal([true, false, false, false, true, false, false, false], added.Steps[1]);
+            Assert.Contains(panel.GetLogicalDescendants().OfType<TextBlock>(), text => text.Text == "Kick 01");
+
+            var step = StepButtons(panel)[1 * PatternState.StepCount + 2];
+            step.IsChecked = true;
+            Assert.True(changes[^1].Steps[1][2]);
+
+            var remove = Assert.Single(panel.GetLogicalDescendants().OfType<Button>(),
+                button => Equals(button.Content, "✕") && button.IsVisible);
+            remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Null(changes[^1].Samples[1]);
+        });
+
+    [Fact]
+    public Task TempoIsLimitedAndClearKeepsIt() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var panel = new PatternPanel();
+            var bpm = Assert.Single(panel.GetLogicalDescendants().OfType<NumericUpDown>());
+            Assert.Equal(PatternState.MinBpm, bpm.Minimum);
+            Assert.Equal(PatternState.MaxBpm, bpm.Maximum);
+
+            bpm.Value = 95;
+            panel.SetSample(0, Path.Combine(Path.GetTempPath(), "snare.wav"));
+            Assert.Single(panel.GetLogicalDescendants().OfType<Button>(), button => Equals(button.Content, "Clear"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Assert.Equal(95, panel.Pattern.Bpm);
+            Assert.All(panel.Pattern.Samples, Assert.Null);
+            Assert.DoesNotContain(StepButtons(panel), button => button.IsChecked == true);
+        });
+
+    [Fact]
+    public Task PatternIsRestoredFromTheSavedState() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var saved = new PatternState { Bpm = 140, IsExpanded = true };
+            saved.Samples[3] = Path.Combine(Path.GetTempPath(), "hat.wav");
+            saved.Steps[3][5] = true;
+            var screen = new MainScreen(new UIState { Pattern = saved });
+
+            var pattern = screen.Pattern;
+            Assert.Equal(140, pattern.Bpm);
+            Assert.True(pattern.IsExpanded);
+            Assert.True(pattern.Steps[3][5]);
+            Assert.EndsWith("hat.wav", pattern.Samples[3]);
+        });
+}

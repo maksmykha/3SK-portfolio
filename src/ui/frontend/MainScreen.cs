@@ -9,6 +9,8 @@ public sealed class MainScreen : UserControl
 {
     private readonly Grid mainGrid;
     private readonly LeftSidebar leftSidebar;
+    // Ausklappbares Pattern direkt unter der Map
+    private readonly PatternPanel patternPanel = new();
     private readonly CenterArea2DPlot centerArea;
     private readonly RightSidebar rightSidebar;
     private readonly TopBar topBar;
@@ -50,6 +52,8 @@ public sealed class MainScreen : UserControl
     public event Action<bool>? PlaybackRequested;
     public event Action<FileIdentifier, bool>? NeighbourPlaybackRequested;
     public event Action<uint>? NeighbourCountChanged;
+    public event Action<PatternState>? PatternChanged;
+    public event Action<bool>? PatternPlayRequested;
 
     public uint NearestNeighboursCount => topBar.NearestNeighboursCount;
 
@@ -104,12 +108,16 @@ public sealed class MainScreen : UserControl
         };
         topBar.DuplicatesRequested += () => DuplicatesRequested?.Invoke();
         rightSidebar.FavoriteSampleRequested += groupName => FavoriteSampleRequested?.Invoke(groupName);
+        patternPanel.SetPattern(initialState.Pattern);
+        patternPanel.PatternChanged += pattern => PatternChanged?.Invoke(pattern);
+        patternPanel.PlayRequested += play => PatternPlayRequested?.Invoke(play);
         leftSidebar.SetSampleRoot(string.Empty);
         UpdateGridChildren();
 
         // Als letztes Kind, damit es über allem liegt und die Positionen der übrigen Kinder gleich bleiben
         loadingOverlay = CreateLoadingOverlay();
         Grid.SetColumnSpan(loadingOverlay, mainGrid.ColumnDefinitions.Count);
+        Grid.SetRowSpan(loadingOverlay, mainGrid.RowDefinitions.Count);
         mainGrid.Children.Add(loadingOverlay);
 
         Content = new DockPanel
@@ -152,6 +160,7 @@ public sealed class MainScreen : UserControl
         leftSidebar.IsEnabled = enabled;
         centerArea.IsEnabled = enabled;
         rightSidebar.IsEnabled = enabled;
+        patternPanel.IsEnabled = enabled;
     }
 
     private Border CreateLoadingOverlay() => new()
@@ -185,6 +194,7 @@ public sealed class MainScreen : UserControl
         ApplyPreferences(updatedState);
         topBar.SetFavoriteGroups(updatedState.FavoriteGroups);
         rightSidebar.SetFavoriteGroups(updatedState.FavoriteGroups);
+        patternPanel.SetPattern(updatedState.Pattern);
         mainGrid.ColumnDefinitions[0].Width = new GridLength(updatedState.LeftSidebarWidth);
         mainGrid.ColumnDefinitions[4].Width = new GridLength(updatedState.RightSidebarWidth);
     }
@@ -249,13 +259,24 @@ public sealed class MainScreen : UserControl
     public void SetActiveFavoriteGroup(string? groupName) =>
         topBar.SetActiveFavoriteGroup(groupName);
 
+    public PatternState Pattern => patternPanel.Pattern;
+
+    public void SetPatternPlaying(bool isPlaying) => patternPanel.SetPlaying(isPlaying);
+
+    public void SetPatternPlayhead(int step) => patternPanel.SetPlayhead(step);
+
+    public void SetPatternStatus(string? message) => patternPanel.SetStatus(message);
+
     private void UpdateGridChildren()
     {
-        AddToColumn(mainGrid, leftSidebar, 0);
-        AddToColumn(mainGrid, CreateSplitter(), 1);
+        // Seitenleisten gehen über beide Zeilen, in der Mitte liegt das Pattern unter der Map
+        AddToColumn(mainGrid, leftSidebar, 0, rowSpan: 2);
+        AddToColumn(mainGrid, CreateSplitter(), 1, rowSpan: 2);
         AddToColumn(mainGrid, centerArea, 2);
-        AddToColumn(mainGrid, CreateSplitter(), 3);
-        AddToColumn(mainGrid, rightSidebar, 4);
+        AddToColumn(mainGrid, CreateSplitter(), 3, rowSpan: 2);
+        AddToColumn(mainGrid, rightSidebar, 4, rowSpan: 2);
+        Grid.SetRow(patternPanel, 1);
+        AddToColumn(mainGrid, patternPanel, 2);
     }
 
     private static Grid CreateMainGrid(UIState initialState)
@@ -266,12 +287,15 @@ public sealed class MainScreen : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(1, GridUnitType.Star)));
         grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(10)));
         grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(initialState.RightSidebarWidth)));
+        grid.RowDefinitions.Add(new RowDefinition(new GridLength(1, GridUnitType.Star)));
+        grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         return grid;
     }
 
-    private static void AddToColumn(Grid grid, Control control, int column)
+    private static void AddToColumn(Grid grid, Control control, int column, int rowSpan = 1)
     {
         Grid.SetColumn(control, column);
+        Grid.SetRowSpan(control, rowSpan);
         grid.Children.Add(control);
     }
 

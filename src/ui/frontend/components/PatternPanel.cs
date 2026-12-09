@@ -1,0 +1,338 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+
+namespace _3SK.UI;
+
+// Ausklappbares Pattern unter der Map: Samples auf bis zu 4 Spuren ziehen, Viertel anklicken und im Kontext anhören.
+// Meldet Änderungen nur als Ereignisse, abgespielt wird im Backend (PatternPlayer).
+public class PatternPanel : Border
+{
+    private PatternState pattern = new();
+    private bool settingPattern;
+
+    private readonly Button expandButton;
+    private readonly ToggleButton playButton;
+    private readonly NumericUpDown bpmInput;
+    private readonly TextBlock status;
+    private readonly Control body;
+    private readonly TextBlock[] sampleNames = new TextBlock[PatternState.RowCount];
+    private readonly Button[] removeButtons = new Button[PatternState.RowCount];
+    private readonly ToggleButton[,] stepButtons = new ToggleButton[PatternState.RowCount, PatternState.StepCount];
+    private readonly TextBlock[] stepNumbers = new TextBlock[PatternState.StepCount];
+
+    public event Action<PatternState>? PatternChanged;
+    public event Action<bool>? PlayRequested;
+
+    public PatternState Pattern => pattern.Normalized();
+
+    public PatternPanel()
+    {
+        Background = ThemeResources.Surface;
+        BorderBrush = ThemeResources.Border;
+        BorderThickness = new Thickness(1);
+        Padding = new Thickness(12, 8);
+        Margin = new Thickness(0, 10, 0, 0);
+        this[ThemedCorners.RadiusProperty] = 10d;
+
+        expandButton = new Button { Classes = { "Flat" }, Padding = new Thickness(8, 4) };
+        AutomationProperties.SetName(expandButton, "Show pattern");
+        expandButton.Click += (_, _) =>
+        {
+            pattern.IsExpanded = !pattern.IsExpanded;
+            UpdateExpanded();
+            NotifyChanged();
+        };
+
+        playButton = new ToggleButton
+        {
+            Content = "▶",
+            FontFamily = new FontFamily("Segoe UI Symbol, sans-serif"),
+            Width = 40,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            IsEnabled = PatternPlayer.IsSupported
+        };
+        AutomationProperties.SetName(playButton, "Play pattern");
+        ToolTip.SetTip(playButton, PatternPlayer.IsSupported
+            ? "Play the pattern in a loop"
+            : "Pattern playback is currently available on Windows only.");
+        playButton.Click += (_, _) => PlayRequested?.Invoke(playButton.IsChecked == true);
+
+        bpmInput = new NumericUpDown
+        {
+            Minimum = PatternState.MinBpm,
+            Maximum = PatternState.MaxBpm,
+            Increment = 1,
+            FormatString = "0",
+            ClipValueToMinMax = true,
+            Width = 96,
+            Value = PatternState.DefaultBpm
+        };
+        AutomationProperties.SetName(bpmInput, "Tempo in BPM");
+        bpmInput.ValueChanged += (_, _) =>
+        {
+            if (!settingPattern && bpmInput.Value is { } bpm)
+            {
+                pattern.Bpm = (int)bpm;
+                NotifyChanged();
+            }
+        };
+
+        var clearButton = new Button { Content = "Clear" };
+        ToolTip.SetTip(clearButton, "Remove all samples and steps");
+        clearButton.Click += (_, _) =>
+        {
+            SetPattern(new PatternState { Bpm = pattern.Bpm, IsExpanded = pattern.IsExpanded });
+            NotifyChanged();
+        };
+
+        status = new TextBlock
+        {
+            FontSize = 12,
+            Foreground = ThemeResources.SecondaryText,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var header = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto, Auto, Auto, Auto, Auto, *"),
+            ColumnSpacing = 8,
+            Children =
+            {
+                expandButton,
+                playButton,
+                new TextBlock { Text = "BPM", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) },
+                ThemeResources.Framed(bpmInput),
+                clearButton,
+                status
+            }
+        };
+        for (var column = 1; column < header.Children.Count; column++)
+        {
+            Grid.SetColumn(header.Children[column], column);
+        }
+
+        body = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Margin = new Thickness(0, 8, 0, 0),
+            Content = CreateGrid()
+        };
+
+        Child = new StackPanel { Children = { header, body } };
+        UpdateExpanded();
+        SetPattern(pattern);
+    }
+
+    private Grid CreateGrid()
+    {
+        // Spalte 0: Sample, dann 8 Viertel; zwischen den beiden Takten etwas mehr Abstand
+        var grid = new Grid { RowSpacing = 6 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(210)));
+        for (var step = 0; step < PatternState.StepCount; step++)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        }
+
+        grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        for (var step = 0; step < PatternState.StepCount; step++)
+        {
+            // Zählzeiten 1 2 3 4 | 1 2 3 4; das gerade gespielte Viertel wird hervorgehoben
+            stepNumbers[step] = new TextBlock
+            {
+                Text = $"{step % PatternState.StepsPerBar + 1}",
+                FontSize = 11,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = StepMargin(step)
+            };
+            Grid.SetColumn(stepNumbers[step], step + 1);
+            grid.Children.Add(stepNumbers[step]);
+        }
+
+        for (var row = 0; row < PatternState.RowCount; row++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var slot = CreateSampleSlot(row);
+            Grid.SetRow(slot, row + 1);
+            grid.Children.Add(slot);
+            for (var step = 0; step < PatternState.StepCount; step++)
+            {
+                var button = CreateStepButton(row, step);
+                Grid.SetRow(button, row + 1);
+                Grid.SetColumn(button, step + 1);
+                grid.Children.Add(button);
+            }
+        }
+
+        SetPlayhead(-1);
+        return grid;
+    }
+
+    private static Thickness StepMargin(int step) =>
+        new(step == PatternState.StepsPerBar ? 14 : 4, 0, 0, 0);
+
+    private Control CreateSampleSlot(int row)
+    {
+        var name = new TextBlock
+        {
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        sampleNames[row] = name;
+        var remove = new Button { Content = "✕", Classes = { "Flat" }, Padding = new Thickness(6, 0), IsVisible = false };
+        ToolTip.SetTip(remove, "Remove this sample");
+        AutomationProperties.SetName(remove, $"Remove sample from track {row + 1}");
+        remove.Click += (_, _) => SetSample(row, null);
+        removeButtons[row] = remove;
+        var content = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
+            Children = { name, remove }
+        };
+        Grid.SetColumn(remove, 1);
+        var slot = new Border
+        {
+            Height = 32,
+            Padding = new Thickness(10, 0, 2, 0),
+            Margin = new Thickness(0, 0, 8, 0),
+            Background = ThemeResources.Deep,
+            BorderBrush = ThemeResources.ControlBorder,
+            BorderThickness = new Thickness(1),
+            [ThemedCorners.RadiusProperty] = 6d,
+            Child = content
+        };
+        AutomationProperties.SetName(slot, $"Track {row + 1}");
+        DragDrop.SetAllowDrop(slot, true);
+        slot.AddHandler(DragDrop.DragOverEvent, (_, args) =>
+        {
+            args.DragEffects = WavePath(args.DataTransfer) is null ? DragDropEffects.None : DragDropEffects.Copy;
+            slot.BorderBrush = args.DragEffects == DragDropEffects.None ? ThemeResources.ControlBorder : ThemeResources.Accent;
+        });
+        slot.AddHandler(DragDrop.DragLeaveEvent, (_, _) => slot.BorderBrush = ThemeResources.ControlBorder);
+        slot.AddHandler(DragDrop.DropEvent, (_, args) =>
+        {
+            slot.BorderBrush = ThemeResources.ControlBorder;
+            if (WavePath(args.DataTransfer) is { } path)
+            {
+                SetSample(row, path);
+                args.DragEffects = DragDropEffects.Copy;
+            }
+        });
+        return slot;
+    }
+
+    // Erste WAV-Datei aus dem Drag, z. B. von der Map, aus der Nachbarliste oder aus dem Datei-Explorer
+    private static string? WavePath(IDataTransfer data) =>
+        data.TryGetFiles()?
+            .OfType<IStorageFile>()
+            .Select(file => file.Path is { IsFile: true } uri ? uri.LocalPath : null)
+            .FirstOrDefault(path => path is not null
+                                    && string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase));
+
+    private ToggleButton CreateStepButton(int row, int step)
+    {
+        var button = new ToggleButton
+        {
+            Width = 34,
+            Height = 30,
+            Padding = new Thickness(0),
+            Margin = StepMargin(step),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        AutomationProperties.SetName(button, $"Track {row + 1}, beat {step + 1}");
+        button.IsCheckedChanged += (_, _) =>
+        {
+            if (!settingPattern)
+            {
+                pattern.Steps[row][step] = button.IsChecked == true;
+                NotifyChanged();
+            }
+        };
+        stepButtons[row, step] = button;
+        return button;
+    }
+
+    // Ein neues Sample auf einer leeren Spur bekommt gleich die Zählzeiten 1 und 3, damit sofort etwas zu hören ist
+    public void SetSample(int row, string? path)
+    {
+        var wasEmpty = pattern.Samples[row] is null;
+        pattern.Samples[row] = path;
+        if (path is not null && wasEmpty && !pattern.Steps[row].Contains(true))
+        {
+            pattern.Steps[row][0] = true;
+            pattern.Steps[row][PatternState.StepsPerBar] = true;
+        }
+
+        SetPattern(pattern);
+        NotifyChanged();
+    }
+
+    public void SetPattern(PatternState newPattern)
+    {
+        pattern = newPattern.Normalized();
+        settingPattern = true;
+        try
+        {
+            bpmInput.Value = pattern.Bpm;
+            for (var row = 0; row < PatternState.RowCount; row++)
+            {
+                var path = pattern.Samples[row];
+                sampleNames[row].Text = path is null ? "Drop a sample here" : Path.GetFileNameWithoutExtension(path);
+                sampleNames[row].Foreground = path is null ? ThemeResources.SecondaryText : ThemeResources.PrimaryText;
+                ToolTip.SetTip(sampleNames[row], path);
+                removeButtons[row].IsVisible = path is not null;
+                for (var step = 0; step < PatternState.StepCount; step++)
+                {
+                    stepButtons[row, step].IsChecked = pattern.Steps[row][step];
+                }
+            }
+        }
+        finally
+        {
+            settingPattern = false;
+        }
+
+        UpdateExpanded();
+    }
+
+    public void SetPlaying(bool isPlaying)
+    {
+        playButton.IsChecked = isPlaying;
+        playButton.Content = isPlaying ? "■" : "▶";
+        AutomationProperties.SetName(playButton, isPlaying ? "Stop pattern" : "Play pattern");
+        if (!isPlaying)
+        {
+            SetPlayhead(-1);
+        }
+    }
+
+    public void SetPlayhead(int step)
+    {
+        for (var index = 0; index < PatternState.StepCount; index++)
+        {
+            var active = index == step;
+            stepNumbers[index].Foreground = active ? ThemeResources.Beacon : ThemeResources.SecondaryText;
+            stepNumbers[index].FontWeight = active ? FontWeight.Bold : FontWeight.Normal;
+        }
+    }
+
+    // message: z. B. welche Samples nicht geladen werden konnten; null blendet den Hinweis aus
+    public void SetStatus(string? message) => status.Text = message ?? string.Empty;
+
+    private void UpdateExpanded()
+    {
+        body.IsVisible = pattern.IsExpanded;
+        expandButton.Content = pattern.IsExpanded ? "▾ Pattern" : "▸ Pattern";
+        AutomationProperties.SetName(expandButton, pattern.IsExpanded ? "Hide pattern" : "Show pattern");
+    }
+
+    private void NotifyChanged() => PatternChanged?.Invoke(pattern.Normalized());
+}

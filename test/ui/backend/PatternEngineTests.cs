@@ -1,0 +1,113 @@
+using NAudio.Wave;
+using _3SK.UI;
+using Xunit;
+
+namespace TESTS._3SK.UI.BACKEND;
+
+public sealed class PatternEngineTests
+{
+    // Bei 60 BPM dauert ein Viertel genau eine Sekunde
+    private const int FramesPerStep = PatternEngine.SampleRate;
+
+    private static bool[][] Steps(params int[] onSteps) =>
+    [
+        [.. Enumerable.Range(0, PatternState.StepCount).Select(onSteps.Contains)],
+        new bool[PatternState.StepCount],
+        new bool[PatternState.StepCount],
+        new bool[PatternState.StepCount]
+    ];
+
+    // Kurzer Klick: 10 Frames mit Wert 1 auf beiden Kanälen
+    private static readonly float[] Click = Enumerable.Repeat(1f, 20).ToArray();
+
+    private static float[] Render(PatternEngine engine, int frames)
+    {
+        var buffer = new float[frames * 2];
+        // In kleinen Stücken lesen, wie die Soundkarte es tut
+        for (var offset = 0; offset < buffer.Length; offset += 1024)
+        {
+            engine.Read(buffer.AsSpan(offset, Math.Min(1024, buffer.Length - offset)));
+        }
+
+        return buffer;
+    }
+
+    [Fact]
+    public void SamplesStartExactlyOnTheirBeats()
+    {
+        var engine = new PatternEngine([Click], Steps(0, 2), bpm: 60);
+
+        var output = Render(engine, FramesPerStep * 3);
+
+        Assert.True(output[0] > 0);
+        Assert.Equal(0f, output[FramesPerStep * 2]);
+        Assert.True(output[FramesPerStep * 2 * 2] > 0);
+        Assert.Equal(0f, output[FramesPerStep * 2 * 2 - 2]);
+        Assert.Equal(2, engine.CurrentStep);
+    }
+
+    [Fact]
+    public void PatternLoopsAfterTwoBars()
+    {
+        var engine = new PatternEngine([Click], Steps(0), bpm: 120);
+        var framesPerStep = PatternEngine.SampleRate / 2;
+
+        var output = Render(engine, framesPerStep * PatternState.StepCount + 100);
+
+        Assert.True(output[framesPerStep * PatternState.StepCount * 2] > 0);
+        Assert.Equal(0, engine.CurrentStep);
+    }
+
+    [Fact]
+    public void EmptyTracksAndMutedVolumeAreSilent()
+    {
+        Assert.All(Render(new PatternEngine([null], Steps(0, 1, 2), 200), 5000), value => Assert.Equal(0f, value));
+        Assert.All(Render(new PatternEngine([Click], Steps(0), 200, volume: 0), 5000), value => Assert.Equal(0f, value));
+    }
+
+    [Fact]
+    public void TempoIsLimitedTo60To200Bpm()
+    {
+        var tooSlow = new PatternEngine([Click], Steps(1), bpm: 10);
+        Render(tooSlow, FramesPerStep + 10);
+        Assert.Equal(1, tooSlow.CurrentStep);
+
+        Assert.Equal(PatternState.MaxBpm, new PatternState { Bpm = 999 }.Normalized().Bpm);
+        Assert.Equal(PatternState.MinBpm, new PatternState { Bpm = 1 }.Normalized().Bpm);
+    }
+
+    [Fact]
+    public void IncompleteSavedPatternIsFilledUp()
+    {
+        var pattern = new PatternState { Samples = ["a.wav"], Steps = [[true]] }.Normalized();
+
+        Assert.Equal(["a.wav", null, null, null], pattern.Samples);
+        Assert.Equal(PatternState.RowCount, pattern.Steps.Count);
+        Assert.All(pattern.Steps, row => Assert.Equal(PatternState.StepCount, row.Count));
+        Assert.True(pattern.Steps[0][0]);
+    }
+
+    [Fact]
+    public void MonoSamplesAreLoadedAsStereoAt44100Hz()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"3sk-pattern-{Guid.NewGuid():N}.wav");
+        try
+        {
+            using (var writer = new WaveFileWriter(path, WaveFormat.CreateIeeeFloatWaveFormat(22050, 1)))
+            {
+                writer.WriteSamples(Enumerable.Repeat(0.5f, 22050).ToArray(), 0, 22050);
+            }
+
+            var sound = PatternEngine.LoadSound(path);
+
+            // Eine Sekunde Stereo mit 44,1 kHz; der Resampler darf ein paar Frames abweichen
+            Assert.InRange(sound.Length, 2 * 44100 - 400, 2 * 44100 + 400);
+            Assert.Equal(sound[2000], sound[2001]);
+            Assert.InRange(sound[2000], 0.45f, 0.55f);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+}
