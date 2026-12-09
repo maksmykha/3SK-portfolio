@@ -101,7 +101,8 @@ public sealed class MainWindowTests
             var settingsButton = Assert.IsType<Button>(topBarContent.Children[0]);
             var popup = Assert.IsType<Popup>(topBarContent.Children[1]);
             var popupContent = Assert.IsType<StackPanel>(Assert.IsType<Border>(popup.Child).Child);
-            var resetButton = Assert.IsType<Button>(popupContent.Children[2]);
+            var resetButton = Assert.Single(popupContent.Children.OfType<Button>(),
+                button => Equals(button.Content, "Restore defaults"));
             var resetRequested = false;
             var clearFavoritesRequested = false;
             topBar.ResetRequested += () => resetRequested = true;
@@ -110,9 +111,6 @@ public sealed class MainWindowTests
             Assert.Equal("⚙", settingsButton.Content);
             Assert.False(popup.IsOpen);
             Assert.Equal("Settings", Assert.IsType<TextBlock>(popupContent.Children[0]).Text);
-            Assert.Equal(
-                "Restore the interface to its default layout and settings.",
-                Assert.IsType<TextBlock>(popupContent.Children[1]).Text);
             Assert.Equal("Restore defaults", resetButton.Content);
 
             settingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -185,6 +183,30 @@ public sealed class MainWindowTests
 
             sidebar.SetNearestNeighboursCount(120);
             Assert.Equal(120u, sidebar.NearestNeighboursCount);
+        });
+
+    [Fact]
+    public Task ResetWeightsRestoresEveryFeatureAndKeepsNeighbourCount() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var weights = new VisualisationWeights(new Dictionary<string, double>
+            {
+                ["ShortTimeFourierTransform"] = 0.25,
+                ["Saved custom feature"] = 3.0
+            });
+            var sidebar = new LeftSidebar(weights, 12);
+            var reset = Assert.Single(sidebar.GetLogicalDescendants().OfType<Button>(),
+                button => Equals(button.Content, "Reset weights"));
+            var changes = new List<VisualisationWeights>();
+            sidebar.WeightsChanged += changes.Add;
+
+            reset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            var currentWeights = sidebar.GetWeights().FeatureWeights;
+            Assert.All(currentWeights.Values, weight => Assert.Equal(1.0, weight));
+            Assert.Equal(1.0, currentWeights["Saved custom feature"]);
+            Assert.All(Assert.Single(changes).FeatureWeights.Values, weight => Assert.Equal(1.0, weight));
+            Assert.Equal(12u, sidebar.NearestNeighboursCount);
         });
 
     [Fact]

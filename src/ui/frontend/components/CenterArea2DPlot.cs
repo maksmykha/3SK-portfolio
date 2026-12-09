@@ -22,6 +22,7 @@ public sealed class CenterArea2DPlot : Border
     private FileIdentifier? selectedSample;
     private FileIdentifier? neighbourSample;
     private uint neighbourCount;
+    private bool showSampleNames = true;
     private SamplePress? samplePress;
 
     private sealed record SamplePress(FileIdentifier Sample, Point Origin, PointerPressedEventArgs Event)
@@ -101,6 +102,15 @@ public sealed class CenterArea2DPlot : Border
     {
         neighbourCount = count;
         RenderPlot();
+    }
+
+    public void SetShowSampleNames(bool showNames)
+    {
+        if (showSampleNames != showNames)
+        {
+            showSampleNames = showNames;
+            RenderPlot();
+        }
     }
 
     public void UpdatePlot(
@@ -290,7 +300,10 @@ public sealed class CenterArea2DPlot : Border
             scatter.MarkerSize = 7;
             scatter.LineWidth = 0;
 
-            plot.Plot.Add.Plottable(new VisiblePointLabels(orderedPoints, ToPlotColor(ThemeResources.MistColor)));
+            if (showSampleNames)
+            {
+                plot.Plot.Add.Plottable(new VisiblePointLabels(orderedPoints, ToPlotColor(ThemeResources.MistColor)));
+            }
 
             if (neighbourSample is not null)
             {

@@ -1,18 +1,37 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 
 namespace _3SK.UI;
 
 public sealed class TopBar : Border
 {
+    private static readonly Uri LogoUri = new("avares://3SK/assets/logo/logo3SK-topbar.png");
+
     private readonly TextBox searchInput;
     private readonly TextBlock searchStatus;
     private readonly Button settingsButton;
     private readonly Button resetButton;
     private readonly Popup settingsPopup;
+    private readonly CheckBox playSamplesOnClick = new() { Content = "Play samples on click", IsChecked = true };
+    private readonly CheckBox showSampleNames = new() { Content = "Show sample names on map", IsChecked = true };
+    private readonly NumericUpDown previewVolume = new()
+    {
+        Minimum = 0,
+        Maximum = 100,
+        Increment = 1,
+        FormatString = "0",
+        ParsingNumberStyle = System.Globalization.NumberStyles.Integer,
+        ClipValueToMinMax = true,
+        Value = UIState.DefaultPreviewVolume,
+        Width = 84
+    };
+    private int previewVolumePercent = UIState.DefaultPreviewVolume;
     private readonly TextBox groupNameInput;
     private readonly StackPanel groupList;
     private readonly Button showAllSamplesButton;
@@ -30,6 +49,7 @@ public sealed class TopBar : Border
     public event Action<string?>? FavoriteGroupFilterRequested;
     public event Action? ClearFavoritesRequested;
     public event Action? ResetRequested;
+    public event Action<bool, bool, int>? PreferencesChanged;
     public event Action? DuplicatesRequested;
 
     public TopBar(Dictionary<string, List<string>> favoriteGroups)
@@ -47,6 +67,18 @@ public sealed class TopBar : Border
             VerticalAlignment = VerticalAlignment.Center
         };
         ToolTip.SetTip(settingsButton, "Settings");
+        AutomationProperties.SetName(settingsButton, "Settings");
+        AutomationProperties.SetName(previewVolume, "Preview volume percent");
+        ToolTip.SetTip(previewVolume, "Applies to the next preview.");
+        var volumeLabel = ThemeResources.SectionTitle("Preview volume (%)");
+        volumeLabel.VerticalAlignment = VerticalAlignment.Center;
+        var volumeRow = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
+            ColumnSpacing = 8,
+            Children = { volumeLabel, ThemeResources.Framed(previewVolume) }
+        };
+        Grid.SetColumn(volumeRow.Children[1], 1);
         resetButton = new Button
         {
             Content = "Restore defaults",
@@ -59,7 +91,7 @@ public sealed class TopBar : Border
             IsLightDismissEnabled = true,
             Child = new Border
             {
-                Width = 240,
+                Width = 280,
                 Padding = new Thickness(16),
                 Margin = new Thickness(0, 6, 0, 0),
                 Background = ThemeResources.Surface,
@@ -78,18 +110,26 @@ public sealed class TopBar : Border
                             FontSize = 17,
                             FontWeight = Avalonia.Media.FontWeight.SemiBold
                         },
-                        new TextBlock
-                        {
-                            Text = "Restore the interface to its default layout and settings.",
-                            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                            Foreground = ThemeResources.SecondaryText
-                        },
+                        playSamplesOnClick,
+                        showSampleNames,
+                        volumeRow,
                         resetButton
                     }
                 }
             }
         };
         settingsButton.Click += (_, _) => settingsPopup.IsOpen = !settingsPopup.IsOpen;
+        playSamplesOnClick.Click += (_, _) => NotifyPreferencesChanged();
+        showSampleNames.Click += (_, _) => NotifyPreferencesChanged();
+        previewVolume.ValueChanged += (_, _) =>
+        {
+            if (previewVolume.Value is { } value && (int)value != previewVolumePercent)
+            {
+                previewVolumePercent = (int)value;
+                NotifyPreferencesChanged();
+            }
+        };
+        previewVolume.LostFocus += (_, _) => previewVolume.Value ??= previewVolumePercent;
         resetButton.Click += (_, _) =>
         {
             ResetRequested?.Invoke();
@@ -259,6 +299,7 @@ public sealed class TopBar : Border
 
         // Wortmarke links, Einstellungen ganz rechts. Die Wortmarke steht als letztes Kind in der Liste,
         // damit die Reihenfolge der übrigen Kinder (und damit die Tests) gleich bleibt.
+        using var logoStream = AssetLoader.Open(LogoUri);
         var wordmark = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -267,13 +308,11 @@ public sealed class TopBar : Border
             Margin = new Thickness(4, 0, 16, 0),
             Children =
             {
-                new TextBlock
+                new Image
                 {
-                    Text = "3SK",
-                    FontFamily = ThemeResources.DisplayFont,
-                    FontSize = 22,
-                    FontWeight = Avalonia.Media.FontWeight.Bold,
-                    Foreground = ThemeResources.Beacon,
+                    Source = new Bitmap(logoStream),
+                    Width = 64,
+                    Height = 38,
                     VerticalAlignment = VerticalAlignment.Center
                 },
                 new TextBlock
@@ -318,6 +357,18 @@ public sealed class TopBar : Border
 
         SetFavoriteGroups(favoriteGroups);
     }
+
+    public void SetPreferences(bool playOnClick, bool showNames, int volume)
+    {
+        playSamplesOnClick.IsChecked = playOnClick;
+        showSampleNames.IsChecked = showNames;
+        previewVolumePercent = volume;
+        previewVolume.Value = volume;
+    }
+
+    private void NotifyPreferencesChanged() =>
+        PreferencesChanged?.Invoke(playSamplesOnClick.IsChecked == true, showSampleNames.IsChecked == true,
+            previewVolumePercent);
 
     public void SetSearchResult(string message)
     {
