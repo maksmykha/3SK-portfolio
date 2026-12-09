@@ -159,4 +159,24 @@ public sealed class PatternEngineTests
             File.Delete(path);
         }
     }
+
+    // Samples und Schläge sollen nach einem Neustart weg sein, Tempo und Einstellungen bleiben
+    [Fact]
+    public void OnlyPatternSettingsAreSaved()
+    {
+        var state = new UIState { Pattern = new PatternState { Bpm = 140, IsExpanded = true, ExportFadeOut = true } };
+        state.Pattern.Samples[0] = "kick.wav";
+        state.Pattern.Steps[0][3] = true;
+
+        var options = new System.Text.Json.JsonSerializerOptions { IncludeFields = true };
+        var json = System.Text.Json.JsonSerializer.Serialize(state, options);
+        var loaded = System.Text.Json.JsonSerializer.Deserialize<UIState>(json, options)!.Pattern.Normalized();
+
+        Assert.DoesNotContain("kick.wav", json);
+        Assert.All(loaded.Samples, Assert.Null);
+        Assert.All(loaded.Steps, row => Assert.DoesNotContain(true, row));
+        Assert.Equal(140, loaded.Bpm);
+        Assert.True(loaded.IsExpanded);
+        Assert.True(loaded.ExportFadeOut);
+    }
 }

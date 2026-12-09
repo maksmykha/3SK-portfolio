@@ -268,6 +268,16 @@ public class PatternPanel : Border
             VerticalAlignment = VerticalAlignment.Center
         };
         AutomationProperties.SetName(button, $"Track {row + 1}, beat {step + 1}");
+        ToolTip.SetTip(button, "Click to add or remove, right-click to remove");
+        // Rechtsklick nimmt den Sound auf diesem Schlag weg (ein Linksklick schaltet um)
+        button.AddHandler(PointerPressedEvent, (_, args) =>
+        {
+            if (args.GetCurrentPoint(button).Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed)
+            {
+                button.IsChecked = false;
+                args.Handled = true;
+            }
+        }, RoutingStrategies.Tunnel);
         button.IsCheckedChanged += (_, _) =>
         {
             if (!settingPattern)
@@ -280,17 +290,10 @@ public class PatternPanel : Border
         return button;
     }
 
-    // Ein neues Sample auf einer leeren Spur bekommt gleich die Zählzeiten 1 und 3, damit sofort etwas zu hören ist
+    // Die Schläge setzt der Nutzer selbst, ein neues Sample füllt keine Schläge automatisch aus
     public void SetSample(int row, string? path)
     {
-        var wasEmpty = pattern.Samples[row] is null;
         pattern.Samples[row] = path;
-        if (path is not null && wasEmpty && !pattern.Steps[row].Contains(true))
-        {
-            pattern.Steps[row][0] = true;
-            pattern.Steps[row][PatternState.StepsPerBar] = true;
-        }
-
         SetPattern(pattern);
         NotifyChanged();
     }

@@ -1,3 +1,6 @@
+using Avalonia.Input;
+using Avalonia.Headless;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
@@ -52,10 +55,10 @@ public sealed class PatternPanelTests
 
             panel.SetSample(1, Path.Combine(Path.GetTempPath(), "Kick 01.wav"));
 
-            // Ein neues Sample spielt gleich auf der 1 jedes Takts
+            // Ein neues Sample setzt keine Schläge von selbst
             var added = changes[^1];
             Assert.EndsWith("Kick 01.wav", added.Samples[1]);
-            Assert.Equal([true, false, false, false, true, false, false, false], added.Steps[1]);
+            Assert.DoesNotContain(true, added.Steps[1]);
             Assert.Contains(panel.GetLogicalDescendants().OfType<TextBlock>(), text => text.Text == "Kick 01");
 
             var step = StepButtons(panel)[1 * PatternState.StepCount + 2];
@@ -118,5 +121,48 @@ public sealed class PatternPanelTests
 
             panel.SetPattern(new PatternState { ExportFadeOut = false });
             Assert.False(fadeOut.IsChecked);
+        });
+
+    [Fact]
+    public Task RightClickRemovesTheSoundOnABeat() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var panel = new PatternPanel();
+            panel.SetPattern(new PatternState { IsExpanded = true });
+            panel.SetSample(0, Path.Combine(Path.GetTempPath(), "kick.wav"));
+            var window = new Window { Width = 900, Height = 400, Content = panel };
+            window.Show();
+            try
+            {
+                var firstBeat = StepButtons(panel)[0];
+                var secondBeat = StepButtons(panel)[1];
+                var thirdBeat = StepButtons(panel)[2];
+                Assert.False(firstBeat.IsChecked);
+
+                void Click(Control target, MouseButton button)
+                {
+                    var center = target.TranslatePoint(new Point(target.Bounds.Width / 2, target.Bounds.Height / 2), window);
+                    Assert.NotNull(center);
+                    window.MouseDown(center.Value, button);
+                    window.MouseUp(center.Value, button);
+                }
+
+                // Linksklick setzt zwei Schläge, Rechtsklick nimmt nur den einen wieder weg
+                Click(firstBeat, MouseButton.Left);
+                Click(thirdBeat, MouseButton.Left);
+                Assert.True(firstBeat.IsChecked);
+                Click(firstBeat, MouseButton.Right);
+                Assert.False(firstBeat.IsChecked);
+                Assert.False(panel.Pattern.Steps[0][0]);
+                Assert.True(panel.Pattern.Steps[0][2]);
+
+                // Ein Rechtsklick auf einen leeren Schlag setzt keinen Sound
+                Click(secondBeat, MouseButton.Right);
+                Assert.False(secondBeat.IsChecked);
+            }
+            finally
+            {
+                window.Close();
+            }
         });
 }
