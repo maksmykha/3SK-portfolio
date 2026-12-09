@@ -14,12 +14,14 @@ public class FeatureTemplate
 
         (IAudioFeature.Enum.DiscreteWaveletTransform,
          new DiscreteWaveletTransform.Parameter(){
-             DummyParamDWT = 42
+             SegmentResolution = 42,
+             AveragedSegmentsCount = 0
+
          }),
 
         (IAudioFeature.Enum.AmplitudeProfileDiscretization,
          new AmplitudeProfileDiscretization.Parameter(){
-             DummyParamAPD = 42
+             TemporalResolution = 42
          }),
 
         (IAudioFeature.Enum.DominantPitchDetection,

@@ -97,6 +97,13 @@ public class ShortTimeFourierTransform : IAudioFeature
             bins_per_segment[timeSegmentIdx] = bins;
         }
 
+        
+    List<double> combined_bins =  [];
+
+    for(int i = 0; i < myParameter.TemporalResolution; i++)
+        {
+            combined_bins.AddRange(bins_per_segment[i].ToList());
+        }
         // build the result
         return new FeatureResult()
         {
@@ -108,7 +115,7 @@ public class ShortTimeFourierTransform : IAudioFeature
             // if the input is [f(x_0),f(x_1),f(x_2),f(x_3),f(x_4)...]
             // and f(x) = c_0 + c_1*cos(x) + c_2*sin(x) + c_3*cos(2*x) + c_4*sin(2*x) + ...
             // this result has to be in the form [c_0,c_1,c_2,c_3,c_4,...]
-            ResultValues = [],
+            ResultValues = combined_bins.ToArray() //new double[myParameter.TemporalResolution * myParameter.FrequencyResolution],
         };
     }
 
