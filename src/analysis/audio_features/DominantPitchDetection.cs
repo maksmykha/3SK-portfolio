@@ -16,32 +16,61 @@ public class DominantPitchDetection : IAudioFeature
             throw new ArgumentException($"The provided parameter are of type {parameter.GetType()} and not {typeof(Parameter)} as required");
         }
 
-        var rawData = input.ResultValues;
-
-        uint sampleRate = ((RawAudioMetaDataParameters)input.CreatedWithParameters).SampleRate;
-
-        // Sample length in seconds
-        double sampleLengthSec = rawData.Length / (double)sampleRate;
-
-        var myParameter = (Parameter)parameter;
-
-        // fourier transformation
-
-        Complex[] complex_frequencies = Array.ConvertAll(rawData, x => new Complex(x, 0));
-
-        Fourier.Forward(complex_frequencies, FourierOptions.AsymmetricScaling);
-
-        // getting the top x frequencies into an array
-
-        double[] frequencies = Array.ConvertAll(complex_frequencies, x => x.Magnitude);
-
-        double[] frequenciesSorted = frequencies.OrderDescending().ToArray();
-
-        var dominantPitches = new double[myParameter.NumberOfDominantPitches];
-
-        for(int i = 0; i < myParameter.NumberOfDominantPitches; i++)
+        if(input.CreatedWithParameters is not RawAudioMetaDataParameters audioMetadata)
         {
-            dominantPitches[i] = frequencies.IndexOf(frequenciesSorted[i]) / sampleLengthSec;
+            throw new ArgumentException($"The provided input metadata are of type {input.CreatedWithParameters.GetType()} and not {typeof(RawAudioMetaDataParameters)} as required");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfZero(audioMetadata.SampleRate);
+
+        var rawData = input.ResultValues;
+        var myParameter = (Parameter)parameter;
+        uint resultDimension = myParameter.GetResultDimension();
+        if(resultDimension > Array.MaxLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(parameter), "The requested result is too large to represent as an array.");
+        }
+
+        var dominantPitches = new double[(int)resultDimension];
+        var candidates = new List<(double Magnitude, double FrequencyHz)>();
+
+        if(rawData.Length > 0)
+        {
+            var frequencies = Array.ConvertAll(rawData, sample => new Complex(sample, 0));
+            Fourier.Forward(frequencies, FourierOptions.AsymmetricScaling);
+
+            int highestPositiveHarmonic = rawData.Length / 2;
+            for(int harmonic = 1; harmonic <= highestPositiveHarmonic; harmonic++)
+            {
+                bool isNyquist = rawData.Length % 2 == 0 && harmonic == highestPositiveHarmonic;
+                if(isNyquist)
+                {
+                    continue;
+                }
+
+                double magnitude = frequencies[harmonic].Magnitude;
+                if(!(magnitude > 0))
+                {
+                    continue;
+                }
+
+                double frequencyHz = harmonic * (double)audioMetadata.SampleRate / rawData.Length;
+                candidates.Add((magnitude, frequencyHz));
+            }
+
+            candidates.Sort((left, right) =>
+            {
+                int magnitudeOrder = right.Magnitude.CompareTo(left.Magnitude);
+                return magnitudeOrder != 0
+                    ? magnitudeOrder
+                    : left.FrequencyHz.CompareTo(right.FrequencyHz);
+            });
+        }
+
+        int pitchesToCopy = Math.Min(candidates.Count, dominantPitches.Length);
+        for(int pitchIndex = 0; pitchIndex < pitchesToCopy; pitchIndex++)
+        {
+            dominantPitches[pitchIndex] = candidates[pitchIndex].FrequencyHz;
         }
 
         return new FeatureResult()
