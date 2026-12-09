@@ -73,15 +73,23 @@ public sealed class TopBar : Border
         FontSize = 12
     };
     private string? mapImagePath;
+    // Wie viele Pfeile zu den nächsten Nachbarn gezeichnet werden (früher in der linken Seitenleiste)
+    private readonly NeighbourCountInput neighbourCountInput;
+    public event Action<uint>? NeighbourCountChanged;
+    public uint NearestNeighboursCount => neighbourCountInput.Count;
+    // Unter dieser Breite wird nur das Logo ohne "SimpleSampleSeaKing" gezeigt, damit nichts überlappt
+    private const double WordmarkTextMinWidth = 1000;
+    private readonly TextBlock wordmarkText;
 
-    public TopBar(Dictionary<string, List<string>> favoriteGroups)
+    public TopBar(Dictionary<string, List<string>> favoriteGroups, uint nearestNeighboursCount = 5)
     {
         groups = favoriteGroups;
-        searchInput = new TextBox { PlaceholderText = "Find a sample by name", MinWidth = 340 };
+        // Keine große Mindestbreite: Bei kleinem Fenster schrumpft das Suchfeld, statt sich über das Logo zu schieben
+        searchInput = new TextBox { PlaceholderText = "Find a sample by name", MinWidth = 120 };
         searchStatus = new TextBlock
         {
             VerticalAlignment = VerticalAlignment.Center,
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+            TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis
         };
         settingsButton = new Button
         {
@@ -144,6 +152,22 @@ public sealed class TopBar : Border
                 MapImageChanged?.Invoke(path, true);
             }
         };
+        neighbourCountInput = new NeighbourCountInput(nearestNeighboursCount);
+        neighbourCountInput.CountChanged += count => NeighbourCountChanged?.Invoke(count);
+        var neighbourLabel = new TextBlock
+        {
+            Text = "Arrows to nearest neighbours",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var neighbourControl = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
+            ColumnSpacing = 8,
+            Children = { neighbourLabel, neighbourCountInput }
+        };
+        Grid.SetColumn(neighbourCountInput, 1);
+        ToolTip.SetTip(neighbourControl, "How many arrows point from the selected sample to its most similar samples.");
         var mapImageControl = new StackPanel
         {
             Spacing = 6,
@@ -183,6 +207,7 @@ public sealed class TopBar : Border
                         playSamplesOnClick,
                         showSampleNames,
                         colorByCategory,
+                        neighbourControl,
                         volumeControl,
                         themeControl,
                         mapImageControl,
@@ -354,10 +379,9 @@ public sealed class TopBar : Border
         Grid.SetColumn(addGroupButton, 1);
         favoritesButton.Click += (_, _) => favoritesPopup.IsOpen = !favoritesPopup.IsOpen;
 
+        // Die Breite begrenzt die Spalte (MaxWidth 560), das Suchfeld füllt sie aus
         var searchArea = new Grid
         {
-            MaxWidth = 560,
-            HorizontalAlignment = HorizontalAlignment.Left,
             ColumnDefinitions = new ColumnDefinitions("*, Auto"),
             ColumnSpacing = 8,
             Children =
@@ -401,16 +425,18 @@ public sealed class TopBar : Border
                         Height = 38
                     }
                 },
-                new TextBlock
-                {
-                    Text = "SimpleSampleSeaKing",
-                    FontFamily = ThemeResources.DisplayFont,
-                    FontSize = 14,
-                    Foreground = ThemeResources.SecondaryText,
-                    VerticalAlignment = VerticalAlignment.Center
-                }
             }
         };
+        wordmarkText = new TextBlock
+        {
+            Text = "SimpleSampleSeaKing",
+            FontFamily = ThemeResources.DisplayFont,
+            FontSize = 14,
+            Foreground = ThemeResources.SecondaryText,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        wordmark.Children.Add(wordmarkText);
+        SizeChanged += (_, args) => wordmarkText.IsVisible = args.NewSize.Width >= WordmarkTextMinWidth;
 
         Background = ThemeResources.Surface;
         BorderBrush = ThemeResources.Border;
@@ -418,7 +444,16 @@ public sealed class TopBar : Border
         Child = new Grid
         {
             Margin = new Thickness(14, 10),
-            ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto, Auto, Auto, Auto"),
+            // Logo | Suche (höchstens 560 breit) | Suchstatus im restlichen Platz | Knöpfe
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(1, GridUnitType.Star) { MinWidth = 180, MaxWidth = 560 },
+                new ColumnDefinition(1, GridUnitType.Star),
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Auto)
+            },
             ColumnSpacing = 10,
             Children =
             {
@@ -546,20 +581,24 @@ public sealed class TopBar : Border
         foreach (var group in groups.OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase))
         {
             var sampleCount = group.Value?.Count ?? 0;
+            // Name links, Anzahl rechtsbündig mit Abstand; ohne Stretch klebte die Zahl direkt am Namen
             var groupCardContent = new Grid
             {
                 ColumnDefinitions = new ColumnDefinitions("*, Auto"),
+                ColumnSpacing = 12,
                 Children =
                 {
                     new TextBlock
                     {
                         Text = $"{(group.Key == activeFavoriteGroup ? "✓ " : string.Empty)}{group.Key}",
                         FontWeight = Avalonia.Media.FontWeight.SemiBold,
+                        TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
                         VerticalAlignment = VerticalAlignment.Center
                     },
                     new TextBlock
                     {
                         Text = $"{sampleCount} {(sampleCount == 1 ? "sample" : "samples")}",
+                        FontSize = 12,
                         Foreground = ThemeResources.SecondaryText,
                         VerticalAlignment = VerticalAlignment.Center
                     }
@@ -569,12 +608,15 @@ public sealed class TopBar : Border
             var groupButton = new Button
             {
                 Content = groupCardContent,
-                HorizontalAlignment = HorizontalAlignment.Stretch
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
             groupButton.Click += (_, _) => FavoriteGroupFilterRequested?.Invoke(group.Key);
             groupList.Children.Add(groupButton);
         }
     }
+
+    public void SetNearestNeighboursCount(uint count) => neighbourCountInput.SetCount(count);
 
     public void SetActiveFavoriteGroup(string? groupName)
     {

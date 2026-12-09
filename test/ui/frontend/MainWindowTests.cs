@@ -166,44 +166,44 @@ public sealed class MainWindowTests
     public Task NearestNeighbourCountAcceptsWholeNumbersAndHasSpinnerButtons() =>
         AvaloniaTestSession.Dispatch(() =>
         {
-            var sidebar = new LeftSidebar(new VisualisationWeights(), 5);
+            var sidebar = new NeighbourCountInput(5);
             var input = Assert.Single(sidebar.GetLogicalDescendants().OfType<NumericUpDown>());
 
             Assert.False(input.IsReadOnly);
             Assert.True(input.ShowButtonSpinner);
             Assert.True(input.AllowSpin);
             Assert.Equal(1m, input.Increment);
-            Assert.Equal(5u, sidebar.NearestNeighboursCount);
+            Assert.Equal(5u, sidebar.Count);
 
             input.Text = "42";
-            Assert.Equal(42u, sidebar.NearestNeighboursCount);
+            Assert.Equal(42u, sidebar.Count);
             input.Value = 42;
             input.Text = "";
-            Assert.Equal(42u, sidebar.NearestNeighboursCount);
+            Assert.Equal(42u, sidebar.Count);
 
-            sidebar.SetNearestNeighboursCount(120);
-            Assert.Equal(120u, sidebar.NearestNeighboursCount);
+            sidebar.SetCount(120);
+            Assert.Equal(120u, sidebar.Count);
         });
 
     [Fact]
     public Task ChangingNeighbourCountTakesEffectWithoutUpdateButton() =>
         AvaloniaTestSession.Dispatch(() =>
         {
-            var sidebar = new LeftSidebar(new VisualisationWeights(), 5);
+            var sidebar = new NeighbourCountInput(5);
             var input = Assert.Single(sidebar.GetLogicalDescendants().OfType<NumericUpDown>());
             var changes = new List<uint>();
-            sidebar.NeighbourCountChanged += changes.Add;
+            sidebar.CountChanged += changes.Add;
 
             input.Value = 7;
             // Setzen von außen (gespeicherter Zustand, Restore defaults) meldet keine Änderung
-            sidebar.SetNearestNeighboursCount(3);
+            sidebar.SetCount(3);
 
             Assert.Equal([7u], changes);
-            Assert.Equal(3u, sidebar.NearestNeighboursCount);
+            Assert.Equal(3u, sidebar.Count);
         });
 
     [Fact]
-    public Task ResetWeightsRestoresEveryFeatureAndKeepsNeighbourCount() =>
+    public Task ResetWeightsRestoresEveryFeature() =>
         AvaloniaTestSession.Dispatch(() =>
         {
             var weights = new VisualisationWeights(new Dictionary<string, double>
@@ -211,7 +211,7 @@ public sealed class MainWindowTests
                 ["ShortTimeFourierTransform"] = 0.25,
                 ["Saved custom feature"] = 3.0
             });
-            var sidebar = new LeftSidebar(weights, 12);
+            var sidebar = new LeftSidebar(weights);
             var reset = Assert.Single(sidebar.GetLogicalDescendants().OfType<Button>(),
                 button => Equals(button.Content, "Reset weights"));
             var changes = new List<VisualisationWeights>();
@@ -223,14 +223,13 @@ public sealed class MainWindowTests
             Assert.All(currentWeights.Values, weight => Assert.Equal(1.0, weight));
             Assert.Equal(1.0, currentWeights["Saved custom feature"]);
             Assert.All(Assert.Single(changes).FeatureWeights.Values, weight => Assert.Equal(1.0, weight));
-            Assert.Equal(12u, sidebar.NearestNeighboursCount);
         });
 
     [Fact]
     public Task UpdateButtonStaysVisibleWhenFeatureWeightsNeedScrolling() =>
         AvaloniaTestSession.Dispatch(() =>
         {
-            var sidebar = new LeftSidebar(new VisualisationWeights(), 5);
+            var sidebar = new LeftSidebar(new VisualisationWeights());
             var window = new Window { Width = 180, Height = 240, Content = sidebar };
             window.Show();
             try
@@ -266,7 +265,10 @@ public sealed class MainWindowTests
                 var layout = Assert.IsType<Grid>(dock.Children[1]);
                 var sidebar = Assert.IsType<LeftSidebar>(layout.Children[0]);
                 var sidebarControls = sidebar.GetLogicalDescendants().ToArray();
-                var input = Assert.Single(sidebarControls.OfType<NumericUpDown>());
+                // Die Nachbaranzahl steht jetzt in den Einstellungen der TopBar
+                var topBar = Assert.IsType<TopBar>(dock.Children[0]);
+                var input = Assert.Single(topBar.GetLogicalDescendants().OfType<NumericUpDown>());
+                Assert.Empty(sidebarControls.OfType<NumericUpDown>());
                 input.Text = "42";
                 var features = sidebarControls.OfType<FeatureControl>().ToArray();
                 Assert.Equal(FeatureTemplate.AnalysisQueue.Length, features.Length);

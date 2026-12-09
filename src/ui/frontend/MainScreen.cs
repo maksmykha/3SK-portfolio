@@ -51,7 +51,7 @@ public sealed class MainScreen : UserControl
     public event Action<FileIdentifier, bool>? NeighbourPlaybackRequested;
     public event Action<uint>? NeighbourCountChanged;
 
-    public uint NearestNeighboursCount => leftSidebar.NearestNeighboursCount;
+    public uint NearestNeighboursCount => topBar.NearestNeighboursCount;
 
     public double? MaxSampleLengthSeconds => leftSidebar.MaxSampleLengthSeconds;
 
@@ -63,19 +63,18 @@ public sealed class MainScreen : UserControl
     public MainScreen(UIState initialState)
     {
         mainGrid = CreateMainGrid(initialState);
-        leftSidebar = new LeftSidebar(initialState.VisualisationWeights, initialState.NearestNeighboursCount,
-            initialState.MaxSampleLengthSeconds);
+        leftSidebar = new LeftSidebar(initialState.VisualisationWeights, initialState.MaxSampleLengthSeconds);
         centerArea = new CenterArea2DPlot(initialState.NearestNeighboursCount);
         rightSidebar = new RightSidebar();
-        topBar = new TopBar(initialState.FavoriteGroups);
+        topBar = new TopBar(initialState.FavoriteGroups, initialState.NearestNeighboursCount);
         ApplyPreferences(initialState);
         rightSidebar.SetFavoriteGroups(initialState.FavoriteGroups);
 
         leftSidebar.SampleRootChanged += path => SampleRootChanged?.Invoke(path);
-        leftSidebar.PlotUpdateRequested += (weights, count) => PlotUpdateRequested?.Invoke(weights, count);
+        leftSidebar.PlotUpdateRequested += weights => PlotUpdateRequested?.Invoke(weights, topBar.NearestNeighboursCount);
         leftSidebar.WeightsChanged += weights => WeightsChanged?.Invoke(weights);
         // Die Pfeile werden sofort mit der neuen Anzahl gezeichnet, aus den schon vorhandenen Nachbarlisten
-        leftSidebar.NeighbourCountChanged += count =>
+        topBar.NeighbourCountChanged += count =>
         {
             centerArea.SetNeighbourCount(count);
             NeighbourCountChanged?.Invoke(count);
@@ -181,9 +180,8 @@ public sealed class MainScreen : UserControl
 
     public void ApplyState(UIState updatedState)
     {
-        leftSidebar.ApplyState(updatedState.VisualisationWeights, updatedState.NearestNeighboursCount,
-            updatedState.MaxSampleLengthSeconds);
-        centerArea.SetNeighbourCount(updatedState.NearestNeighboursCount);
+        leftSidebar.ApplyState(updatedState.VisualisationWeights, updatedState.MaxSampleLengthSeconds);
+        SetNearestNeighboursCount(updatedState.NearestNeighboursCount);
         ApplyPreferences(updatedState);
         topBar.SetFavoriteGroups(updatedState.FavoriteGroups);
         rightSidebar.SetFavoriteGroups(updatedState.FavoriteGroups);
@@ -216,7 +214,7 @@ public sealed class MainScreen : UserControl
 
     public void SetNearestNeighboursCount(uint count)
     {
-        leftSidebar.SetNearestNeighboursCount(count);
+        topBar.SetNearestNeighboursCount(count);
         centerArea.SetNeighbourCount(count);
     }
 
