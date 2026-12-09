@@ -129,18 +129,21 @@ public class DiscreteWaveletTransformTests
     [Fact]
     public void RejectsResultDimensionsOutsideSupportedRange()
     {
-        var tooManyCells = new DiscreteWaveletTransform.Parameter
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
         {
-            SegmentResolution = 33,
-            AveragedSegmentsCount = 1
-        };
+            var tooManyCells = new DiscreteWaveletTransform.Parameter
+            {
+                SegmentResolution = 33,
+                AveragedSegmentsCount = 1
+            };
+        });
+
         var tooLargeForArray = new DiscreteWaveletTransform.Parameter
         {
             SegmentResolution = 1,
             AveragedSegmentsCount = uint.MaxValue
         };
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => tooManyCells.GetResultDimension());
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             DiscreteWaveletTransform.Analyze(CreateInput([], 160), tooLargeForArray));
     }
