@@ -41,18 +41,18 @@ public class DiscreteWaveletTransform : IAudioFeature
         var resultValues = new double[(int)resultDimension];
         ulong snippetsPerGroup = snippetCount / dwtParameter.AveragedSegmentsCount;
         ulong groupsWithExtraSnippet = snippetCount % dwtParameter.AveragedSegmentsCount;
-        ulong nextSnippetIndex = 0;
 
-        for(int groupIndex = 0; groupIndex < averagedSegmentsCount; groupIndex++)
+        Parallel.For(0, averagedSegmentsCount, groupIndex =>
         {
             ulong snippetsInGroup = snippetsPerGroup + ((ulong)groupIndex < groupsWithExtraSnippet ? 1UL : 0UL);
             if(snippetsInGroup == 0)
             {
-                continue;
+                return;
             }
 
             var groupCells = resultValues.AsSpan(groupIndex * cellsPerSnippet, cellsPerSnippet);
-            ulong firstSnippetIndex = nextSnippetIndex;
+            ulong firstSnippetIndex = (ulong)groupIndex * snippetsPerGroup +
+                Math.Min((ulong)groupIndex, groupsWithExtraSnippet);
             ulong endSnippetIndex = firstSnippetIndex + snippetsInGroup;
 
             for(ulong snippetIndex = firstSnippetIndex; snippetIndex < endSnippetIndex; snippetIndex++)
@@ -69,9 +69,7 @@ public class DiscreteWaveletTransform : IAudioFeature
             {
                 groupCells[cellIndex] /= snippetsInGroup;
             }
-
-            nextSnippetIndex = endSnippetIndex;
-        }
+        });
 
         return new FeatureResult()
         {

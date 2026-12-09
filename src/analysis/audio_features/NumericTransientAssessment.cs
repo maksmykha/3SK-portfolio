@@ -29,7 +29,7 @@ public class NumericTransientAssessment : IAudioFeature
         if(fittedCoefficientCount > 0)
         {
             var designMatrix = DenseMatrix.Create(amplitudeProfile.Length, fittedCoefficientCount, 0);
-            for(int pointIndex = 0; pointIndex < amplitudeProfile.Length; pointIndex++)
+            Parallel.For(0, amplitudeProfile.Length, pointIndex =>
             {
                 double x = amplitudeProfile.Length == 1
                     ? 0
@@ -40,7 +40,7 @@ public class NumericTransientAssessment : IAudioFeature
                     designMatrix[pointIndex, coefficientIndex] =
                         designMatrix[pointIndex, coefficientIndex - 1] * x;
                 }
-            }
+            });
 
             var coefficients = designMatrix.QR().Solve(DenseVector.OfArray(amplitudeProfile));
             Array.Copy(coefficients.ToArray(), resultValues, fittedCoefficientCount);

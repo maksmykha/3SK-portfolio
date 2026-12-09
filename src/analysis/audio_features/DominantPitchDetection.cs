@@ -40,23 +40,35 @@ public class DominantPitchDetection : IAudioFeature
             Fourier.Forward(frequencies, FourierOptions.AsymmetricScaling);
 
             int highestPositiveHarmonic = rawData.Length / 2;
-            for(int harmonic = 1; harmonic <= highestPositiveHarmonic; harmonic++)
-            {
-                bool isNyquist = rawData.Length % 2 == 0 && harmonic == highestPositiveHarmonic;
-                if(isNyquist)
+            Parallel.For(
+                1,
+                highestPositiveHarmonic + 1,
+                () => new List<(double Magnitude, double FrequencyHz)>(),
+                (harmonic, _, localCandidates) =>
                 {
-                    continue;
-                }
+                    bool isNyquist = rawData.Length % 2 == 0 && harmonic == highestPositiveHarmonic;
+                    if(isNyquist)
+                    {
+                        return localCandidates;
+                    }
 
-                double magnitude = frequencies[harmonic].Magnitude;
-                if(!(magnitude > 0))
+                    double magnitude = frequencies[harmonic].Magnitude;
+                    if(!(magnitude > 0))
+                    {
+                        return localCandidates;
+                    }
+
+                    double frequencyHz = harmonic * (double)audioMetadata.SampleRate / rawData.Length;
+                    localCandidates.Add((magnitude, frequencyHz));
+                    return localCandidates;
+                },
+                localCandidates =>
                 {
-                    continue;
-                }
-
-                double frequencyHz = harmonic * (double)audioMetadata.SampleRate / rawData.Length;
-                candidates.Add((magnitude, frequencyHz));
-            }
+                    lock(candidates)
+                    {
+                        candidates.AddRange(localCandidates);
+                    }
+                });
 
             candidates.Sort((left, right) =>
             {

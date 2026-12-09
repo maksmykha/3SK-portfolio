@@ -38,13 +38,13 @@ public class ShortTimeFourierTransform : IAudioFeature
         var resultValues = new double[(int)resultDimension];
         int segmentLengthBase = rawData.Length / temporalResolution;
         int remainder = rawData.Length % temporalResolution;
-        int segmentStart = 0;
 
-        for(int timeSegmentIdx = 0; timeSegmentIdx < temporalResolution; timeSegmentIdx++)
+        Parallel.For(0, temporalResolution, timeSegmentIdx =>
         {
             int segmentLength = segmentLengthBase + (timeSegmentIdx < remainder ? 1 : 0);
             if(segmentLength > 0)
             {
+                int segmentStart = timeSegmentIdx * segmentLengthBase + Math.Min(timeSegmentIdx, remainder);
                 var frequencies = new Complex[segmentLength];
                 for(int sampleIdx = 0; sampleIdx < segmentLength; sampleIdx++)
                 {
@@ -60,9 +60,7 @@ public class ShortTimeFourierTransform : IAudioFeature
                     bins[binIdx] /= MelScaleHandler.HzSizeOfMelBin((uint)binIdx, myParameter.FrequencyResolution);
                 }
             }
-
-            segmentStart += segmentLength;
-        }
+        });
 
         return new FeatureResult()
         {

@@ -26,16 +26,16 @@ public class AmplitudeProfileDiscretization : IAudioFeature
         int samplesPerSegment = rawData.Length / temporalResolution;
         int segmentsWithExtraSample = rawData.Length % temporalResolution;
         var resultValues = new double[temporalResolution];
-        int sampleOffset = 0;
 
-        for(int segmentIndex = 0; segmentIndex < temporalResolution; segmentIndex++)
+        Parallel.For(0, temporalResolution, segmentIndex =>
         {
             int sampleCount = samplesPerSegment + (segmentIndex < segmentsWithExtraSample ? 1 : 0);
             if(sampleCount == 0)
             {
-                continue;
+                return;
             }
 
+            int sampleOffset = segmentIndex * samplesPerSegment + Math.Min(segmentIndex, segmentsWithExtraSample);
             double absoluteValueSum = 0;
             for(int sampleIndex = sampleOffset; sampleIndex < sampleOffset + sampleCount; sampleIndex++)
             {
@@ -43,8 +43,7 @@ public class AmplitudeProfileDiscretization : IAudioFeature
             }
 
             resultValues[segmentIndex] = absoluteValueSum / sampleCount;
-            sampleOffset += sampleCount;
-        }
+        });
 
         return new FeatureResult()
         {
