@@ -8,8 +8,9 @@ using Avalonia;
 namespace _3SK.UI;
 public class LeftSidebar : Sidebar
 {
-    private readonly PathInputField pathInput;
     private readonly StackPanel featureList;
+    // Sample-Ordner oben links: Ordnername, Kopieren und Browse
+    private readonly PathInputField pathInput;
     private readonly NeighbourCountInput neighbourCountInput;
 
     // Stufen des Längen-Sliders in Sekunden. Feste Stufen statt stufenlos, weil Samples von Bruchteilen
@@ -39,7 +40,6 @@ public class LeftSidebar : Sidebar
     {
         neighbourCountInput = new NeighbourCountInput(nearestNeighboursCount);
         neighbourCountInput.CountChanged += count => NeighbourCountChanged?.Invoke(count);
-        // In der schmalen Seitenleiste nur der Ordnername, der volle Pfad steht im Tooltip und lässt sich kopieren
         pathInput = new PathInputField(path => SampleRootChanged?.Invoke(path), compact: true);
         featureList = new StackPanel { Spacing = 10 };
 
@@ -155,7 +155,6 @@ public class LeftSidebar : Sidebar
         Margin = new Thickness(0, -4, 0, 4)
     };
 
-    public void SetSampleRoot(string path) => pathInput.SetPath(path);
 
     public void ApplyState(VisualisationWeights weights, uint nearestNeighboursCount, double? maxSampleLengthSeconds = null)
     {
@@ -165,6 +164,8 @@ public class LeftSidebar : Sidebar
     }
 
     public void SetNearestNeighboursCount(uint count) => neighbourCountInput.SetCount(count);
+
+    public void SetSampleRoot(string path) => pathInput.SetPath(path);
 
     // Gespeicherte Werte zwischen zwei Stufen landen auf der nächstgrößeren, damit kein Sample verschwindet,
     // das vorher sichtbar war

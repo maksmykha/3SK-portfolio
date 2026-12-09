@@ -63,9 +63,11 @@ public sealed class RightSidebarPlaybackTests
             var content = Assert.IsType<StackPanel>(
                 Assert.IsType<ScrollViewer>(sidebar.Child).Content);
             var metadataPanel = Assert.IsType<StackPanel>(content.Children[7]);
-            var metadataPath = Assert.IsType<TextBox>(metadataPanel.Children[1]);
-            Assert.True(metadataPath.IsReadOnly);
+            var pathRow = Assert.IsType<Grid>(metadataPanel.Children[1]);
+            var metadataPath = Assert.IsType<TextBlock>(pathRow.Children[0]);
+            var copyPath = Assert.IsType<Button>(pathRow.Children[1]);
             Assert.Equal(string.Empty, metadataPath.Text);
+            Assert.False(copyPath.IsEnabled);
             Assert.Equal("Loading metadata...", Assert.IsType<TextBlock>(metadataPanel.Children[6]).Text);
 
             sidebar.SetSampleMetadata(new SampleMetadata(
@@ -73,7 +75,12 @@ public sealed class RightSidebarPlaybackTests
                 2048,
                 new DateTime(2026, 12, 7, 8, 0, 0, DateTimeKind.Utc)));
 
+            // Ohne bekannten Sample-Ordner der volle Pfad, mit Ordner nur der Teil darunter
             Assert.Equal(@"C:\samples\kick.wav", metadataPath.Text);
+            Assert.True(copyPath.IsEnabled);
+            Assert.Equal(@"C:\samples\kick.wav", ToolTip.GetTip(metadataPath));
+            sidebar.SetSampleRoot(@"C:\samples");
+            Assert.Equal("kick.wav", metadataPath.Text);
             Assert.Equal($"{2048:N0} bytes", Assert.IsType<TextBlock>(metadataPanel.Children[3]).Text);
             Assert.Equal(
                 new DateTime(2026, 12, 7, 8, 0, 0, DateTimeKind.Utc).ToLocalTime().ToString("g"),

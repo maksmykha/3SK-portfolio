@@ -114,7 +114,7 @@ public sealed class MainScreen : UserControl
         patternPanel.PatternChanged += pattern => PatternChanged?.Invoke(pattern);
         patternPanel.PlayRequested += play => PatternPlayRequested?.Invoke(play);
         patternPanel.ExportRequested += (path, fadeOut) => PatternExportRequested?.Invoke(path, fadeOut);
-        leftSidebar.SetSampleRoot(string.Empty);
+        SetSampleRoot(string.Empty);
         UpdateGridChildren();
 
         // Als letztes Kind, damit es über allem liegt und die Positionen der übrigen Kinder gleich bleiben
@@ -134,7 +134,11 @@ public sealed class MainScreen : UserControl
         DockPanel.SetDock(topBar, Dock.Top);
     }
 
-    public void SetSampleRoot(string path) => leftSidebar.SetSampleRoot(path);
+    public void SetSampleRoot(string path)
+    {
+        leftSidebar.SetSampleRoot(path);
+        rightSidebar.SetSampleRoot(path);
+    }
 
     // Zeigt die Ladeanzeige und sperrt die Bedienung. total = 0: Gesamtzahl unbekannt, der Balken läuft durch.
     public void ShowLoading(string message, int completed = 0, int total = 0)

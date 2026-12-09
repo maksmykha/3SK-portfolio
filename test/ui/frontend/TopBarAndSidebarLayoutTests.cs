@@ -76,24 +76,71 @@ public sealed class TopBarAndSidebarLayoutTests
             Assert.Equal(3u, sidebar.NearestNeighboursCount);
         });
 
+    // Der Sample-Ordner steht oben links mit Ordnername und Browse (ohne Kopieren), nicht in den Einstellungen
     [Fact]
-    public Task SidebarShowsOnlyTheFolderNameWithCopyButton() =>
+    public Task SampleRootIsChosenAtTheTopOfTheLeftSidebar() =>
         AvaloniaTestSession.Dispatch(() =>
         {
-            var sidebar = new LeftSidebar(new VisualisationWeights());
+            var screen = new MainScreen(new UIState());
+            var sidebar = Assert.Single(screen.GetLogicalDescendants().OfType<LeftSidebar>());
+            var topBar = Assert.Single(screen.GetLogicalDescendants().OfType<TopBar>());
+            var settings = Assert.IsType<Popup>(Assert.IsType<Grid>(topBar.Child).Children[1]);
+            Assert.Empty(settings.GetLogicalDescendants().OfType<PathInputField>());
+            var folderInput = Assert.Single(sidebar.GetLogicalDescendants().OfType<PathInputField>());
             var path = Path.Combine(Path.GetTempPath(), "Samples", "Drums", "Kicks");
-            var copy = Assert.Single(sidebar.GetLogicalDescendants().OfType<Button>(),
+            Assert.DoesNotContain(folderInput.GetLogicalDescendants().OfType<Button>(),
                 button => Equals(button.Content, "Copy"));
-            Assert.False(copy.IsEnabled);
 
-            sidebar.SetSampleRoot(path);
+            screen.SetSampleRoot(path);
 
-            var texts = sidebar.GetLogicalDescendants().OfType<TextBlock>().ToArray();
+            var texts = folderInput.GetLogicalDescendants().OfType<TextBlock>().ToArray();
             var folderName = Assert.Single(texts, text => text.Text == "Kicks");
             Assert.Equal(path, ToolTip.GetTip(folderName));
             Assert.DoesNotContain(texts, text => text.Text == path);
-            Assert.True(copy.IsEnabled);
-            Assert.Single(sidebar.GetLogicalDescendants().OfType<Button>(), button => Equals(button.Content, "Browse"));
+            Assert.Single(folderInput.GetLogicalDescendants().OfType<Button>(), button => Equals(button.Content, "Browse"));
+            // Ganz oben in der Seitenleiste, vor den Wichtungen
+            var titles = sidebar.GetLogicalDescendants().OfType<TextBlock>().Select(text => text.Text).ToList();
+            Assert.True(titles.IndexOf("Sample folder") < titles.IndexOf("Feature weights"));
+        });
+
+    [Fact]
+    public void PathIsShownRelativeToTheSampleFolder()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "Drumkits");
+        var file = Path.Combine(root, "TECHNO DRUM KIT", "Kicks", "kick 01.wav");
+
+        Assert.Equal(Path.Combine("TECHNO DRUM KIT", "Kicks", "kick 01.wav"), RightSidebar.DisplayPath(file, root));
+        Assert.Equal(file, RightSidebar.DisplayPath(file, null));
+        // Liegt die Datei außerhalb des Sample-Ordners, bleibt der volle Pfad
+        var outside = Path.Combine(Path.GetTempPath(), "Elsewhere", "snare.wav");
+        Assert.Equal(outside, RightSidebar.DisplayPath(outside, root));
+    }
+
+    // Rechts beim ausgewählten Sample steht der Ordner, in dem es liegt
+    [Fact]
+    public Task SelectedSampleShowsItsFolder() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var sidebar = new RightSidebar();
+            var folder = Path.Combine(Path.GetTempPath(), "Samples", "Snares");
+            TextBlock FolderName() => Assert.Single(sidebar.GetLogicalDescendants().OfType<TextBlock>(),
+                text => text.Text == "Snares");
+            var open = Assert.Single(sidebar.GetLogicalDescendants().OfType<Button>(),
+                button => Equals(button.Content, "Open"));
+            var row = Assert.IsType<Grid>(open.Parent);
+            Assert.Contains(row.Children.OfType<Button>(), button => Equals(button.Content, "Copy"));
+            Assert.False(row.IsVisible);
+
+            sidebar.SetSelectedSample(new global::_3SK.DATA_CONTROL.FileIdentifier
+            {
+                FullPath = Path.Combine(folder, "snare.wav")
+            });
+
+            Assert.True(row.IsVisible);
+            Assert.Equal(folder, ToolTip.GetTip(FolderName()));
+
+            sidebar.SetSelectedSample(null);
+            Assert.False(row.IsVisible);
         });
 
     // Auch mit abschließendem Trenner ist der kurze Name der letzte Ordner

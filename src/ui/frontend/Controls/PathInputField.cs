@@ -1,22 +1,16 @@
-using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia;
 using Avalonia.Platform.Storage;
-using Avalonia.Threading;
 
 namespace _3SK.UI;
 public class PathInputField : UserControl
 {
     private readonly TextBox pathTextBox;
     private readonly Action<string>? pathChanged;
-    // compact: nur der Ordnername statt des ganzen Pfads, dazu ein Kopieren-Knopf (für die schmale Seitenleiste)
+    // compact: nur der Ordnername statt des ganzen Pfads (für die schmale Seitenleiste), der volle Pfad im Tooltip
     private readonly TextBlock? folderName;
-    private readonly Button? copyButton;
-    private string currentPath = string.Empty;
-    private int copyFeedbackGeneration;
 
     public PathInputField(Action<string>? pathChanged = null, bool compact = false)
     {
@@ -68,18 +62,13 @@ public class PathInputField : UserControl
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            copyButton = new Button { Content = "Copy", IsEnabled = false };
-            ToolTip.SetTip(copyButton, "Copy the full folder path");
-            AutomationProperties.SetName(copyButton, "Copy folder path");
-            copyButton.Click += async (_, _) => await CopyPathAsync();
             var compactLayout = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("*, Auto, Auto"),
+                ColumnDefinitions = new ColumnDefinitions("*, Auto"),
                 ColumnSpacing = 6,
-                Children = { folderName, copyButton, browseButton }
+                Children = { folderName, browseButton }
             };
-            Grid.SetColumn(copyButton, 1);
-            Grid.SetColumn(browseButton, 2);
+            Grid.SetColumn(browseButton, 1);
             SetPath(string.Empty);
             Content = compactLayout;
             return;
@@ -101,9 +90,8 @@ public class PathInputField : UserControl
 
     public void SetPath(string path)
     {
-        currentPath = path;
         pathTextBox.Text = path;
-        if (folderName is null || copyButton is null)
+        if (folderName is null)
         {
             return;
         }
@@ -112,7 +100,6 @@ public class PathInputField : UserControl
         folderName.Text = hasPath ? ShortName(path) : "No folder chosen";
         folderName.Foreground = hasPath ? ThemeResources.PrimaryText : ThemeResources.SecondaryText;
         ToolTip.SetTip(folderName, hasPath ? path : null);
-        copyButton.IsEnabled = hasPath;
     }
 
     // Letzter Ordner des Pfads, bei einem Laufwerk wie "D:\" der Pfad selbst
@@ -121,28 +108,6 @@ public class PathInputField : UserControl
         var trimmed = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var name = Path.GetFileName(trimmed);
         return string.IsNullOrEmpty(name) ? path : name;
-    }
-
-    private async Task CopyPathAsync()
-    {
-        if (copyButton is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard
-            || string.IsNullOrWhiteSpace(currentPath))
-        {
-            return;
-        }
-
-        await clipboard.SetTextAsync(currentPath);
-        // Kurze Rückmeldung auf dem Knopf, danach wieder "Copy"
-        var generation = ++copyFeedbackGeneration;
-        copyButton.Content = "Copied";
-        await Task.Delay(TimeSpan.FromSeconds(1.5));
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (generation == copyFeedbackGeneration)
-            {
-                copyButton.Content = "Copy";
-            }
-        });
     }
 
     private void CommitPath()

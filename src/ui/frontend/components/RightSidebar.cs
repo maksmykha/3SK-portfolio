@@ -17,13 +17,22 @@ public class RightSidebar : Sidebar
     private readonly WaveformView waveformView;
     private readonly TextBlock waveformStatus;
     private readonly TextBlock waveformLength;
-    private readonly TextBox metadataPath;
+    // Pfad relativ zum Sample-Ordner, einzeilig; der volle Pfad steht im Tooltip und wird kopiert
+    private readonly TextBlock metadataPath;
+    private readonly Button copyPathButton;
+    private string? metadataFullPath;
+    private string? sampleRoot;
     private readonly TextBlock metadataSize;
     private readonly TextBlock metadataModified;
     private readonly TextBlock metadataStatus;
     private readonly ComboBox favoriteGroupSelector;
     private readonly Button addFavoriteButton;
     private readonly TextBlock favoriteStatus;
+    // Ordner des ausgewählten Samples: Name, Kopieren und im Datei-Explorer öffnen
+    private readonly Grid sampleFolderRow;
+    private readonly TextBlock sampleFolderName;
+    private readonly Button copyFolderButton;
+    private string? sampleFolder;
     private IStorageFile? selectedSampleFile;
     private long sampleFileGeneration;
 
@@ -83,10 +92,50 @@ public class RightSidebar : Sidebar
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             IsVisible = false
         };
+        sampleFolderName = new TextBlock
+        {
+            FontSize = 12,
+            Foreground = ThemeResources.SecondaryText,
+            TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        copyFolderButton = new Button { Content = "Copy", Padding = new Thickness(8, 2), FontSize = 12 };
+        ToolTip.SetTip(copyFolderButton, "Copy the folder path");
+        Avalonia.Automation.AutomationProperties.SetName(copyFolderButton, "Copy sample folder path");
+        copyFolderButton.Click += async (_, _) => await CopySampleFolderAsync();
+        var openFolderButton = new Button { Content = "Open", Padding = new Thickness(8, 2), FontSize = 12 };
+        ToolTip.SetTip(openFolderButton, "Show the folder in the file manager");
+        Avalonia.Automation.AutomationProperties.SetName(openFolderButton, "Open sample folder");
+        openFolderButton.Click += async (_, _) =>
+        {
+            if (sampleFolder is not null && Directory.Exists(sampleFolder)
+                && TopLevel.GetTopLevel(this)?.Launcher is { } launcher)
+            {
+                await launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(sampleFolder));
+            }
+        };
+        sampleFolderRow = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto, Auto"),
+            ColumnSpacing = 6,
+            IsVisible = false,
+            Children =
+            {
+                new TextBlock { Text = "Folder", FontSize = 12, VerticalAlignment = VerticalAlignment.Center },
+                sampleFolderName,
+                copyFolderButton,
+                openFolderButton
+            }
+        };
+        for (var column = 1; column < sampleFolderRow.Children.Count; column++)
+        {
+            Grid.SetColumn(sampleFolderRow.Children[column], column);
+        }
+
         var selectionPanel = new StackPanel
         {
             Spacing = 4,
-            Children = { sampleDragSource, dragStatus }
+            Children = { sampleDragSource, dragStatus, sampleFolderRow }
         };
 
         var playbackGlyph = new TextBlock
@@ -142,20 +191,30 @@ public class RightSidebar : Sidebar
             Foreground = ThemeResources.SecondaryText,
             HorizontalAlignment = HorizontalAlignment.Center
         };
-        metadataPath = new TextBox
+        // Zu lange Pfade werden vorne gekürzt, damit der Dateiname sichtbar bleibt
+        metadataPath = new TextBlock
         {
-            Classes = { ThemeResources.PlainClass },
-            IsReadOnly = true,
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            AcceptsReturn = true,
-            MinHeight = 44,
-            MaxHeight = 80,
-            Background = Avalonia.Media.Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(0),
-            CaretBrush = Avalonia.Media.Brushes.Transparent
+            TextTrimming = Avalonia.Media.TextTrimming.LeadingCharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
         };
-        ToolTip.SetTip(metadataPath, "Select the path and copy it with Ctrl+C.");
+        copyPathButton = new Button { Content = "Copy", Padding = new Thickness(8, 2), FontSize = 12, IsEnabled = false };
+        ToolTip.SetTip(copyPathButton, "Copy the full path");
+        Avalonia.Automation.AutomationProperties.SetName(copyPathButton, "Copy full sample path");
+        copyPathButton.Click += async (_, _) =>
+        {
+            if (metadataFullPath is { } path && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            {
+                await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(clipboard, path);
+                copyPathButton.Content = "Copied";
+            }
+        };
+        var pathRow = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
+            ColumnSpacing = 6,
+            Children = { metadataPath, copyPathButton }
+        };
+        Grid.SetColumn(copyPathButton, 1);
         metadataSize = new TextBlock();
         metadataModified = new TextBlock();
         metadataStatus = new TextBlock
@@ -170,7 +229,7 @@ public class RightSidebar : Sidebar
             Children =
             {
                 FieldLabel("Path"),
-                metadataPath,
+                pathRow,
                 FieldLabel("File size"),
                 metadataSize,
                 FieldLabel("Last modified"),
@@ -270,9 +329,15 @@ public class RightSidebar : Sidebar
         playbackButton.IsChecked = false;
         favoriteCandidate = sample;
         UpdateFavoriteButton();
+        // Der Ordner, in dem das Sample liegt; der volle Pfad steht im Tooltip
+        sampleFolder = sample is null ? null : Path.GetDirectoryName(sample.FullPath);
+        sampleFolderRow.IsVisible = sampleFolder is not null;
+        sampleFolderName.Text = sampleFolder is null ? string.Empty : PathInputField.ShortName(sampleFolder);
+        ToolTip.SetTip(sampleFolderName, sampleFolder);
+        copyFolderButton.Content = "Copy";
         favoriteStatus.Text = string.Empty;
         playbackStatus.Text = string.Empty;
-        metadataPath.Text = string.Empty;
+        ShowMetadataPath(null);
         metadataSize.Text = string.Empty;
         metadataModified.Text = string.Empty;
         metadataStatus.Text = sample is null
@@ -367,7 +432,7 @@ public class RightSidebar : Sidebar
 
     public void SetSampleMetadata(SampleMetadata? metadata, string? errorMessage = null)
     {
-        metadataPath.Text = metadata?.FullPath ?? string.Empty;
+        ShowMetadataPath(metadata?.FullPath);
         metadataSize.Text = metadata is null ? string.Empty : $"{metadata.Length:N0} bytes";
         metadataModified.Text = metadata is null
             ? string.Empty
@@ -397,6 +462,47 @@ public class RightSidebar : Sidebar
     {
         playbackButton.IsChecked = isPlaying;
         playbackStatus.Text = message ?? string.Empty;
+    }
+
+    // Damit der Pfad relativ zum Sample-Ordner angezeigt werden kann
+    public void SetSampleRoot(string? path)
+    {
+        sampleRoot = string.IsNullOrWhiteSpace(path) ? null : path;
+        ShowMetadataPath(metadataFullPath);
+    }
+
+    private void ShowMetadataPath(string? fullPath)
+    {
+        metadataFullPath = fullPath;
+        metadataPath.Text = fullPath is null ? string.Empty : DisplayPath(fullPath, sampleRoot);
+        ToolTip.SetTip(metadataPath, fullPath);
+        copyPathButton.IsEnabled = fullPath is not null;
+        copyPathButton.Content = "Copy";
+    }
+
+    // Relativ zum Sample-Ordner, z. B. "Kicks\kick 01.wav"; liegt die Datei woanders, der volle Pfad
+    public static string DisplayPath(string fullPath, string? root)
+    {
+        if (root is null)
+        {
+            return fullPath;
+        }
+
+        var relative = Path.GetRelativePath(root, fullPath);
+        return relative == fullPath || relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative)
+            ? fullPath
+            : relative;
+    }
+
+    private async Task CopySampleFolderAsync()
+    {
+        if (sampleFolder is not { } folder || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(clipboard, folder);
+        copyFolderButton.Content = "Copied";
     }
 
     public void SetFavoriteGroups(Dictionary<string, List<string>> groups)
