@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
@@ -20,18 +21,20 @@ public sealed class TopBar : Border
     private readonly Popup settingsPopup;
     private readonly CheckBox playSamplesOnClick = new() { Content = "Play samples on click", IsChecked = true };
     private readonly CheckBox showSampleNames = new() { Content = "Show sample names on map", IsChecked = true };
-    private readonly NumericUpDown previewVolume = new()
+    private readonly Slider previewVolume = new()
     {
         Minimum = 0,
         Maximum = 100,
-        Increment = 1,
-        FormatString = "0",
-        ParsingNumberStyle = System.Globalization.NumberStyles.Integer,
-        ClipValueToMinMax = true,
+        SmallChange = 1,
+        LargeChange = 10,
+        TickFrequency = 1,
+        IsSnapToTickEnabled = true,
         Value = UIState.DefaultPreviewVolume,
-        Width = 84
+        HorizontalAlignment = HorizontalAlignment.Stretch
     };
+    private readonly TextBlock previewVolumeLabel = ThemeResources.SectionTitle($"{UIState.DefaultPreviewVolume}%");
     private int previewVolumePercent = UIState.DefaultPreviewVolume;
+    private bool isDraggingPreviewVolume;
     private readonly TextBox groupNameInput;
     private readonly StackPanel groupList;
     private readonly Button showAllSamplesButton;
@@ -70,15 +73,16 @@ public sealed class TopBar : Border
         AutomationProperties.SetName(settingsButton, "Settings");
         AutomationProperties.SetName(previewVolume, "Preview volume percent");
         ToolTip.SetTip(previewVolume, "Applies to the next preview.");
-        var volumeLabel = ThemeResources.SectionTitle("Preview volume (%)");
-        volumeLabel.VerticalAlignment = VerticalAlignment.Center;
-        var volumeRow = new Grid
+        var volumeControl = new Grid
         {
+            RowDefinitions = new RowDefinitions("Auto, Auto"),
             ColumnDefinitions = new ColumnDefinitions("*, Auto"),
             ColumnSpacing = 8,
-            Children = { volumeLabel, ThemeResources.Framed(previewVolume) }
+            Children = { ThemeResources.SectionTitle("Preview volume"), previewVolumeLabel, previewVolume }
         };
-        Grid.SetColumn(volumeRow.Children[1], 1);
+        Grid.SetColumn(previewVolumeLabel, 1);
+        Grid.SetRow(previewVolume, 1);
+        Grid.SetColumnSpan(previewVolume, 2);
         resetButton = new Button
         {
             Content = "Restore defaults",
@@ -112,7 +116,7 @@ public sealed class TopBar : Border
                         },
                         playSamplesOnClick,
                         showSampleNames,
-                        volumeRow,
+                        volumeControl,
                         resetButton
                     }
                 }
@@ -123,13 +127,17 @@ public sealed class TopBar : Border
         showSampleNames.Click += (_, _) => NotifyPreferencesChanged();
         previewVolume.ValueChanged += (_, _) =>
         {
-            if (previewVolume.Value is { } value && (int)value != previewVolumePercent)
+            previewVolumeLabel.Text = $"{previewVolume.Value:0}%";
+            if (!isDraggingPreviewVolume)
             {
-                previewVolumePercent = (int)value;
-                NotifyPreferencesChanged();
+                CommitPreviewVolume();
             }
         };
-        previewVolume.LostFocus += (_, _) => previewVolume.Value ??= previewVolumePercent;
+        previewVolume.AddHandler(Thumb.DragStartedEvent, (_, _) => isDraggingPreviewVolume = true,
+            RoutingStrategies.Bubble, handledEventsToo: true);
+        previewVolume.AddHandler(Thumb.DragCompletedEvent, (_, _) => FinishPreviewVolumeDrag(),
+            RoutingStrategies.Bubble, handledEventsToo: true);
+        settingsPopup.Closed += (_, _) => FinishPreviewVolumeDrag();
         resetButton.Click += (_, _) =>
         {
             ResetRequested?.Invoke();
@@ -369,6 +377,22 @@ public sealed class TopBar : Border
     private void NotifyPreferencesChanged() =>
         PreferencesChanged?.Invoke(playSamplesOnClick.IsChecked == true, showSampleNames.IsChecked == true,
             previewVolumePercent);
+
+    private void FinishPreviewVolumeDrag()
+    {
+        isDraggingPreviewVolume = false;
+        CommitPreviewVolume();
+    }
+
+    private void CommitPreviewVolume()
+    {
+        var value = (int)Math.Round(previewVolume.Value);
+        if (value != previewVolumePercent)
+        {
+            previewVolumePercent = value;
+            NotifyPreferencesChanged();
+        }
+    }
 
     public void SetSearchResult(string message)
     {

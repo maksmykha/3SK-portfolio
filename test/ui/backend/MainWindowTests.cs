@@ -2,6 +2,7 @@ using System.Threading.Channels;
 using Avalonia.LogicalTree;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using _3SK.ANALYSIS;
 using _3SK.CONTRACTS;
@@ -117,16 +118,16 @@ public sealed class MainWindowTests
                     option => Equals(option.Content, "Play samples on click"));
                 var showNames = Assert.Single(options.Children.OfType<CheckBox>(),
                     option => Equals(option.Content, "Show sample names on map"));
-                var previewVolume = Assert.Single(options.GetLogicalDescendants().OfType<NumericUpDown>());
+                var previewVolume = Assert.Single(options.GetLogicalDescendants().OfType<Slider>());
                 var resetButton = Assert.Single(options.Children.OfType<Button>(),
                     button => Equals(button.Content, "Restore defaults"));
 
                 settingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert.True(playOnClick.IsChecked);
                 Assert.True(showNames.IsChecked);
-                Assert.Equal(100m, previewVolume.Value);
-                Assert.Equal(0m, previewVolume.Minimum);
-                Assert.Equal(100m, previewVolume.Maximum);
+                Assert.Equal(100d, previewVolume.Value);
+                Assert.Equal(0d, previewVolume.Minimum);
+                Assert.Equal(100d, previewVolume.Maximum);
 
                 playOnClick.IsChecked = false;
                 playOnClick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -142,7 +143,12 @@ public sealed class MainWindowTests
                 Assert.Single(plot.GetPlottables());
                 Assert.Equal(initialLimits, plot.Axes.GetLimits());
 
+                previewVolume.RaiseEvent(new VectorEventArgs { RoutedEvent = Thumb.DragStartedEvent });
+                previewVolume.Value = 60;
                 previewVolume.Value = 35;
+                Assert.Contains(options.GetLogicalDescendants().OfType<TextBlock>(), label => label.Text == "35%");
+                Assert.False(uiToDataControl.Reader.TryRead(out _));
+                previewVolume.RaiseEvent(new VectorEventArgs { RoutedEvent = Thumb.DragCompletedEvent });
                 Assert.True(uiToDataControl.Reader.TryRead(out var volumeRequest));
                 Assert.Equal(35, Assert.IsType<SaveUIState>(volumeRequest).UIState.PreviewVolume);
 
@@ -159,7 +165,7 @@ public sealed class MainWindowTests
                 Assert.Equal(100, savedState.PreviewVolume);
                 Assert.True(playOnClick.IsChecked);
                 Assert.True(showNames.IsChecked);
-                Assert.Equal(100m, previewVolume.Value);
+                Assert.Equal(100d, previewVolume.Value);
                 Assert.False(uiToDataControl.Reader.TryRead(out _));
                 Assert.Equal(5u, savedState.NearestNeighboursCount);
                 Assert.Empty(savedState.FavoriteGroups);
