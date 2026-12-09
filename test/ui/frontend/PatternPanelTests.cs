@@ -14,7 +14,7 @@ namespace TESTS._3SK.UI.FRONTEND;
 public sealed class PatternPanelTests
 {
     private static ToggleButton[] StepButtons(PatternPanel panel) =>
-        [.. panel.GetLogicalDescendants().OfType<ToggleButton>().Where(button => button.Width == 34)];
+        [.. panel.GetLogicalDescendants().OfType<ToggleButton>().Where(button => button.Width == PatternPanel.StepButtonWidth)];
 
     [Fact]
     public Task PanelIsCollapsedAndOpensBelowTheMap() =>

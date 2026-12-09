@@ -99,7 +99,7 @@ internal sealed class PatternPlayer : IDisposable
             throw new PlatformNotSupportedException("Pattern playback is currently available on Windows only.");
         }
 
-        // Jeder Start beginnt beim ersten Viertel
+        // Jeder Start beginnt beim ersten Achtel
         engine = new PatternEngine(sounds, Steps(), pattern.Bpm, volume);
         output = StartOnWindows(engine);
     }

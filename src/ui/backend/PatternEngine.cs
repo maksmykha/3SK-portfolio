@@ -3,7 +3,7 @@ using NAudio.Wave.SampleProviders;
 
 namespace _3SK.UI;
 
-// Mischt das Pattern sample-genau und spielt es endlos im Kreis. Läuft auf dem Audio-Thread;
+// Mischt das Pattern sample-genau und spielt die benutzten Takte endlos im Kreis. Läuft auf dem Audio-Thread;
 // die UI tauscht mit Update nur einen fertigen, unveränderlichen Stand aus (wie bei UpdatePlotVariables).
 public sealed class PatternEngine : ISampleProvider
 {
@@ -12,7 +12,8 @@ public sealed class PatternEngine : ISampleProvider
     // Damit vier gleichzeitige Samples nicht übersteuern
     private const float MixGain = 0.7f;
 
-    private sealed record Snapshot(float[]?[] Sounds, bool[][] Steps, int Bpm, float Volume);
+    // LoopSteps: nur die benutzten Takte laufen im Kreis
+    private sealed record Snapshot(float[]?[] Sounds, bool[][] Steps, int Bpm, float Volume, int LoopSteps);
 
     private volatile Snapshot snapshot;
     private readonly float[]?[] voices = new float[PatternState.RowCount][];
@@ -23,7 +24,7 @@ public sealed class PatternEngine : ISampleProvider
 
     public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, Channels);
 
-    // Das gerade hörbare Viertel, -1 vor dem Start
+    // Das gerade hörbare Achtel, -1 vor dem Start
     public int CurrentStep => currentStep;
 
     public PatternEngine(float[]?[] sounds, bool[][] steps, int bpm, float volume = 1f) =>
@@ -33,25 +34,33 @@ public sealed class PatternEngine : ISampleProvider
     public void Update(float[]?[] sounds, bool[][] steps, int bpm, float volume = 1f) =>
         snapshot = CreateSnapshot(sounds, steps, bpm, volume);
 
-    private static Snapshot CreateSnapshot(float[]?[] sounds, bool[][] steps, int bpm, float volume) => new(
-        [.. Enumerable.Range(0, PatternState.RowCount).Select(row => sounds.ElementAtOrDefault(row))],
-        [.. Enumerable.Range(0, PatternState.RowCount).Select(row => Enumerable.Range(0, PatternState.StepCount)
-            .Select(index => steps.ElementAtOrDefault(row)?.ElementAtOrDefault(index) ?? false).ToArray())],
-        Math.Clamp(bpm, PatternState.MinBpm, PatternState.MaxBpm),
-        Math.Clamp(volume, 0f, 1f));
+    private static Snapshot CreateSnapshot(float[]?[] sounds, bool[][] steps, int bpm, float volume)
+    {
+        bool[][] grid = [.. Enumerable.Range(0, PatternState.RowCount).Select(row => Enumerable.Range(0, PatternState.StepCount)
+            .Select(index => steps.ElementAtOrDefault(row)?.ElementAtOrDefault(index) ?? false).ToArray())];
+        return new(
+            [.. Enumerable.Range(0, PatternState.RowCount).Select(row => sounds.ElementAtOrDefault(row))],
+            grid,
+            Math.Clamp(bpm, PatternState.MinBpm, PatternState.MaxBpm),
+            Math.Clamp(volume, 0f, 1f),
+            PatternState.UsedBars(grid) * PatternState.StepsPerBar);
+    }
+
+    // Ein Schritt ist ein Achtel
+    private static double FramesPerStep(int bpm) => SampleRate * 60.0 / bpm / PatternState.StepsPerBeat;
 
     public int Read(Span<float> buffer)
     {
         var current = snapshot;
-        // Ein Step ist ein Viertel; ein neues Tempo gilt ab dem nächsten Viertel
-        var framesPerStep = SampleRate * 60.0 / current.Bpm;
+        // Ein neues Tempo gilt ab dem nächsten Achtel
+        var framesPerStep = FramesPerStep(current.Bpm);
         var gain = MixGain * current.Volume;
         buffer.Clear();
         for (var frame = 0; frame + 1 < buffer.Length; frame += Channels)
         {
             if (framesUntilNextStep <= 0)
             {
-                step = (step + 1) % PatternState.StepCount;
+                step = (step + 1) % current.LoopSteps;
                 currentStep = step;
                 framesUntilNextStep += framesPerStep;
                 for (var row = 0; row < PatternState.RowCount; row++)
@@ -96,14 +105,14 @@ public sealed class PatternEngine : ISampleProvider
     // Nachklang beim Export mit Fade-out
     public const double FadeOutSeconds = 1.0;
 
-    // Rendert die 2 Takte einmal in voller Lautstärke (Stereo, 44,1 kHz).
+    // Rendert die benutzten Takte einmal in voller Lautstärke (Stereo, 44,1 kHz).
     // fadeOut: danach klingen die letzten Schläge eine Sekunde nach und werden dabei bis auf 0 leiser;
-    // sonst endet die Datei genau nach 2 Takten und lässt sich in der DAW nahtlos loopen.
+    // sonst endet die Datei genau nach dem letzten benutzten Takt und lässt sich in der DAW nahtlos loopen.
     public static float[] Render(float[]?[] sounds, bool[][] steps, int bpm, bool fadeOut)
     {
         var engine = new PatternEngine(sounds, steps, bpm);
-        var framesPerStep = SampleRate * 60.0 / engine.snapshot.Bpm;
-        var patternFrames = (int)Math.Round(framesPerStep * PatternState.StepCount);
+        var current = engine.snapshot;
+        var patternFrames = (int)Math.Round(FramesPerStep(current.Bpm) * current.LoopSteps);
         var tailFrames = fadeOut ? (int)(SampleRate * FadeOutSeconds) : 0;
         var output = new float[(patternFrames + tailFrames) * Channels];
         engine.Read(output.AsSpan(0, patternFrames * Channels));
@@ -133,7 +142,7 @@ public sealed class PatternEngine : ISampleProvider
         writer.WriteSamples(samples, 0, samples.Length);
     }
 
-    // Lädt eine WAV-Datei als Stereo mit 44,1 kHz. Länger als 2 Takte bei 60 BPM (8 s) wird nie gebraucht.
+    // Lädt eine WAV-Datei als Stereo mit 44,1 kHz. Mehr als 8 s braucht ein Sound im Pattern nicht.
     public static float[] LoadSound(string path)
     {
         const int maxSeconds = 8;

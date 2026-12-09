@@ -6,8 +6,8 @@ namespace TESTS._3SK.UI.BACKEND;
 
 public sealed class PatternEngineTests
 {
-    // Bei 60 BPM dauert ein Viertel genau eine Sekunde
-    private const int FramesPerStep = PatternEngine.SampleRate;
+    // Bei 60 BPM dauert ein Viertel eine Sekunde, ein Schritt (Achtel) also eine halbe
+    private const int FramesPerStep = PatternEngine.SampleRate / 2;
 
     private static bool[][] Steps(params int[] onSteps) =>
     [
@@ -46,17 +46,26 @@ public sealed class PatternEngineTests
         Assert.Equal(2, engine.CurrentStep);
     }
 
-    [Fact]
-    public void PatternLoopsAfterTwoBars()
+    // Nur bis zum letzten benutzten Takt, danach geht es wieder von vorn los
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(20, 3)]
+    [InlineData(31, 4)]
+    public void PatternLoopsAfterTheLastUsedBar(int lastStep, int usedBars)
     {
-        var engine = new PatternEngine([Click], Steps(0), bpm: 120);
-        var framesPerStep = PatternEngine.SampleRate / 2;
+        var engine = new PatternEngine([Click], Steps(0, lastStep), bpm: 60);
+        var loopSteps = usedBars * PatternState.StepsPerBar;
 
-        var output = Render(engine, framesPerStep * PatternState.StepCount + 100);
+        var output = Render(engine, FramesPerStep * loopSteps + 100);
 
-        Assert.True(output[framesPerStep * PatternState.StepCount * 2] > 0);
+        Assert.True(output[FramesPerStep * loopSteps * 2] > 0);
         Assert.Equal(0, engine.CurrentStep);
+        Assert.Equal(usedBars, PatternState.UsedBars(Steps(0, lastStep)));
     }
+
+    [Fact]
+    public void AnEmptyPatternCountsAsOneBar() =>
+        Assert.Equal(1, PatternState.UsedBars(Steps()));
 
     [Fact]
     public void EmptyTracksAndMutedVolumeAreSilent()
@@ -111,7 +120,16 @@ public sealed class PatternEngineTests
         }
     }
 
-    // Ein langer Ton, der über das Ende der 2 Takte hinaus klingt
+    // Exportiert werden die Takte bis zum letzten benutzten, auch wenn einer dazwischen leer ist
+    [Fact]
+    public void ExportContainsOnlyTheUsedBars()
+    {
+        var output = PatternEngine.Render([Click], Steps(0, 17), bpm: 60, fadeOut: false);
+
+        Assert.Equal(FramesPerStep * PatternState.StepsPerBar * 3 * 2, output.Length);
+    }
+
+    // Ein langer Ton, der über das Ende des Takts hinaus klingt
     private static readonly float[] LongTone = Enumerable.Repeat(0.5f, PatternEngine.SampleRate * 4 * 2).ToArray();
 
     [Fact]
@@ -119,7 +137,7 @@ public sealed class PatternEngineTests
     {
         var output = PatternEngine.Render([LongTone], Steps(7), bpm: 60, fadeOut: false);
 
-        Assert.Equal(FramesPerStep * PatternState.StepCount * 2, output.Length);
+        Assert.Equal(FramesPerStep * PatternState.StepsPerBar * 2, output.Length);
         // Der Ton auf dem letzten Viertel klingt bis zum letzten Frame und wird hart abgeschnitten
         Assert.True(output[^1] > 0);
     }
@@ -128,7 +146,7 @@ public sealed class PatternEngineTests
     public void FadeOutExportRingsOutAndEndsSilent()
     {
         var output = PatternEngine.Render([LongTone], Steps(7), bpm: 60, fadeOut: true);
-        var patternLength = FramesPerStep * PatternState.StepCount * 2;
+        var patternLength = FramesPerStep * PatternState.StepsPerBar * 2;
         var tailFrames = (int)(PatternEngine.SampleRate * PatternEngine.FadeOutSeconds);
 
         Assert.Equal(patternLength + tailFrames * 2, output.Length);
@@ -151,8 +169,8 @@ public sealed class PatternEngineTests
             Assert.Equal(PatternEngine.SampleRate, reader.WaveFormat.SampleRate);
             Assert.Equal(2, reader.WaveFormat.Channels);
             Assert.Equal(24, reader.WaveFormat.BitsPerSample);
-            // 8 Viertel bei 120 BPM = 4 Sekunden
-            Assert.Equal(4.0, reader.TotalTime.TotalSeconds, precision: 3);
+            // Ein benutzter Takt bei 120 BPM = 2 Sekunden
+            Assert.Equal(2.0, reader.TotalTime.TotalSeconds, precision: 3);
         }
         finally
         {

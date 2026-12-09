@@ -10,7 +10,7 @@ using Avalonia.Platform.Storage;
 
 namespace _3SK.UI;
 
-// Ausklappbares Pattern unter der Map: Samples auf bis zu 4 Spuren ziehen, Viertel anklicken und im Kontext anhören.
+// Ausklappbares Pattern unter der Map: Samples auf bis zu 4 Spuren ziehen, Achtel in 4 Takten anklicken und im Kontext anhören.
 // Meldet Änderungen nur als Ereignisse, abgespielt wird im Backend (PatternPlayer).
 public class PatternPanel : Border
 {
@@ -27,6 +27,9 @@ public class PatternPanel : Border
     private readonly Button[] removeButtons = new Button[PatternState.RowCount];
     private readonly ToggleButton[,] stepButtons = new ToggleButton[PatternState.RowCount, PatternState.StepCount];
     private readonly TextBlock[] stepNumbers = new TextBlock[PatternState.StepCount];
+
+    // Breite eines Achtel-Knopfs; 32 Stück passen so neben die Spurnamen
+    public const double StepButtonWidth = 22;
 
     public event Action<PatternState>? PatternChanged;
     public event Action<bool>? PlayRequested;
@@ -96,11 +99,11 @@ public class PatternPanel : Border
         };
 
         var exportButton = new Button { Content = "Export ..." };
-        ToolTip.SetTip(exportButton, "Save the two bars as a WAV file");
+        ToolTip.SetTip(exportButton, "Save the bars up to the last used one as a WAV file");
         exportButton.Click += async (_, _) => await ChooseExportFileAsync();
         fadeOutBox = new CheckBox { Content = "Fade out", VerticalAlignment = VerticalAlignment.Center };
         ToolTip.SetTip(fadeOutBox, "Checked: the last beats ring out and fade. "
-                                   + "Unchecked: cut exactly after two bars, ready to loop.");
+                                   + "Unchecked: cut exactly after the last used bar, ready to loop.");
         fadeOutBox.IsCheckedChanged += (_, _) =>
         {
             if (!settingPattern)
@@ -154,7 +157,8 @@ public class PatternPanel : Border
 
     private Grid CreateGrid()
     {
-        // Spalte 0: Sample, dann 8 Viertel; zwischen den beiden Takten etwas mehr Abstand
+        // Spalte 0: Sample, dann 32 Achtel. Zeile 0: Takte, Zeile 1: Zählzeiten "1 & 2 & ...", danach die Spuren
+        const int firstTrackRow = 2;
         var grid = new Grid { RowSpacing = 6 };
         grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(210)));
         for (var step = 0; step < PatternState.StepCount; step++)
@@ -163,16 +167,35 @@ public class PatternPanel : Border
         }
 
         grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        for (var bar = 0; bar < PatternState.BarCount; bar++)
+        {
+            var barLabel = new TextBlock
+            {
+                Text = $"Bar {bar + 1}",
+                FontSize = 11,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = ThemeResources.SecondaryText,
+                Margin = StepMargin(bar * PatternState.StepsPerBar)
+            };
+            Grid.SetColumn(barLabel, bar * PatternState.StepsPerBar + 1);
+            Grid.SetColumnSpan(barLabel, PatternState.StepsPerBar);
+            grid.Children.Add(barLabel);
+        }
+
         for (var step = 0; step < PatternState.StepCount; step++)
         {
-            // Zählzeiten 1 2 3 4 | 1 2 3 4; das gerade gespielte Viertel wird hervorgehoben
+            // Viertel mit Zahl, Achtel dazwischen mit "&"; das gerade gespielte wird hervorgehoben
+            var isBeat = step % PatternState.StepsPerBeat == 0;
             stepNumbers[step] = new TextBlock
             {
-                Text = $"{step % PatternState.StepsPerBar + 1}",
-                FontSize = 11,
+                Text = isBeat ? $"{step % PatternState.StepsPerBar / PatternState.StepsPerBeat + 1}" : "&",
+                FontSize = isBeat ? 11 : 9,
                 HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = StepMargin(step)
             };
+            Grid.SetRow(stepNumbers[step], 1);
             Grid.SetColumn(stepNumbers[step], step + 1);
             grid.Children.Add(stepNumbers[step]);
         }
@@ -181,12 +204,12 @@ public class PatternPanel : Border
         {
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             var slot = CreateSampleSlot(row);
-            Grid.SetRow(slot, row + 1);
+            Grid.SetRow(slot, row + firstTrackRow);
             grid.Children.Add(slot);
             for (var step = 0; step < PatternState.StepCount; step++)
             {
                 var button = CreateStepButton(row, step);
-                Grid.SetRow(button, row + 1);
+                Grid.SetRow(button, row + firstTrackRow);
                 Grid.SetColumn(button, step + 1);
                 grid.Children.Add(button);
             }
@@ -196,8 +219,12 @@ public class PatternPanel : Border
         return grid;
     }
 
-    private static Thickness StepMargin(int step) =>
-        new(step == PatternState.StepsPerBar ? 14 : 4, 0, 0, 0);
+    // Abstand vor einem Schritt: groß zwischen Takten, mittel zwischen Vierteln, klein vor dem Achtel dazwischen
+    private static Thickness StepMargin(int step) => new(
+        step == 0 ? 0
+        : step % PatternState.StepsPerBar == 0 ? 14
+        : step % PatternState.StepsPerBeat == 0 ? 5
+        : 2, 0, 0, 0);
 
     private Control CreateSampleSlot(int row)
     {
@@ -261,13 +288,14 @@ public class PatternPanel : Border
     {
         var button = new ToggleButton
         {
-            Width = 34,
-            Height = 30,
+            Width = StepButtonWidth,
+            Height = 28,
             Padding = new Thickness(0),
             Margin = StepMargin(step),
             VerticalAlignment = VerticalAlignment.Center
         };
-        AutomationProperties.SetName(button, $"Track {row + 1}, beat {step + 1}");
+        AutomationProperties.SetName(button, $"Track {row + 1}, bar {step / PatternState.StepsPerBar + 1}, "
+            + $"eighth {step % PatternState.StepsPerBar + 1}");
         ToolTip.SetTip(button, "Click to add or remove, right-click to remove");
         // Rechtsklick nimmt den Sound auf diesem Schlag weg (ein Linksklick schaltet um)
         button.AddHandler(PointerPressedEvent, (_, args) =>
