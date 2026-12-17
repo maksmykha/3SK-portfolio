@@ -46,6 +46,8 @@ public class PatternPanel : Border
         BorderThickness = new Thickness(1);
         Padding = new Thickness(12, 8);
         Margin = new Thickness(0, 10, 0, 0);
+        // Nichts über den Panelrand hinaus zeichnen, auch wenn das Panel sehr schmal gezogen wird
+        ClipToBounds = true;
         this[ThemedCorners.RadiusProperty] = 10d;
 
         expandButton = new Button { Classes = { "Flat" }, Padding = new Thickness(8, 4) };
@@ -136,10 +138,13 @@ public class PatternPanel : Border
             VerticalAlignment = VerticalAlignment.Center
         };
 
-        var header = new Grid
+        // WrapPanel statt fester Spalten: bei schmalem Panel rutschen die Bedienelemente in die nächste Zeile,
+        // statt über den Rand in die Nachbarbereiche zu laufen
+        var header = new WrapPanel
         {
-            ColumnDefinitions = new ColumnDefinitions("Auto, Auto, Auto, Auto, Auto, Auto, Auto, Auto, *"),
-            ColumnSpacing = 8,
+            Orientation = Orientation.Horizontal,
+            ItemSpacing = 8,
+            LineSpacing = 8,
             Children =
             {
                 expandButton,
@@ -153,10 +158,6 @@ public class PatternPanel : Border
                 status
             }
         };
-        for (var column = 1; column < header.Children.Count; column++)
-        {
-            Grid.SetColumn(header.Children[column], column);
-        }
 
         body = new ScrollViewer
         {
