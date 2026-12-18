@@ -42,15 +42,8 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     // So viele Nachbarn pro Sample gehen immer an die UI, das ist das Standard-Maximum ihres Eingabefelds.
     private const uint PrecomputedNeighbours = 100;
 
-    // Läuft ein Ladevorgang oder eine vom Nutzer angeforderte Plot-Berechnung?
-    // Dann bekommt die UI Fortschrittsmeldungen und sperrt die Bedienung, bis Finished kommt.
-    private bool _userLoadActive;
-
-    // Während des Ladevorgangs beantwortete Aufträge, für die Anzeige "x von y analysiert"
-    private int _loadCompleted;
-
-    private LoadingPhase _lastProgressPhase;
-    private long _lastProgressSentAt;
+    // Fortschritt eines vom Nutzer ausgelösten Ladevorgangs oder einer angeforderten Plot-Berechnung
+    private readonly LoadingProgress progress = new(datacontrol2ui);
 
     // Letzte Plot-Anfrage der UI. Ändern sich die Daten, wird der Plot mit ihrer Wichtung neu berechnet.
     private RequestPlotUpdate? lastPlotRequest;
@@ -92,56 +85,13 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         _lastLibrarySaveAt = Environment.TickCount64;
     }
 
-
-    // Beginnt einen vom Nutzer ausgelösten Ladevorgang. Beendet wird er in ReportLoadingProgress,
-    // sobald keine Analyse mehr offen ist.
-    private void BeginUserLoad()
-    {
-        _userLoadActive = true;
-        _loadCompleted = 0;
-        SendProgress(LoadingPhase.Scanning, 0, 0, force: true);
-    }
-
-    // Meldet der UI den Stand der Analyse. Ist nichts mehr offen, ist der Ladevorgang beendet. Wird aufgerufen,
-    // nachdem ein eventuell fälliger Plot verschickt wurde, damit die UI erst danach wieder freigegeben wird.
-    private void ReportLoadingProgress()
-    {
-        if (!_userLoadActive)
-        {
-            return;
-        }
-
-        if (analysisRequests.HasPending)
-        {
-            SendProgress(LoadingPhase.Analysing, _loadCompleted, _loadCompleted + analysisRequests.OpenCount);
-            return;
-        }
-
-        _userLoadActive = false;
-        SendProgress(LoadingPhase.Finished, _loadCompleted, _loadCompleted, force: true);
-    }
-
-    // Höchstens alle 100 ms eine Meldung pro Phase, damit die UI bei tausenden Dateien nicht mit Nachrichten
-    // überschwemmt wird. Phasenwechsel und Abschluss (force) werden immer gemeldet.
-    private void SendProgress(LoadingPhase phase, int completed, int total, bool force = false)
-    {
-        var now = Environment.TickCount64;
-        if (!force && phase == _lastProgressPhase && now - _lastProgressSentAt < 100)
-        {
-            return;
-        }
-
-        _lastProgressPhase = phase;
-        _lastProgressSentAt = now;
-        Send(new SendLoadingProgress(phase, completed, total));
-    }
-
     // Berechnet einen noch ausstehenden Plot und meldet anschließend den Stand des Ladevorgangs.
-    // Am Ende jedes Durchlaufs, wenn alle wartenden Nachrichten abgearbeitet sind.
+    // Am Ende jedes Durchlaufs, wenn alle wartenden Nachrichten abgearbeitet sind. Der Stand wird erst
+    // nach dem Plot gemeldet, damit die UI erst danach wieder freigegeben wird.
     private async Task FinishPendingWork(CancellationToken cancellationToken)
     {
         await KeepRunningOnError("Plot-Update", () => SendPlotUpdateIfDataChanged(cancellationToken), cancellationToken);
-        ReportLoadingProgress();
+        progress.Report(analysisRequests.OpenCount);
     }
 
     // Läuft, bis die UI ihren Sender mit Complete() schließt oder abgebrochen wird.
@@ -154,7 +104,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         {
             if (settings.LastSampleRoot is { } lastSampleRoot)
             {
-                BeginUserLoad();
+                progress.Begin();
                 await KeepRunningOnError("Öffnen des letzten Sample-Ordners", () => OpenSampleRoot(lastSampleRoot, cancellationToken), cancellationToken);
                 await FinishPendingWork(cancellationToken);
             }
@@ -273,9 +223,9 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         };
 
         // Nur Antworten auf noch gebrauchte Aufträge zählen für den Fortschritt
-        if (analysisRequests.RegisterResponse(requestId) && _userLoadActive)
+        if (analysisRequests.RegisterResponse(requestId))
         {
-            _loadCompleted++;
+            progress.CountResponse();
         }
 
         switch (response)
@@ -296,14 +246,14 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         switch (message)
         {
             case UpdateSampleRoot updateSampleRootMsg:
-                // Auch wenn der Ordner nicht existiert, bekommt die UI am Ende Finished (ReportLoadingProgress)
-                BeginUserLoad();
+                // Auch wenn der Ordner nicht existiert, bekommt die UI am Ende Finished (LoadingProgress.Report)
+                progress.Begin();
                 await OpenSampleRoot(
                     updateSampleRootMsg.SampleRootPath, cancellationToken);
                 break;
 
             case RebaseSampleRoot rebaseSampleRootMsg:
-                BeginUserLoad();
+                progress.Begin();
                 await RebaseLibrary(
                     rebaseSampleRootMsg.OldSampleRoot, rebaseSampleRootMsg.NewSampleRoot, cancellationToken);
                 break;
@@ -343,11 +293,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                     break;
                 }
 
-                if (!_userLoadActive)
-                {
-                    _userLoadActive = true;
-                    _loadCompleted = 0;
-                }
+                progress.BeginSilentlyIfInactive();
 
                 // Laufen noch Analysen, wird erst gerechnet, wenn alle fertig sind (SendPlotUpdateIfDataChanged).
                 if (analysisRequests.HasPending)
@@ -362,58 +308,25 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
             case RequestDuplicates:
 
-                Send(new SendDuplicates(FindDuplicateGroups()));
+                Send(new SendDuplicates(DuplicateFiles.FindGroups(persistentData.Samples)));
 
                 break;
 
             case DeleteDuplicate deleteDuplicateMsg:
 
                 var error = DeleteDuplicateFile(deleteDuplicateMsg.Sample.FullPath);
-                Send(new SendDuplicates(FindDuplicateGroups(), error));
+                Send(new SendDuplicates(DuplicateFiles.FindGroups(persistentData.Samples), error));
 
                 break;
         }
     }
 
-    // Duplikaterkennung (Feature 3): Gruppen von Samples mit demselben Inhalts-Hash, also inhaltlich identische
-    // Dateien, egal wie sie heißen. Nur Gruppen mit mindestens zwei Dateien, sortiert für eine stabile Anzeige.
-    private List<IReadOnlyList<FileIdentifier>> FindDuplicateGroups() =>
-        persistentData.Samples
-            .Where(sample => sample.Value.ContentHash is not null)
-            .GroupBy(sample => sample.Value.ContentHash)
-            .Where(group => group.Count() > 1)
-            .Select(group => (IReadOnlyList<FileIdentifier>)group
-                .Select(sample => new FileIdentifier { FullPath = sample.Key })
-                .Order()
-                .ToList())
-            .OrderBy(group => group[0])
-            .ToList();
-
-    // Löscht eine doppelte Datei endgültig von der Festplatte. Gibt bei Erfolg null zurück, sonst den Grund.
-    // Gelöscht wird nur eine bekannte Datei aus dem Sample-Ordner, und nur wenn eine andere Kopie mit demselben
-    // Inhalt noch auf der Festplatte liegt. So kann über diese Nachricht nie das letzte Exemplar eines Samples
-    // oder eine beliebige andere Datei verloren gehen.
+    // Löscht eine doppelte Datei (siehe DuplicateFiles.TryDelete). Gibt bei Erfolg null zurück, sonst den Grund.
     private string? DeleteDuplicateFile(string fullPath)
     {
-        if (!persistentData.Samples.TryGetValue(fullPath, out var sample) || sample.ContentHash is not { } hash)
+        if (DuplicateFiles.TryDelete(persistentData.Samples, fullPath) is { } error)
         {
-            return $"Unbekanntes Sample, nicht gelöscht: {fullPath}";
-        }
-
-        var otherCopyExists = persistentData.Samples.Any(other =>
-            other.Key != fullPath && other.Value.ContentHash == hash && File.Exists(other.Key));
-        if (!otherCopyExists)
-        {
-            return $"Keine weitere Kopie vorhanden, nicht gelöscht: {fullPath}";
-        }
-
-        try
-        {
-            File.Delete(fullPath);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return $"Datei konnte nicht gelöscht werden: {fullPath} ({exception.Message})";
+            return error;
         }
 
         // Sofort austragen, damit die aktualisierte Liste stimmt. Der Rescan beim Verlassen des
@@ -482,34 +395,7 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             persistentData.Save();
         }
 
-        var library = PersistentData.LoadOrCreate(oldFile);
-        library.DiscardResultsIfAnalysisChanged(CurrentAnalysisVersion);
-
-        // Pfade der Samples vom alten auf den neuen Ordner umschreiben. Verglichen wird mit angehängtem Trennzeichen,
-        // damit z. B. "D:\Samples2\Kick.wav" nicht als Datei in "D:\Samples" erkannt wird.
-        var oldPrefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(oldSampleRoot.Path));
-        var newPrefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(newSampleRoot.Path));
-        var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-        library.Samples = library.Samples.ToDictionary(
-            sample => sample.Key.StartsWith(oldPrefix + Path.DirectorySeparatorChar, comparison)
-                ? newPrefix + sample.Key[oldPrefix.Length..]
-                : sample.Key,
-            sample => sample.Value);
-
-        // Hat der neue Ordner schon eine 3SK-Datei, bleiben deren Analyseergebnisse zusätzlich erhalten
-        var newFile = PersistentData.FileFor(dataFolder, newSampleRoot);
-        var existingLibrary = PersistentData.LoadOrCreate(newFile);
-        existingLibrary.DiscardResultsIfAnalysisChanged(CurrentAnalysisVersion);
-        foreach (var (hash, result) in existingLibrary.AnalysisResults)
-        {
-            library.AnalysisResults.TryAdd(hash, result);
-        }
-
-        library.SampleRoot = newSampleRoot;
-        library.File3SK = newFile;
-        library.Save();
-        File.Delete(oldFile);
-        Console.WriteLine($"3SK-Datei von {oldSampleRoot} auf {newSampleRoot} übertragen");
+        var library = LibraryRebase.Move(dataFolder, oldSampleRoot, newSampleRoot, CurrentAnalysisVersion);
 
         // Wie OpenSampleRoot, aber ohne erneutes Laden: library ist schon die Bibliothek des neuen Ordners
         persistentData = library;
@@ -521,7 +407,6 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         await RescanSampleRoot(newSampleRoot, cancellationToken);
     }
 
-    
     // Gleicht den Sample-Root mit den bekannten Samples ab: neue und geänderte Dateien werden eingetragen
     // und gehasht, gelöschte und ihre nicht mehr benötigten Ergebnisse entfernt. Danach werden fehlende
     // Analysen angefordert und die 3SK-Datei gespeichert.
@@ -546,22 +431,10 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             var file = new FileInfo(path);
             existingFiles.Add(file.FullName);
 
-            if (_userLoadActive)
-            {
-                SendProgress(LoadingPhase.Scanning, existingFiles.Count, 0);
-            }
+            progress.SendIfActive(LoadingPhase.Scanning, existingFiles.Count, 0);
 
-            if (!persistentData.Samples.TryGetValue(file.FullName, out var known)
-                || known.Length != file.Length
-                || known.LastWriteTimeUtc != file.LastWriteTimeUtc)
+            if (persistentData.RecordFile(file, out var known))
             {
-                known = new SampleRecord
-                {
-                    Length = file.Length,
-                    LastWriteTimeUtc = file.LastWriteTimeUtc,
-                };
-
-                persistentData.Samples[file.FullName] = known;
                 MarkDataChanged();
 
                 Console.WriteLine($"Neues oder geändertes Sample: {file.FullName}");
@@ -576,12 +449,12 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             }
         }
 
-        if (_userLoadActive && filesToHash.Count > 0)
+        if (filesToHash.Count > 0)
         {
-            SendProgress(LoadingPhase.Hashing, 0, filesToHash.Count, force: true);
+            progress.SendIfActive(LoadingPhase.Hashing, 0, filesToHash.Count, force: true);
         }
 
-        Action<int>? reportHashingProgress = _userLoadActive
+        Action<int>? reportHashingProgress = progress.IsActive
             ? completed => Send(new SendLoadingProgress(LoadingPhase.Hashing, completed, filesToHash.Count))
             : null;
         if (await SampleFileScanner.FillMissingDetailsAsync(filesToHash, reportHashingProgress, cancellationToken))
@@ -590,10 +463,8 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         }
 
         // Gelöschte Dateien entfernen
-        foreach (var path in persistentData.Samples.Keys
-            .Where(path => !existingFiles.Contains(path)).ToList())
+        foreach (var path in persistentData.RemoveSamplesNotIn(existingFiles))
         {
-            persistentData.Samples.Remove(path);
             analysisRequests.Forget(path);
 
             MarkDataChanged();
@@ -602,18 +473,12 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
         }
 
         // Ergebnisse entfernen, zu denen es keine Datei mehr gibt
-        var usedHashes = persistentData.Samples.Values
-            .Select(sample => sample.ContentHash)
-            .ToHashSet();
-
-        foreach (var hash in persistentData.AnalysisResults.Keys
-            .Where(hash => !usedHashes.Contains(hash)).ToList())
+        if (persistentData.RemoveUnusedResults())
         {
-            persistentData.AnalysisResults.Remove(hash);
             libraryChanged = true;
         }
 
-        foreach (var group in FindDuplicateGroups())
+        foreach (var group in DuplicateFiles.FindGroups(persistentData.Samples))
         {
             Console.WriteLine($"Identische Samples: {string.Join(", ", group)}");
         }
@@ -622,9 +487,6 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
         SaveLibraryIfChanged();
     }
-
-
-
 
     // Speichert das Analyseergebnis einer Datei. Wird aufgerufen, sobald die Analyse ein Ergebnis zurückschickt.
     // Das Ergebnis gilt für alle Dateien mit demselben Inhalt.
@@ -668,75 +530,10 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
     private async Task SendPlotUpdate(RequestPlotUpdate request, CancellationToken cancellationToken)
     {
-        if (_userLoadActive)
-        {
-            SendProgress(LoadingPhase.Plotting, 0, 0, force: true);
-        }
-
-        // Ein Punkt pro Inhalt: Bei Duplikaten wird die Datei mit dem alphabetisch kleinsten Pfad gezeigt.
-        // Längere Samples als die Grenze der UI fehlen auf der Map; Samples mit unbekannter Länge bleiben drauf.
-        var maxSeconds = request.MaxSampleLengthSeconds ?? double.PositiveInfinity;
-        var samples = persistentData.Samples
-            .Where(sample => sample.Value.ContentHash is { } hash && persistentData.AnalysisResults.ContainsKey(hash))
-            .Where(sample => sample.Value.DurationSeconds is not { } seconds || seconds <= maxSeconds)
-            .GroupBy(sample => sample.Value.ContentHash!)
-            .Select(group => (
-                File: new FileIdentifier { FullPath = group.Min(sample => sample.Key)! },
-                Result: (IReadOnlyDictionary<string, double[]>)persistentData.AnalysisResults[group.Key]))
-            .OrderBy(sample => sample.File)
-            .ToArray();
-
-        // Die Wichtungen der UI gelten pro Feature, BuildFeatureMatrix verteilt sie auf die Matrix-Spalten
-        // Werte aufbereiten (z. B. Hz in Oktaven) und jedes Feature unabhängig von seiner Länge gleich gewichten, siehe FeatureScaling
-        var prepared = samples.Select(sample => FeatureScaling.Prepare(sample.Result)).ToArray();
-        var (rows, columnWeights) = PlotCalculation.BuildFeatureMatrix(
-            prepared,
-            FeatureScaling.Weights(prepared, request.Weights.FeatureWeights));
-
-        // Erst standardisieren, dann wichten: Sonst würden Features mit großem Wertebereich die Abstände
-        // dominieren, und die Wichtung der UI hätte kaum Einfluss
-        PlotCalculation.Standardize(rows);
-        PlotCalculation.ApplyWeights(rows, columnWeights);
-
-        // NearestNeighboursCount ist uint und kann größer als int.MaxValue sein. Es werden mindestens
-        // PrecomputedNeighbours Nachbarn geschickt, damit die UI die Anzahl ohne neue Karte ändern kann
-        // (eine neue Karte würde UMAP neu würfeln). Die UI zeichnet davon nur so viele, wie eingestellt sind.
-        var nearestNeighboursCount = (int)Math.Min(
-            Math.Max(request.NearestNeighboursCount, PrecomputedNeighbours), int.MaxValue);
-
-        // 2D-Koordinaten und Nachbarsuche sind unabhängig voneinander und laufen parallel
-        var coordinatesTask = Task.Run(
-            () => PlotCalculation.ReduceTo2D(rows, cancellationToken),
-            cancellationToken);
-
-        var neighboursTask = Task.Run(
-            () => PlotCalculation.NearestNeighbours(
-                rows, nearestNeighboursCount, cancellationToken),
-            cancellationToken);
-
-        await Task.WhenAll(coordinatesTask, neighboursTask);
-
-        var scatterPlotData = new Dictionary<FileIdentifier, (double x, double y)>();
-        var sortedDistancesPerSample = new Dictionary<FileIdentifier, (FileIdentifier, double)[]>();
-        for (var i = 0; i < samples.Length; i++)
-        {
-            scatterPlotData[samples[i].File] = coordinatesTask.Result[i];
-            sortedDistancesPerSample[samples[i].File] = neighboursTask.Result[i]
-                .Select(neighbour => (samples[neighbour.Index].File, neighbour.Distance))
-                .ToArray();
-        }
-
-        Send(new UpdatePlotVariables(scatterPlotData, sortedDistancesPerSample));
+        progress.SendIfActive(LoadingPhase.Plotting, 0, 0, force: true);
+        Send(await PlotUpdateBuilder.BuildAsync(persistentData, request, PrecomputedNeighbours, cancellationToken));
         plotDataChanged = false;
     }
 
-    private void Send(IDataControl2UI message)
-    {
-        if (!datacontrol2ui.TryWrite(message))
-        {
-            // Der Channel ist unbounded (Program.cs), TryWrite scheitert also nur, wenn er geschlossen ist,
-            // d. h. die UI beendet sich gerade. Erneut versuchen bringt dann nichts.
-            Console.WriteLine($"Nachricht an die UI konnte nicht gesendet werden: {message.GetType().Name}");
-        }
-    }
+    private void Send(IDataControl2UI message) => datacontrol2ui.SendToUI(message);
 }

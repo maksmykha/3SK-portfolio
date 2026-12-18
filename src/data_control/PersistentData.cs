@@ -72,6 +72,48 @@ public class PersistentData
         return discarded;
     }
 
+    // Trägt eine beim Scan gefundene Datei ein. Gibt true zurück, wenn sie neu ist oder sich Größe oder
+    // Änderungszeit geändert haben; dann ist record ein neuer Eintrag ohne Hash und Länge.
+    public bool RecordFile(FileInfo file, out SampleRecord record)
+    {
+        if (Samples.TryGetValue(file.FullName, out var known)
+            && known.Length == file.Length
+            && known.LastWriteTimeUtc == file.LastWriteTimeUtc)
+        {
+            record = known;
+            return false;
+        }
+
+        record = new SampleRecord { Length = file.Length, LastWriteTimeUtc = file.LastWriteTimeUtc };
+        Samples[file.FullName] = record;
+        return true;
+    }
+
+    // Entfernt Samples, deren Datei beim Scan nicht mehr gefunden wurde, und gibt ihre Pfade zurück
+    public List<string> RemoveSamplesNotIn(IReadOnlySet<string> existingFiles)
+    {
+        var removed = Samples.Keys.Where(path => !existingFiles.Contains(path)).ToList();
+        foreach (var path in removed)
+        {
+            Samples.Remove(path);
+        }
+
+        return removed;
+    }
+
+    // Entfernt Ergebnisse, zu denen es keine Datei mehr gibt. Gibt zurück, ob etwas entfernt wurde.
+    public bool RemoveUnusedResults()
+    {
+        var usedHashes = Samples.Values.Select(sample => sample.ContentHash).ToHashSet();
+        var unused = AnalysisResults.Keys.Where(hash => !usedHashes.Contains(hash)).ToList();
+        foreach (var hash in unused)
+        {
+            AnalysisResults.Remove(hash);
+        }
+
+        return unused.Count > 0;
+    }
+
     public void Save()
     {
         if (File3SK is not null)
