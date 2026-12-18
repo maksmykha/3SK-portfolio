@@ -20,6 +20,8 @@ public sealed class CenterArea2DPlot : Border
     private Dictionary<FileIdentifier, (double x, double y)> points = new();
     private Dictionary<FileIdentifier, (FileIdentifier, double)[]> neighbours = new();
     private FileIdentifier? selectedSample;
+    // Treffer der Suche (null: keine Suche). Alle anderen Punkte bleiben anklickbar, werden aber ausgeblendet.
+    private HashSet<FileIdentifier>? searchResults;
     private FileIdentifier? neighbourSample;
     private FileIdentifier[] visibleNeighbours = [];
     private uint neighbourCount;
@@ -220,6 +222,12 @@ public sealed class CenterArea2DPlot : Border
         RenderPlot(autoScale: !unchanged);
     }
 
+    public void SetSearchResults(IReadOnlyCollection<FileIdentifier>? results)
+    {
+        searchResults = results?.ToHashSet();
+        RenderPlot();
+    }
+
     public void SetSelectedSample(FileIdentifier? sample, bool toggleNeighbourAnchor)
     {
         selectedSample = sample;
@@ -381,21 +389,16 @@ public sealed class CenterArea2DPlot : Border
         if (points.Count > 0)
         {
             var orderedPoints = points.ToArray();
-            if (colorByCategory)
+            // Bei einer Suche zuerst die übrigen Punkte blass, darüber die Treffer in voller Farbe
+            if (searchResults is { } found)
             {
-                AddCategoryScatters(orderedPoints);
-            }
-            else
-            {
-                var xValues = orderedPoints.Select(item => item.Value.x).ToArray();
-                var yValues = orderedPoints.Select(item => item.Value.y).ToArray();
-                var scatter = plot.Plot.Add.Scatter(xValues, yValues);
-                // Leicht transparent, damit dichte Cluster dunkler wirken als einzelne Punkte
-                scatter.Color = ToPlotColor(ThemeResources.SeaglassColor).WithAlpha(0.8);
-                scatter.MarkerSize = 7;
-                scatter.LineWidth = 0;
+                AddPointScatters(orderedPoints.Where(item => !found.Contains(item.Key)).ToArray(), FadedOpacity);
+                orderedPoints = orderedPoints.Where(item => found.Contains(item.Key)).ToArray();
             }
 
+            AddPointScatters(orderedPoints, 1.0);
+
+            // Bei einer Suche nur die Namen der Treffer, sonst überdecken die blassen Punkte sie
             if (showSampleNames)
             {
                 plot.Plot.Add.Plottable(new VisiblePointLabels(orderedPoints, ToPlotColor(ThemeResources.MistColor)));
@@ -429,8 +432,33 @@ public sealed class CenterArea2DPlot : Border
         plot.Refresh();
     }
 
+    // Deckkraft der Punkte, die nicht zur Suche passen
+    private const double FadedOpacity = 0.15;
+
+    private void AddPointScatters(KeyValuePair<FileIdentifier, (double x, double y)>[] orderedPoints, double opacity)
+    {
+        if (orderedPoints.Length == 0)
+        {
+            return;
+        }
+
+        if (colorByCategory)
+        {
+            AddCategoryScatters(orderedPoints, opacity);
+            return;
+        }
+
+        var xValues = orderedPoints.Select(item => item.Value.x).ToArray();
+        var yValues = orderedPoints.Select(item => item.Value.y).ToArray();
+        var scatter = plot.Plot.Add.Scatter(xValues, yValues);
+        // Leicht transparent, damit dichte Cluster dunkler wirken als einzelne Punkte
+        scatter.Color = ToPlotColor(ThemeResources.SeaglassColor).WithAlpha(0.8 * opacity);
+        scatter.MarkerSize = 7;
+        scatter.LineWidth = 0;
+    }
+
     // Eine Punktwolke pro Art. "Other" zuerst und etwas kleiner, damit die erkannten Arten obenauf liegen.
-    private void AddCategoryScatters(KeyValuePair<FileIdentifier, (double x, double y)>[] orderedPoints)
+    private void AddCategoryScatters(KeyValuePair<FileIdentifier, (double x, double y)>[] orderedPoints, double opacity)
     {
         var groups = orderedPoints
             .GroupBy(item => categories.GetValueOrDefault(item.Key, SampleCategory.Other))
@@ -441,7 +469,7 @@ public sealed class CenterArea2DPlot : Border
             var scatter = plot.Plot.Add.Scatter(
                 group.Select(item => item.Value.x).ToArray(),
                 group.Select(item => item.Value.y).ToArray());
-            scatter.Color = ToPlotColor(ThemeResources.CategoryColor(group.Key)).WithAlpha(0.9);
+            scatter.Color = ToPlotColor(ThemeResources.CategoryColor(group.Key)).WithAlpha(0.9 * opacity);
             scatter.MarkerShape = CategoryShapes[(int)group.Key].Shape;
             scatter.MarkerSize = group.Key == SampleCategory.Other ? 6 : 8;
             scatter.LineWidth = 0;

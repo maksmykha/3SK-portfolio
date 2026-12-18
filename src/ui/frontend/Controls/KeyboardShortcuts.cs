@@ -13,7 +13,9 @@ public enum Shortcut
     TogglePatternPanel,
     ToggleMetronome,
     ToggleFavorite,
-    FocusSearch
+    FocusSearch,
+    NextSearchResult,
+    PreviousSearchResult
 }
 
 // Übersetzt Tasten in Kürzel. Was ein Kürzel bewirkt, entscheidet das Backend (MainWindow).
@@ -30,7 +32,10 @@ public static class KeyboardShortcuts
         (["P"], "Show or hide the pattern"),
         (["M"], "Metronome on or off"),
         (["F"], "Add to or remove from the chosen favorite group"),
-        (["Ctrl", "F"], "Search for a sample")
+        (["Ctrl", "F"], "Search for a sample, matches are highlighted while typing"),
+        (["↑", "↓"], "While searching: previous or next match; ← → then walk through its neighbours"),
+        (["Enter"], "In the search box: play the next match"),
+        (["Esc"], "In the search box: clear the search")
     ];
 
     public static Shortcut? Find(KeyEventArgs args)
@@ -53,8 +58,11 @@ public static class KeyboardShortcuts
 
         return args.Key switch
         {
-            Key.Right or Key.Down => Shortcut.NextNeighbour,
-            Key.Left or Key.Up => Shortcut.PreviousNeighbour,
+            Key.Right => Shortcut.NextNeighbour,
+            Key.Left => Shortcut.PreviousNeighbour,
+            // Ohne Suche gehen ↑/↓ ebenfalls durch die Nachbarn (MainWindow)
+            Key.Down => Shortcut.NextSearchResult,
+            Key.Up => Shortcut.PreviousSearchResult,
             Key.Enter => Shortcut.PlaySelected,
             Key.Escape => Shortcut.StopAll,
             Key.Space => Shortcut.TogglePattern,

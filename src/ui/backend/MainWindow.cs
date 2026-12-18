@@ -25,6 +25,12 @@ public partial class MainWindow : Window
     private Dictionary<FileIdentifier, (FileIdentifier, double)[]> sortedDistancesPerSample = new();
     private FileIdentifier? selectedSample;
     private string? activeFavoriteGroup;
+    // Suche: Die Treffer werden schon beim Tippen hervorgehoben, alle anderen Samples bleiben blass auf der Map.
+    // Solange gesucht wird, gehen ↑/↓ durch die Treffer, ←/→ weiter durch die Nachbarn.
+    // searchResults: sichtbare Treffer nach Dateinamen, searchIndex: der ausgewählte (-1: keiner)
+    private string? searchFilter;
+    private List<FileIdentifier> searchResults = [];
+    private int searchIndex = -1;
     private readonly SampleDetailsLoader sampleDetails;
 
     // Die erste Karte wird automatisch angefordert, sobald ein Ordner fertig geladen ist und die gespeicherten
@@ -53,6 +59,8 @@ public partial class MainWindow : Window
         mainScreen.PlotUpdateRequested += RequestPlotUpdate;
         mainScreen.WeightsChanged += weights => state.VisualisationWeights = weights;
         mainScreen.SearchRequested += SearchSample;
+        mainScreen.SearchStepRequested += StepThroughSearchResults;
+        mainScreen.SearchTextChanged += UpdateSearch;
         mainScreen.FavoriteGroupRequested += AddFavoriteGroup;
         mainScreen.FavoriteSampleRequested += ToggleSampleInFavoriteGroup;
         mainScreen.FavoriteGroupFilterRequested += SetFavoriteGroupFilter;
@@ -298,10 +306,17 @@ public partial class MainWindow : Window
         args.Handled = true;
         switch (shortcut)
         {
-            case Shortcut.NextNeighbour:
+            case Shortcut.NextSearchResult when searchFilter is not null:
+                StepThroughSearchResults(1);
+                break;
+            case Shortcut.PreviousSearchResult when searchFilter is not null:
+                StepThroughSearchResults(-1);
+                break;
+            // Ohne Suche gehen auch ↑/↓ durch die Nachbarn
+            case Shortcut.NextNeighbour or Shortcut.NextSearchResult:
                 StepThroughNeighbours(1);
                 break;
-            case Shortcut.PreviousNeighbour:
+            case Shortcut.PreviousNeighbour or Shortcut.PreviousSearchResult:
                 StepThroughNeighbours(-1);
                 break;
             case Shortcut.PlaySelected:
@@ -330,9 +345,16 @@ public partial class MainWindow : Window
     }
 
     // Spielt im Kreis das Ausgangssample und seine N nächsten Nachbarn, danach wieder das Ausgangssample.
-    // Ohne Ausgangssample wird das ausgewählte Sample dazu, wie bei einem Rechtsklick.
+    // Ohne Ausgangssample wird das ausgewählte Sample dazu, wie bei einem Rechtsklick. Ebenso, wenn das
+    // ausgewählte Sample nicht zum Kreis gehört (z. B. ein Suchtreffer): Dann geht es bei dessen Nachbarn weiter.
     private void StepThroughNeighbours(int direction)
     {
+        if (neighbourAnchor is { } currentAnchor && selectedSample is not null
+            && !Equals(selectedSample, currentAnchor) && !anchorNeighbours.Contains(selectedSample))
+        {
+            SelectSample(selectedSample, toggleNeighbourAnchor: true);
+        }
+
         if (neighbourAnchor is null)
         {
             if (selectedSample is null)
@@ -358,24 +380,54 @@ public partial class MainWindow : Window
         patternTransport.Update(pattern, state.PreviewVolume);
     }
 
+    // Hebt beim Tippen alle sichtbaren Samples hervor, deren Pfad den Suchbegriff enthält. Leer: keine Suche.
+    private void UpdateSearch(string query)
+    {
+        query = query.Trim();
+        searchFilter = query.Length == 0 ? null : query;
+        UpdateSearchResults();
+        searchIndex = -1;
+        mainScreen.SetSearchResult(searchFilter is null ? string.Empty
+            : searchResults.Count == 0 ? "No matching sample identifier was found."
+            : $"{searchResults.Count} found, ↑ ↓ to play them");
+    }
+
+    // Enter im Suchfeld: spielt den nächsten Treffer
     private void SearchSample(string query)
     {
-        if (string.IsNullOrWhiteSpace(query))
+        if (!string.Equals(query.Trim(), searchFilter ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+        {
+            UpdateSearch(query);
+        }
+
+        if (searchFilter is null)
         {
             mainScreen.SetSearchResult("Enter a sample identifier to search.");
             return;
         }
 
-        var match = visiblePoints.Keys.FirstOrDefault(sample =>
-            sample.FullPath.Contains(query, StringComparison.OrdinalIgnoreCase));
-        if (match is null)
+        StepThroughSearchResults(1);
+    }
+
+    private static bool MatchesSearch(FileIdentifier sample, string query) =>
+        sample.FullPath.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+    // Geht im Kreis durch die Treffer der Suche und spielt jeden ab
+    private void StepThroughSearchResults(int direction)
+    {
+        if (searchResults.Count == 0)
         {
-            mainScreen.SetSearchResult("No matching sample identifier was found.");
             return;
         }
 
-        SelectSample(match, toggleNeighbourAnchor: false);
-        mainScreen.SetSearchResult("Sample selected.");
+        searchIndex = searchIndex < 0
+            ? (direction > 0 ? 0 : searchResults.Count - 1)
+            : ((searchIndex + direction) % searchResults.Count + searchResults.Count) % searchResults.Count;
+        var sample = searchResults[searchIndex];
+        // Werden gerade Nachbarn gezeigt, wechseln sie zum neuen Treffer, damit nur eine Stelle markiert ist
+        var moveNeighbours = neighbourAnchor is not null && !Equals(neighbourAnchor, sample);
+        SelectSample(sample, toggleNeighbourAnchor: moveNeighbours, playSample: true);
+        mainScreen.SetSearchResult($"{searchIndex + 1} / {searchResults.Count}: {sample.FileName}");
     }
 
     private void SelectSample(FileIdentifier? sample, bool toggleNeighbourAnchor, bool playSample = false)
@@ -459,30 +511,43 @@ public partial class MainWindow : Window
         Send(new SaveUIState(CaptureState()));
     }
 
-    private void RefreshPlot()
+    private Dictionary<FileIdentifier, (double x, double y)> FavoriteFilteredPoints()
     {
-        if (activeFavoriteGroup is null)
+        if (activeFavoriteGroup is null || !state.FavoriteGroups.TryGetValue(activeFavoriteGroup, out var samples))
         {
-            visiblePoints = allPoints;
-        }
-        else if (state.FavoriteGroups.TryGetValue(activeFavoriteGroup, out var samples))
-        {
-            var favoritePaths = new HashSet<string>(samples, StringComparer.OrdinalIgnoreCase);
-            visiblePoints = allPoints
-                .Where(point => favoritePaths.Contains(point.Key.FullPath))
-                .ToDictionary(point => point.Key, point => point.Value);
-        }
-        else
-        {
-            visiblePoints = allPoints;
+            return allPoints;
         }
 
+        var favoritePaths = new HashSet<string>(samples, StringComparer.OrdinalIgnoreCase);
+        return allPoints
+            .Where(point => favoritePaths.Contains(point.Key.FullPath))
+            .ToDictionary(point => point.Key, point => point.Value);
+    }
+
+    private void RefreshPlot()
+    {
+        visiblePoints = FavoriteFilteredPoints();
         if (selectedSample is not null && !visiblePoints.ContainsKey(selectedSample))
         {
             SelectSample(null, false);
         }
 
         mainScreen.UpdatePlot(visiblePoints, sortedDistancesPerSample);
+        // Treffer, die nicht mehr auf der Map sind (Favoritenfilter, neue Karte), fallen aus der Suche heraus
+        UpdateSearchResults();
+        searchIndex = selectedSample is null ? -1 : searchResults.IndexOf(selectedSample);
+    }
+
+    private void UpdateSearchResults()
+    {
+        searchResults = searchFilter is not { } query
+            ? []
+            : visiblePoints.Keys
+                .Where(sample => MatchesSearch(sample, query))
+                .OrderBy(sample => sample.FileName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(sample => sample.FullPath, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        mainScreen.SetSearchResults(searchFilter is null ? null : searchResults);
     }
 
     private void ResetState()

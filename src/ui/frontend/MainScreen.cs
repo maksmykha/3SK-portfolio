@@ -40,6 +40,8 @@ public sealed class MainScreen : UserControl
     public event Action<VisualisationWeights, uint>? PlotUpdateRequested;
     public event Action<VisualisationWeights>? WeightsChanged;
     public event Action<string>? SearchRequested;
+    public event Action<int>? SearchStepRequested;
+    public event Action<string>? SearchTextChanged;
     public event Action<string>? FavoriteGroupRequested;
     public event Action<string>? FavoriteSampleRequested;
     public event Action<string?>? FavoriteGroupFilterRequested;
@@ -94,6 +96,8 @@ public sealed class MainScreen : UserControl
         centerArea.NeighboursChanged += (anchor, neighbours) => NeighboursChanged?.Invoke(anchor, neighbours);
         rightSidebar.PlaybackRequested += shouldPlay => PlaybackRequested?.Invoke(shouldPlay);
         topBar.SearchRequested += query => SearchRequested?.Invoke(query);
+        topBar.SearchStepRequested += direction => SearchStepRequested?.Invoke(direction);
+        topBar.SearchTextChanged += query => SearchTextChanged?.Invoke(query);
         topBar.FavoriteGroupRequested += name => FavoriteGroupRequested?.Invoke(name);
         topBar.FavoriteGroupFilterRequested += groupName =>
             FavoriteGroupFilterRequested?.Invoke(groupName);
@@ -276,6 +280,9 @@ public sealed class MainScreen : UserControl
         rightSidebar.SetPlaybackState(isPlaying, message, playingSample);
 
     public void SetSearchResult(string message) => topBar.SetSearchResult(message);
+
+    // null: keine Suche. Sonst werden die Treffer hervorgehoben und alle anderen Samples ausgeblendet.
+    public void SetSearchResults(IReadOnlyCollection<FileIdentifier>? results) => centerArea.SetSearchResults(results);
 
     public void SetFavoriteGroups(Dictionary<string, List<string>> groups)
     {

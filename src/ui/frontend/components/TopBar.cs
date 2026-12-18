@@ -26,10 +26,16 @@ public sealed class TopBar : Border
     private readonly Popup favoritesPopup;
     private readonly TextBlock groupCountLabel;
     private long searchStatusGeneration;
+    // Leert die Suche, nur sichtbar, solange etwas im Suchfeld steht
+    private readonly Button clearSearchButton = new() { Content = "✕", IsVisible = false };
     private Dictionary<string, List<string>> groups;
     private string? activeFavoriteGroup;
 
     public event Action<string>? SearchRequested;
+    // Bei jeder Eingabe: Treffer live auf der Map hervorheben
+    public event Action<string>? SearchTextChanged;
+    // +1: nächster, -1: vorheriger Treffer der Suche
+    public event Action<int>? SearchStepRequested;
     public event Action<string>? FavoriteGroupRequested;
     public event Action<string?>? FavoriteGroupFilterRequested;
     public event Action? ClearFavoritesRequested;
@@ -117,13 +123,38 @@ public sealed class TopBar : Border
 
         var searchButton = new Button { Content = "Search" };
         searchButton.Click += (_, _) => SearchRequested?.Invoke(searchInput.Text ?? string.Empty);
-        searchInput.KeyDown += (_, args) =>
+        clearSearchButton.Click += (_, _) => ClearSearch();
+        ToolTip.SetTip(clearSearchButton, "Clear the search (Esc in the search box)");
+        searchInput.TextChanged += (_, _) =>
         {
-            if (args.Key == Avalonia.Input.Key.Enter)
-            {
-                SearchRequested?.Invoke(searchInput.Text ?? string.Empty);
-            }
+            clearSearchButton.IsVisible = !string.IsNullOrEmpty(searchInput.Text);
+            SearchTextChanged?.Invoke(searchInput.Text ?? string.Empty);
         };
+        Avalonia.Automation.AutomationProperties.SetName(clearSearchButton, "Clear search");
+        // Tunnel, weil die TextBox ↑/↓ sonst selbst verarbeitet (Cursor an den Anfang/das Ende)
+        searchInput.AddHandler(KeyDownEvent, (_, args) =>
+        {
+            switch (args.Key)
+            {
+                case Avalonia.Input.Key.Up:
+                    SearchStepRequested?.Invoke(-1);
+                    break;
+                case Avalonia.Input.Key.Escape when clearSearchButton.IsVisible:
+                    ClearSearch();
+                    break;
+                case Avalonia.Input.Key.Enter:
+                    // Spielt den nächsten Treffer (MainWindow)
+                    SearchRequested?.Invoke(searchInput.Text ?? string.Empty);
+                    break;
+                case Avalonia.Input.Key.Down:
+                    SearchStepRequested?.Invoke(1);
+                    break;
+                default:
+                    return;
+            }
+
+            args.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
         var addGroupButton = new Button { Content = "Create" };
         void RequestCreateGroup()
@@ -210,16 +241,18 @@ public sealed class TopBar : Border
         // Die Breite begrenzt die Spalte (MaxWidth 560), das Suchfeld füllt sie aus
         var searchArea = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
+            ColumnDefinitions = new ColumnDefinitions("*, Auto, Auto"),
             ColumnSpacing = 8,
             Children =
             {
                 ThemeResources.Framed(searchInput),
-                searchButton
+                searchButton,
+                clearSearchButton
             }
         };
         Grid.SetColumn(searchInput, 0);
         Grid.SetColumn(searchButton, 1);
+        Grid.SetColumn(clearSearchButton, 2);
 
         var duplicatesButton = new Button
         {
@@ -322,6 +355,9 @@ public sealed class TopBar : Border
         searchInput.Focus();
         searchInput.SelectAll();
     }
+
+    // Ein leeres Suchfeld hebt die Hervorhebung auf (über SearchTextChanged)
+    private void ClearSearch() => searchInput.Text = string.Empty;
 
     public void SetSearchResult(string message)
     {

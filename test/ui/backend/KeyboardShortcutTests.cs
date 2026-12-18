@@ -137,4 +137,75 @@ public sealed class KeyboardShortcutTests
                 dataControlToUi.Writer.TryComplete();
             }
         });
+
+    [Fact]
+    public Task SearchHighlightsWhileTypingAndArrowKeysCombineResultsAndNeighbours() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var uiToDataControl = Channel.CreateUnbounded<IUI2DataControl>();
+            var dataControlToUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var window = new MainWindow(dataControlToUi.Reader, uiToDataControl.Writer);
+            void Call(string name, params object?[] arguments) => window.GetType()
+                .GetMethod(name, BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(window, arguments);
+            T Field<T>(string name) => (T)window.GetType()
+                .GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+            FileIdentifier? Selected() => Field<FileIdentifier?>("selectedSample");
+            void Press(Key key) =>
+                window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = window });
+            try
+            {
+                // Die Dateien gibt es nicht, beim Abspielen ist also nichts zu hören
+                FileIdentifier Sample(string name) => new() { FullPath = Path.Combine(Path.GetTempPath(), name) };
+                var (kickB, kickA, snare) = (Sample("kick b.wav"), Sample("Kick A.wav"), Sample("snare.wav"));
+                Call("ApplyMessage", new UpdatePlotVariables(
+                    new() { [kickB] = (0, 0), [kickA] = (1, 0), [snare] = (2, 0) },
+                    new() { [kickA] = [(snare, 1), (kickB, 2)], [kickB] = [(snare, 1), (kickA, 2)] }));
+                var screen = Assert.IsType<MainScreen>(window.Content);
+                if (screen.IsLoading)
+                {
+                    screen.HideLoading();
+                }
+
+                screen.SetNearestNeighboursCount(1);
+                var search = Assert.Single(screen.GetLogicalDescendants().OfType<TextBox>(),
+                    box => box.PlaceholderText == "Find a sample by name");
+
+                // Beim Tippen werden die Treffer bestimmt, alle Samples bleiben auf der Map
+                search.Text = "kick";
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.Equal([kickA, kickB], Field<List<FileIdentifier>>("searchResults"));
+                Assert.Equal(3, Field<Dictionary<FileIdentifier, (double x, double y)>>("visiblePoints").Count);
+                Assert.Null(Selected());
+
+                // ↑/↓ gehen durch die Treffer
+                Press(Key.Down);
+                Assert.Equal(kickA, Selected());
+                Press(Key.Down);
+                Assert.Equal(kickB, Selected());
+
+                // ←/→ gehen durch die Nachbarn des Treffers, auch zu snare, das nicht zur Suche passt
+                Press(Key.Right);
+                Assert.Equal(snare, Selected());
+                Press(Key.Right);
+                Assert.Equal(kickB, Selected());
+
+                // Wieder ↓: nächster Treffer, die Nachbarn wechseln mit
+                Press(Key.Down);
+                Assert.Equal(kickA, Selected());
+                Press(Key.Right);
+                Assert.Equal(snare, Selected());
+
+                // Leeres Suchfeld: keine Suche mehr, ↓ geht wieder durch die Nachbarn
+                search.Text = string.Empty;
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.Empty(Field<List<FileIdentifier>>("searchResults"));
+                Press(Key.Down);
+                Assert.Equal(kickA, Selected());
+            }
+            finally
+            {
+                uiToDataControl.Writer.TryComplete();
+                dataControlToUi.Writer.TryComplete();
+            }
+        });
 }
