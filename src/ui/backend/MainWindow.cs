@@ -49,6 +49,7 @@ public partial class MainWindow : Window
             duplicatesScreen.SetPlayingSample(sample, error);
         };
         mainScreen.SampleRootChanged += UpdateSampleRoot;
+        mainScreen.SampleRootMoved += RebaseSampleRoot;
         mainScreen.PlotUpdateRequested += RequestPlotUpdate;
         mainScreen.WeightsChanged += weights => state.VisualisationWeights = weights;
         mainScreen.SearchRequested += SearchSample;
@@ -168,6 +169,12 @@ public partial class MainWindow : Window
             case SendLoadingProgress progress:
                 ShowLoadingProgress(progress);
                 break;
+            case SampleRootNotFound notFound:
+                mainScreen.ShowSampleRootNotFound(notFound.SampleRoot.Path, notFound.CanRebase);
+                break;
+            case RebaseFolderMismatch mismatch:
+                mainScreen.ShowRebaseFolderMismatch(mismatch.OldSampleRoot.Path, mismatch.NewSampleRoot.Path);
+                break;
         }
     }
 
@@ -228,6 +235,16 @@ public partial class MainWindow : Window
         samplePreview.Stop();
         mainScreen.ShowLoading("Opening sample folder ...");
         Send(new UpdateSampleRoot(new FolderPath { Path = path }));
+    }
+
+    // Der Sample-Ordner wurde verschoben: DataControl schreibt seine Bibliothek auf den neuen Ort um und öffnet ihn.
+    // Wie bei UpdateSampleRoot kommt am Ende genau ein Finished, auch wenn der Umzug nicht möglich ist.
+    private void RebaseSampleRoot(string oldPath, string newPath)
+    {
+        samplePreview.Stop();
+        mainScreen.SetSampleRoot(newPath);
+        mainScreen.ShowLoading("Moving library to the new folder ...");
+        Send(new RebaseSampleRoot(new FolderPath { Path = oldPath }, new FolderPath { Path = newPath }));
     }
 
     private void RequestFirstPlotWhenReady()

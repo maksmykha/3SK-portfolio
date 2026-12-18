@@ -4,13 +4,12 @@ namespace _3SK.DATA_CONTROL;
 // neuen Ordner umgeschrieben, damit die Analyseergebnisse erhalten bleiben.
 internal static class LibraryRebase
 {
-    // Lädt die alte Bibliothek, schreibt ihre Pfade um, speichert sie als 3SK-Datei des neuen Ordners
-    // und löscht die alte Datei. Gibt die umgezogene Bibliothek zurück.
-    public static PersistentData Move(string dataFolder, FolderPath oldSampleRoot, FolderPath newSampleRoot,
-                                      string analysisVersion)
+    // Lädt die alte Bibliothek und schreibt ihre Pfade auf den neuen Ordner um. Gespeichert wird noch nichts,
+    // erst Complete ersetzt die alte 3SK-Datei.
+    public static PersistentData LoadMoved(string dataFolder, FolderPath oldSampleRoot, FolderPath newSampleRoot,
+                                           string analysisVersion)
     {
-        var oldFile = PersistentData.FileFor(dataFolder, oldSampleRoot);
-        var library = PersistentData.LoadOrCreate(oldFile);
+        var library = PersistentData.LoadOrCreate(PersistentData.FileFor(dataFolder, oldSampleRoot));
         library.DiscardResultsIfAnalysisChanged(analysisVersion);
 
         // Pfade der Samples vom alten auf den neuen Ordner umschreiben. Verglichen wird mit angehängtem Trennzeichen,
@@ -23,21 +22,41 @@ internal static class LibraryRebase
                 ? newPrefix + sample.Key[oldPrefix.Length..]
                 : sample.Key,
             sample => sample.Value);
+        return library;
+    }
 
+    // Ist der neue Ordner wirklich der verschobene? Dann liegt dort der Großteil der alten Samples unter
+    // demselben relativen Pfad. Mehr als die Hälfte, damit ein falsch gewählter Ordner nicht wegen einzelner
+    // gleich benannter Dateien (z. B. "kick.wav") die alte Bibliothek übernimmt. Einzelne seitdem gelöschte
+    // Samples stören nicht. Eine leere Bibliothek passt immer, es geht nichts verloren.
+    public static bool MatchesNewFolder(PersistentData movedLibrary)
+    {
+        if (movedLibrary.Samples.Count == 0)
+        {
+            return true;
+        }
+
+        var found = movedLibrary.Samples.Keys.Count(File.Exists);
+        return found * 2 > movedLibrary.Samples.Count;
+    }
+
+    // Speichert die umgeschriebene Bibliothek als 3SK-Datei des neuen Ordners und löscht die alte Datei.
+    public static void Complete(PersistentData movedLibrary, string dataFolder, FolderPath oldSampleRoot,
+                                FolderPath newSampleRoot, string analysisVersion)
+    {
         // Hat der neue Ordner schon eine 3SK-Datei, bleiben deren Analyseergebnisse zusätzlich erhalten
         var newFile = PersistentData.FileFor(dataFolder, newSampleRoot);
         var existingLibrary = PersistentData.LoadOrCreate(newFile);
         existingLibrary.DiscardResultsIfAnalysisChanged(analysisVersion);
         foreach (var (hash, result) in existingLibrary.AnalysisResults)
         {
-            library.AnalysisResults.TryAdd(hash, result);
+            movedLibrary.AnalysisResults.TryAdd(hash, result);
         }
 
-        library.SampleRoot = newSampleRoot;
-        library.File3SK = newFile;
-        library.Save();
-        File.Delete(oldFile);
+        movedLibrary.SampleRoot = newSampleRoot;
+        movedLibrary.File3SK = newFile;
+        movedLibrary.Save();
+        File.Delete(PersistentData.FileFor(dataFolder, oldSampleRoot));
         Console.WriteLine($"3SK-Datei von {oldSampleRoot} auf {newSampleRoot} übertragen");
-        return library;
     }
 }

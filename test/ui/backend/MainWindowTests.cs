@@ -297,4 +297,55 @@ public sealed class MainWindowTests
                 File.Delete(image);
             }
         });
+
+    [Fact]
+    public Task MissingSampleRootShowsHintWithRebaseOption() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var uiToDataControl = Channel.CreateUnbounded<IUI2DataControl>();
+            var dataControlToUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var window = new MainWindow(dataControlToUi.Reader, uiToDataControl.Writer);
+            try
+            {
+                var screen = Assert.IsType<MainScreen>(window.Content);
+                var hint = Assert.Single(screen.GetLogicalDescendants().OfType<Control>(),
+                    control => Avalonia.Automation.AutomationProperties.GetName(control) == "Sample folder not found");
+                Assert.False(hint.IsVisible);
+
+                window.GetType().GetMethod("ApplyMessage", System.Reflection.BindingFlags.NonPublic
+                        | System.Reflection.BindingFlags.Instance)!
+                    .Invoke(window, [new SampleRootNotFound(new FolderPath { Path = @"D:\Moved" }, CanRebase: true)]);
+
+                // Hinweis mit Knopf zum Wählen des neuen Orts; Close blendet ihn wieder aus
+                Assert.True(hint.IsVisible);
+                var buttons = hint.GetLogicalDescendants().OfType<Button>().ToList();
+                Assert.True(Assert.Single(buttons, button => Equals(button.Content, "Choose new location ...")).IsVisible);
+                Assert.Single(buttons, button => Equals(button.Content, "Close"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.False(hint.IsVisible);
+
+                // Falscher Ordner gewählt: OK öffnet ihn als neuen Ordner
+                window.GetType().GetMethod("ApplyMessage", System.Reflection.BindingFlags.NonPublic
+                        | System.Reflection.BindingFlags.Instance)!
+                    .Invoke(window, [new RebaseFolderMismatch(new FolderPath { Path = @"D:\Moved" },
+                        new FolderPath { Path = @"D:\Other" })]);
+                Assert.True(hint.IsVisible);
+                Assert.False(Assert.Single(buttons, button => Equals(button.Content, "Choose new location ...")).IsVisible);
+                while (uiToDataControl.Reader.TryRead(out _))
+                {
+                }
+
+                Assert.Single(buttons, button => Equals(button.Content, "OK"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.False(hint.IsVisible);
+                Assert.True(uiToDataControl.Reader.TryRead(out var open));
+                Assert.Equal(@"D:\Other", Assert.IsType<UpdateSampleRoot>(open).SampleRootPath.Path);
+            }
+            finally
+            {
+                window.Close();
+                uiToDataControl.Writer.TryComplete();
+                dataControlToUi.Writer.TryComplete();
+            }
+        });
 }

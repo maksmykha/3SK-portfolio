@@ -17,6 +17,8 @@ public sealed class MainScreen : UserControl
 
     // Ladeanzeige beim Ordnerwechsel: liegt über dem ganzen Bereich unter der TopBar und fängt alle Klicks ab
     private readonly Border loadingOverlay;
+    // Hinweis, wenn der Sample-Ordner nicht mehr da ist, mit der Möglichkeit, den neuen Ort zu wählen
+    private readonly SampleRootNotFoundOverlay sampleRootNotFound = new();
     private readonly TextBlock loadingText = new()
     {
         FontFamily = ThemeResources.DisplayFont,
@@ -47,6 +49,7 @@ public sealed class MainScreen : UserControl
     public event Action<string>? ThemeSelected;
     public event Action<bool>? ColorByCategoryChanged;
     public event Action<string?, bool>? MapImageChanged;
+    public event Action<string, string>? SampleRootMoved;
     public event Action? DuplicatesRequested;
     public event Action<FileIdentifier, bool>? SampleClicked;
     public event Action<bool>? PlaybackRequested;
@@ -121,7 +124,20 @@ public sealed class MainScreen : UserControl
         loadingOverlay = CreateLoadingOverlay();
         Grid.SetColumnSpan(loadingOverlay, mainGrid.ColumnDefinitions.Count);
         Grid.SetRowSpan(loadingOverlay, mainGrid.RowDefinitions.Count);
+        // Unter der Ladeanzeige: DataControl beendet den Ladevorgang direkt nach diesem Hinweis, dann ist er sichtbar
+        Grid.SetColumnSpan(sampleRootNotFound, mainGrid.ColumnDefinitions.Count);
+        Grid.SetRowSpan(sampleRootNotFound, mainGrid.RowDefinitions.Count);
+        mainGrid.Children.Add(sampleRootNotFound);
         mainGrid.Children.Add(loadingOverlay);
+        sampleRootNotFound.NewLocationChosen += (oldPath, newPath) => SampleRootMoved?.Invoke(oldPath, newPath);
+        // Falscher Ordner, trotzdem öffnen: wie eine normale Ordnerwahl in der Sidebar
+        sampleRootNotFound.OpenAsNewFolder += path =>
+        {
+            SetSampleRoot(path);
+            SampleRootChanged?.Invoke(path);
+        };
+        // Abgebrochen: Der alte Ordner bleibt gewählt, bis ein anderer gewählt wird
+        sampleRootNotFound.MismatchCancelled += SetSampleRoot;
 
         Content = new DockPanel
         {
@@ -139,6 +155,11 @@ public sealed class MainScreen : UserControl
         leftSidebar.SetSampleRoot(path);
         rightSidebar.SetSampleRoot(path);
     }
+
+    public void ShowSampleRootNotFound(string path, bool canRebase) => sampleRootNotFound.Show(path, canRebase);
+
+    public void ShowRebaseFolderMismatch(string oldPath, string newPath) =>
+        sampleRootNotFound.ShowMismatch(oldPath, newPath);
 
     // Zeigt die Ladeanzeige und sperrt die Bedienung. total = 0: Gesamtzahl unbekannt, der Balken läuft durch.
     public void ShowLoading(string message, int completed = 0, int total = 0)

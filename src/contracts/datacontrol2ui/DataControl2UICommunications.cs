@@ -7,6 +7,16 @@ public sealed record SendSampleRoot(FolderPath SampleRootPath) : IDataControl2UI
 
 public sealed record SendUIState(UIState UIState) : IDataControl2UI;
 
+// Der Sample-Ordner, der geöffnet werden sollte (beim Start der zuletzt gewählte), existiert nicht.
+// CanRebase: Für den Ordner gibt es eine Bibliothek. Wurde er verschoben, kann die UI mit RebaseSampleRoot
+// den neuen Ort melden, dann bleiben die Analyseergebnisse erhalten.
+public sealed record SampleRootNotFound(FolderPath SampleRoot, bool CanRebase) : IDataControl2UI;
+
+// Antwort auf RebaseSampleRoot, wenn im neuen Ordner nicht die Samples des alten liegen (falscher Ordner gewählt).
+// Es wurde nichts umgezogen und nichts geöffnet, die Bibliothek des alten Ordners bleibt erhalten.
+// Die UI kann den neuen Ordner mit UpdateSampleRoot normal öffnen oder einen anderen wählen.
+public sealed record RebaseFolderMismatch(FolderPath OldSampleRoot, FolderPath NewSampleRoot) : IDataControl2UI;
+
 public sealed record UpdatePlotVariables(Dictionary<FileIdentifier, (double x, double y)> ScatterPlotData, 
                                          Dictionary<FileIdentifier, (FileIdentifier, double)[]> SortedDistancesPerSample) : IDataControl2UI;
 

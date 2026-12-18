@@ -73,7 +73,12 @@ public sealed class DataControlTests
 
             await dataControl.ReactToCommunicationFromUI(token);
 
+            // Die UI erfährt, dass der Ordner fehlt. Eine Bibliothek gibt es dafür nicht, also kein Rebase
             Assert.True(toUi.Reader.TryReadIgnoringProgress(out var response));
+            var notFound = Assert.IsType<SampleRootNotFound>(response);
+            Assert.False(notFound.CanRebase);
+
+            Assert.True(toUi.Reader.TryReadIgnoringProgress(out response));
             var sampleRoot = Assert.IsType<SendSampleRoot>(response);
             Assert.Equal(validRoot.Path, sampleRoot.SampleRootPath.Path);
         }
@@ -353,6 +358,120 @@ public sealed class DataControlTests
             Assert.Equal(Path.Combine(newRoot.Path, "kick.wav"), file.FullPath);
             Assert.True(File.Exists(PersistentData.FileFor(dataDirectory, newRoot)));
             Assert.False(File.Exists(PersistentData.FileFor(dataDirectory, oldRoot)));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RebaseIntoWrongFolderKeepsOldLibrary()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("3sk-rebase-");
+
+        try
+        {
+            var dataDirectory = Path.Combine(folder.FullName, "3sk-data");
+            var oldRoot = new FolderPath { Path = Path.Combine(folder.FullName, "old") };
+            var otherRoot = new FolderPath { Path = Path.Combine(folder.FullName, "other") };
+            Directory.CreateDirectory(oldRoot.Path);
+            Directory.CreateDirectory(otherRoot.Path);
+            await File.WriteAllBytesAsync(Path.Combine(oldRoot.Path, "kick.wav"), [1], token);
+            await File.WriteAllBytesAsync(Path.Combine(otherRoot.Path, "snare.wav"), [2], token);
+
+            var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+            var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var dataControl = new DataControl(fromUi.Reader, toUi.Writer, dataDirectory: dataDirectory);
+            var running = dataControl.ReactToCommunicationFromUI(token);
+
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(oldRoot), token);
+            await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
+            Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+
+            // Im anderen Ordner liegt kick.wav nicht: nicht umziehen, sondern nachfragen
+            await fromUi.Writer.WriteAsync(new RebaseSampleRoot(oldRoot, otherRoot), token);
+            var mismatch = Assert.IsType<RebaseFolderMismatch>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+
+            fromUi.Writer.Complete();
+            await running;
+
+            Assert.Equal(otherRoot.Path, mismatch.NewSampleRoot.Path);
+            Assert.True(File.Exists(PersistentData.FileFor(dataDirectory, oldRoot)));
+            Assert.False(File.Exists(PersistentData.FileFor(dataDirectory, otherRoot)));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RebaseWithoutOldLibraryOpensNewFolder()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("3sk-rebase-");
+
+        try
+        {
+            var dataDirectory = Path.Combine(folder.FullName, "3sk-data");
+            var oldRoot = new FolderPath { Path = Path.Combine(folder.FullName, "old") };
+            var newRoot = new FolderPath { Path = Path.Combine(folder.FullName, "new") };
+            Directory.CreateDirectory(newRoot.Path);
+
+            var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+            var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var dataControl = new DataControl(fromUi.Reader, toUi.Writer, dataDirectory: dataDirectory);
+            var running = dataControl.ReactToCommunicationFromUI(token);
+
+            // Für den alten Ordner gab es nie eine 3SK-Datei: der neue wird trotzdem geöffnet
+            await fromUi.Writer.WriteAsync(new RebaseSampleRoot(oldRoot, newRoot), token);
+            await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
+            var root = Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+
+            fromUi.Writer.Complete();
+            await running;
+
+            Assert.Equal(newRoot.Path, root.SampleRootPath.Path);
+            Assert.True(File.Exists(PersistentData.FileFor(dataDirectory, newRoot)));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MissingSampleRootWithLibraryOffersRebase()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("3sk-missing-");
+
+        try
+        {
+            var root = new FolderPath { Path = Path.Combine(folder.FullName, "samples") };
+            Directory.CreateDirectory(root.Path);
+
+            var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+            var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var dataControl = new DataControl(fromUi.Reader, toUi.Writer, dataDirectory: Path.Combine(folder.FullName, "3sk-data"));
+            var running = dataControl.ReactToCommunicationFromUI(token);
+
+            // Einmal öffnen, damit es eine Bibliothek gibt, dann ist der Ordner weg
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(root), token);
+            await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
+            Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+            Directory.Delete(root.Path);
+
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(root), token);
+            var notFound = Assert.IsType<SampleRootNotFound>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+
+            fromUi.Writer.Complete();
+            await running;
+
+            Assert.Equal(root.Path, notFound.SampleRoot.Path);
+            Assert.True(notFound.CanRebase);
         }
         finally
         {

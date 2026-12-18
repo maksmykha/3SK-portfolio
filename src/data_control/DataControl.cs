@@ -343,7 +343,10 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
     {
         if (!sampleRoot.Exists)
         {
+            // Die UI fragt dann nach, ob der Ordner verschoben wurde
             Console.WriteLine($"Sample-Ordner nicht gefunden: {sampleRoot}");
+            var hasLibrary = File.Exists(PersistentData.FileFor(dataFolder, sampleRoot));
+            Send(new SampleRootNotFound(sampleRoot, hasLibrary));
             return;
         }
 
@@ -382,10 +385,12 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             return;
         }
 
-        // Die alte Bibliothek gibt es weder als Datei noch ist sie gerade geöffnet (ungespeichert): nichts umzuziehen
+        // Die alte Bibliothek gibt es weder als Datei noch ist sie gerade geöffnet (ungespeichert): nichts umzuziehen.
+        // Die UI zeigt aber schon den neuen Ordner an, deshalb wird er normal geöffnet.
         if (!File.Exists(oldFile) && persistentData.File3SK != oldFile)
         {
-            Console.WriteLine($"Keine 3SK-Datei für {oldSampleRoot} gefunden");
+            Console.WriteLine($"Keine 3SK-Datei für {oldSampleRoot} gefunden, {newSampleRoot} wird neu geöffnet");
+            await OpenSampleRoot(newSampleRoot, cancellationToken);
             return;
         }
 
@@ -395,7 +400,18 @@ public class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
             persistentData.Save();
         }
 
-        var library = LibraryRebase.Move(dataFolder, oldSampleRoot, newSampleRoot, CurrentAnalysisVersion);
+        var library = LibraryRebase.LoadMoved(dataFolder, oldSampleRoot, newSampleRoot, CurrentAnalysisVersion);
+
+        // Falscher Ordner gewählt: nichts umziehen, die alte Bibliothek bleibt erhalten.
+        // Die UI fragt nach, ob der Ordner stattdessen normal geöffnet werden soll.
+        if (!LibraryRebase.MatchesNewFolder(library))
+        {
+            Console.WriteLine($"{newSampleRoot} enthält nicht die Samples von {oldSampleRoot}, nicht umgezogen");
+            Send(new RebaseFolderMismatch(oldSampleRoot, newSampleRoot));
+            return;
+        }
+
+        LibraryRebase.Complete(library, dataFolder, oldSampleRoot, newSampleRoot, CurrentAnalysisVersion);
 
         // Wie OpenSampleRoot, aber ohne erneutes Laden: library ist schon die Bibliothek des neuen Ordners
         persistentData = library;
