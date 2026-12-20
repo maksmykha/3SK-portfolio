@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Platform;
 
 namespace _3SK.UI;
 
@@ -7,6 +8,11 @@ public partial class MainWindow
     private MainScreen CreateMainScreen()
     {
         Title = "SimpleSampleSeaKing";
+        // App-Icon in Titelleiste und Taskleiste
+        using (var iconStream = AssetLoader.Open(new Uri("avares://3SK/assets/logo/app-icon.png")))
+        {
+            Icon = new WindowIcon(iconStream);
+        }
         Background = ThemeResources.Water;
         Foreground = ThemeResources.PrimaryText;
         MinWidth = 900;

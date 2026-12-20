@@ -8,12 +8,16 @@
     <Nullable>enable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
+    <!-- Icon der 3SK.exe im Explorer (Windows) -->
+    <ApplicationIcon>..\assets\logo\app-icon.ico</ApplicationIcon>
     <PublishDir>$(MSBuildThisFileDirectory)../publish/published/$(RuntimeIdentifier)/</PublishDir>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="..\src\**\*.cs" />
     <AvaloniaResource Include="..\assets\logo\logo3SK-topbar.png" Link="assets\logo\logo3SK-topbar.png" />
+    <!-- App-Icon für Titelleiste und Taskleiste -->
+    <AvaloniaResource Include="..\assets\logo\app-icon.png" Link="assets\logo\app-icon.png" />
     <!-- Metronom-Sound des Patterns; fehlt er, erzeugt 3SK selbst einen Klick -->
     <AvaloniaResource Include="..\assets\sounds\*.wav" Link="assets\sounds\%(Filename)%(Extension)" />
   </ItemGroup>
