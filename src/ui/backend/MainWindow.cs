@@ -107,6 +107,7 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         mainScreen.PatternPlayRequested += patternTransport.SetPlaying;
         mainScreen.PatternExportRequested += patternTransport.Export;
+        mainScreen.PatternSampleLocateRequested += ShowPatternSampleOnMap;
         mainScreen.DuplicatesRequested += ShowDuplicates;
         duplicatesScreen.DeleteRequested += sample =>
         {
@@ -372,6 +373,21 @@ public partial class MainWindow : Window
 
         var next = KeyboardShortcuts.NextInCycle(anchor, anchorNeighbours, selectedSample, direction);
         SelectSample(next, toggleNeighbourAnchor: false, playSample: true);
+    }
+
+    // Doppelklick auf ein Sample im Pattern: auf der Map auswählen und dorthin schieben, ohne es abzuspielen
+    // (das Pattern läuft vielleicht gerade). Kommt es aus einem anderen Ordner, steht ein Hinweis im Pattern.
+    private void ShowPatternSampleOnMap(string path)
+    {
+        var sample = new FileIdentifier { FullPath = path };
+        if (!mainScreen.CenterMapOnSample(sample))
+        {
+            mainScreen.SetPatternStatus($"{Path.GetFileName(path)} is not on the map of this sample folder.");
+            return;
+        }
+
+        mainScreen.SetPatternStatus(null);
+        SelectSample(sample, toggleNeighbourAnchor: false);
     }
 
     private void ChangePattern(PatternState pattern)

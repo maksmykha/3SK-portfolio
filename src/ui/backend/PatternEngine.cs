@@ -3,6 +3,21 @@ using NAudio.Wave.SampleProviders;
 
 namespace _3SK.UI;
 
+// Lautstärke und Panning je Spur, Velocity je Schlag, fertig für den Audio-Thread
+public sealed record PatternMix(float[] Volumes, float[] Pans, float[][] Velocities)
+{
+    public static PatternMix Default { get; } = From(new PatternState());
+
+    public static PatternMix From(PatternState pattern)
+    {
+        var normalized = pattern.Normalized();
+        return new(
+            [.. normalized.Volumes.Select(value => (float)value)],
+            [.. normalized.Pans.Select(value => (float)value)],
+            [.. normalized.Velocities.Select(row => row.Select(value => (float)value).ToArray())]);
+    }
+}
+
 // Mischt das Pattern sample-genau und spielt die benutzten Takte endlos im Kreis. Läuft auf dem Audio-Thread;
 // die UI tauscht mit Update nur einen fertigen, unveränderlichen Stand aus (wie bei UpdatePlotVariables).
 public sealed class PatternEngine : ISampleProvider
@@ -17,11 +32,14 @@ public sealed class PatternEngine : ISampleProvider
 
     // LoopSteps: nur die benutzten Takte laufen im Kreis
     // Metronome: Klick-Sound, null = Metronom aus
-    private sealed record Snapshot(float[]?[] Sounds, bool[][] Steps, int Bpm, float Volume, int LoopSteps, float[]? Metronome);
+    private sealed record Snapshot(float[]?[] Sounds, bool[][] Steps, int Bpm, float Volume, int LoopSteps, float[]? Metronome,
+        PatternMix Mix);
 
     private volatile Snapshot snapshot;
     private readonly float[]?[] voices = new float[PatternState.RowCount][];
     private readonly int[] voicePositions = new int[PatternState.RowCount];
+    // Velocity des Schlags, der gerade klingt
+    private readonly float[] voiceVelocities = new float[PatternState.RowCount];
     private float[]? click;
     private int clickPosition;
     private float clickGain;
@@ -34,15 +52,18 @@ public sealed class PatternEngine : ISampleProvider
     // Das gerade hörbare Achtel, -1 vor dem Start
     public int CurrentStep => currentStep;
 
-    public PatternEngine(float[]?[] sounds, bool[][] steps, int bpm, float volume = 1f, float[]? metronome = null) =>
-        snapshot = CreateSnapshot(sounds, steps, bpm, volume, metronome);
+    public PatternEngine(float[]?[] sounds, bool[][] steps, int bpm, float volume = 1f, float[]? metronome = null,
+        PatternMix? mix = null) =>
+        snapshot = CreateSnapshot(sounds, steps, bpm, volume, metronome, mix);
 
     // sounds: je Spur Stereo-Samples (abwechselnd links/rechts) mit 44,1 kHz, null = leer.
-    // metronome: Klick im selben Format, null = kein Metronom
-    public void Update(float[]?[] sounds, bool[][] steps, int bpm, float volume = 1f, float[]? metronome = null) =>
-        snapshot = CreateSnapshot(sounds, steps, bpm, volume, metronome);
+    // metronome: Klick im selben Format, null = kein Metronom. mix: null = alles Standard (100 %, Mitte)
+    public void Update(float[]?[] sounds, bool[][] steps, int bpm, float volume = 1f, float[]? metronome = null,
+        PatternMix? mix = null) =>
+        snapshot = CreateSnapshot(sounds, steps, bpm, volume, metronome, mix);
 
-    private static Snapshot CreateSnapshot(float[]?[] sounds, bool[][] steps, int bpm, float volume, float[]? metronome)
+    private static Snapshot CreateSnapshot(float[]?[] sounds, bool[][] steps, int bpm, float volume, float[]? metronome,
+        PatternMix? mix)
     {
         bool[][] grid = [.. Enumerable.Range(0, PatternState.RowCount).Select(row => Enumerable.Range(0, PatternState.StepCount)
             .Select(index => steps.ElementAtOrDefault(row)?.ElementAtOrDefault(index) ?? false).ToArray())];
@@ -52,7 +73,8 @@ public sealed class PatternEngine : ISampleProvider
             Math.Clamp(bpm, PatternState.MinBpm, PatternState.MaxBpm),
             Math.Clamp(volume, 0f, 1f),
             PatternState.UsedBars(grid) * PatternState.StepsPerBar,
-            metronome is { Length: > 0 } ? metronome : null);
+            metronome is { Length: > 0 } ? metronome : null,
+            mix ?? PatternMix.Default);
     }
 
     // Ein Schritt ist ein Achtel
@@ -79,6 +101,7 @@ public sealed class PatternEngine : ISampleProvider
                     {
                         voices[row] = sound;
                         voicePositions[row] = 0;
+                        voiceVelocities[row] = current.Mix.Velocities[row][step];
                     }
                 }
 
@@ -106,8 +129,12 @@ public sealed class PatternEngine : ISampleProvider
                     continue;
                 }
 
-                left += voice[position];
-                right += voice[position + 1];
+                // Lautstärke und Panning wirken sofort, auch auf einen schon klingenden Schlag.
+                // Panning als Balance: zur einen Seite wird die andere leiser, die eigene bleibt voll.
+                var rowGain = current.Mix.Volumes[row] * voiceVelocities[row];
+                var pan = current.Mix.Pans[row];
+                left += voice[position] * rowGain * (pan > 0 ? 1 - pan : 1);
+                right += voice[position + 1] * rowGain * (pan < 0 ? 1 + pan : 1);
                 voicePositions[row] = position + Channels;
             }
 
@@ -138,9 +165,9 @@ public sealed class PatternEngine : ISampleProvider
     // Rendert die benutzten Takte einmal in voller Lautstärke (Stereo, 44,1 kHz).
     // fadeOut: danach klingen die letzten Schläge eine Sekunde nach und werden dabei bis auf 0 leiser;
     // sonst endet die Datei genau nach dem letzten benutzten Takt und lässt sich in der DAW nahtlos loopen.
-    public static float[] Render(float[]?[] sounds, bool[][] steps, int bpm, bool fadeOut)
+    public static float[] Render(float[]?[] sounds, bool[][] steps, int bpm, bool fadeOut, PatternMix? mix = null)
     {
-        var engine = new PatternEngine(sounds, steps, bpm);
+        var engine = new PatternEngine(sounds, steps, bpm, mix: mix);
         var current = engine.snapshot;
         var patternFrames = (int)Math.Round(FramesPerStep(current.Bpm) * current.LoopSteps);
         var tailFrames = fadeOut ? (int)(SampleRate * FadeOutSeconds) : 0;
@@ -152,7 +179,7 @@ public sealed class PatternEngine : ISampleProvider
         }
 
         // Im Nachklang beginnt kein neuer Durchlauf, nur die schon klingenden Samples laufen weiter
-        engine.Update(sounds, [], bpm);
+        engine.Update(sounds, [], bpm, mix: mix);
         var tail = output.AsSpan(patternFrames * Channels);
         engine.Read(tail);
         for (var frame = 0; frame < tailFrames; frame++)

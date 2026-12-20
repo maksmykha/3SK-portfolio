@@ -7,10 +7,13 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 
 namespace _3SK.UI;
 
 // Ausklappbares Pattern unter der Map: Samples auf bis zu 4 Spuren ziehen, Achtel in 4 Takten anklicken und im Kontext anhören.
+// Wie im Channel Rack von FL Studio: Lautstärke und Panning je Spur als Drehknopf, Velocity je Schlag in einer
+// aufklappbaren Leiste unter der Spur. Schläge und Velocity lassen sich mit gedrückter Maus über mehrere Achtel malen.
 // Meldet Änderungen nur als Ereignisse, abgespielt wird im Backend (PatternPlayer).
 public class PatternPanel : Border
 {
@@ -26,13 +29,32 @@ public class PatternPanel : Border
     private readonly Control body;
     private readonly TextBlock[] sampleNames = new TextBlock[PatternState.RowCount];
     private readonly Button[] removeButtons = new Button[PatternState.RowCount];
+    private readonly Knob[] volumeKnobs = new Knob[PatternState.RowCount];
+    private readonly Knob[] panKnobs = new Knob[PatternState.RowCount];
+    private readonly ToggleButton[] velocityToggles = new ToggleButton[PatternState.RowCount];
     private readonly ToggleButton[,] stepButtons = new ToggleButton[PatternState.RowCount, PatternState.StepCount];
     private readonly TextBlock[] stepNumbers = new TextBlock[PatternState.StepCount];
+    // Velocity-Leiste je Spur: ein Feld je Achtel, darin ein Balken so hoch wie die Velocity
+    private readonly Control[] velocityLanes = new Control[PatternState.RowCount];
+    private readonly Border[,] velocityCells = new Border[PatternState.RowCount, PatternState.StepCount];
+    private readonly Border[,] velocityBars = new Border[PatternState.RowCount, PatternState.StepCount];
+    private Grid grid = null!;
+
+    // Malen mit gedrückter Maus: Spur, in der gemalt wird (-1 = gerade nicht), und der Wert, der gesetzt wird.
+    // Gemalt wird nur in der Spur, in der man angefangen hat, damit ein leicht schiefer Zug nichts daneben setzt.
+    private int paintRow = -1;
+    private bool paintValue;
+    private int velocityPaintRow = -1;
+    private bool velocityPaintReset;
 
     // Breite eines Achtel-Knopfs; 32 Stück passen so neben die Spurnamen
     public const double StepButtonWidth = 22;
+    // Höhe der Velocity-Leiste, ein voller Balken ist so hoch
+    public const double VelocityLaneHeight = 40;
 
     public event Action<PatternState>? PatternChanged;
+    // Doppelklick auf ein Sample: Pfad, damit es auf der Map gezeigt wird
+    public event Action<string>? SampleLocateRequested;
     public event Action<bool>? PlayRequested;
     // Pfad der neuen WAV-Datei und ob sie mit Fade-out enden soll
     public event Action<string, bool>? ExportRequested;
@@ -174,10 +196,11 @@ public class PatternPanel : Border
 
     private Grid CreateGrid()
     {
-        // Spalte 0: Sample, dann 32 Achtel. Zeile 0: Takte, Zeile 1: Zählzeiten "1 & 2 & ...", danach die Spuren
+        // Spalte 0: Sample, dann 32 Achtel. Zeile 0: Takte, Zeile 1: Zählzeiten "1 & 2 & ...",
+        // danach je Spur eine Zeile mit den Schlägen und eine (meist eingeklappte) mit der Velocity
         const int firstTrackRow = 2;
-        var grid = new Grid { RowSpacing = 6 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(210)));
+        grid = new Grid { RowSpacing = 6, Background = Brushes.Transparent };
+        grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(300)));
         for (var step = 0; step < PatternState.StepCount; step++)
         {
             grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
@@ -219,21 +242,79 @@ public class PatternPanel : Border
 
         for (var row = 0; row < PatternState.RowCount; row++)
         {
+            var trackRow = firstTrackRow + row * 2;
+            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             var slot = CreateSampleSlot(row);
-            Grid.SetRow(slot, row + firstTrackRow);
+            Grid.SetRow(slot, trackRow);
             grid.Children.Add(slot);
             for (var step = 0; step < PatternState.StepCount; step++)
             {
                 var button = CreateStepButton(row, step);
-                Grid.SetRow(button, row + firstTrackRow);
+                Grid.SetRow(button, trackRow);
                 Grid.SetColumn(button, step + 1);
                 grid.Children.Add(button);
             }
+
+            AddVelocityLane(row, trackRow + 1);
         }
+
+        // Malen: die Maus bleibt nach dem Drücken beim Grid, das findet das Feld unter dem Zeiger
+        grid.PointerMoved += (_, args) => PaintAt(args);
+        grid.PointerReleased += (_, _) => StopPainting();
+        grid.PointerCaptureLost += (_, _) => StopPainting();
 
         SetPlayhead(-1);
         return grid;
+    }
+
+    // Velocity-Leiste unter einer Spur, ausgerichtet an den Achteln. Links eine kurze Erklärung.
+    private void AddVelocityLane(int row, int gridRow)
+    {
+        var label = new TextBlock
+        {
+            Text = "Velocity\nDrag to draw, right-drag resets",
+            FontSize = 11,
+            Foreground = ThemeResources.SecondaryText,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 8, 0)
+        };
+        var cells = new List<Control> { label };
+        Grid.SetRow(label, gridRow);
+        for (var step = 0; step < PatternState.StepCount; step++)
+        {
+            var bar = new Border
+            {
+                VerticalAlignment = VerticalAlignment.Bottom,
+                [ThemedCorners.RadiusProperty] = 2d
+            };
+            var cell = new Border
+            {
+                Width = StepButtonWidth,
+                Height = VelocityLaneHeight,
+                Margin = StepMargin(step),
+                Background = ThemeResources.Deep,
+                [ThemedCorners.RadiusProperty] = 3d,
+                Child = bar
+            };
+            AutomationProperties.SetName(cell, $"Velocity track {row + 1}, step {step + 1}");
+            var position = (row, step);
+            cell.PointerPressed += (_, args) => StartVelocityPaint(position, args);
+            velocityCells[row, step] = cell;
+            velocityBars[row, step] = bar;
+            Grid.SetRow(cell, gridRow);
+            Grid.SetColumn(cell, step + 1);
+            cells.Add(cell);
+        }
+
+        // Alle Teile der Leiste werden gemeinsam ein- und ausgeblendet
+        var lane = new Panel { IsVisible = false };
+        velocityLanes[row] = lane;
+        foreach (var cell in cells)
+        {
+            cell.Bind(IsVisibleProperty, lane.GetObservable(IsVisibleProperty));
+            grid.Children.Add(cell);
+        }
     }
 
     // Abstand vor einem Schritt: groß zwischen Takten, mittel zwischen Vierteln, klein vor dem Achtel dazwischen
@@ -256,12 +337,81 @@ public class PatternPanel : Border
         AutomationProperties.SetName(remove, $"Remove sample from track {row + 1}");
         remove.Click += (_, _) => SetSample(row, null);
         removeButtons[row] = remove;
+
+        var volume = new Knob
+        {
+            Minimum = 0,
+            Maximum = PatternState.MaxVolume,
+            DefaultValue = PatternState.DefaultVolume,
+            Format = value => $"Volume {value * 100:0} %",
+            IsVisible = false,
+            VerticalAlignment = VerticalAlignment.Center
+        }.WithValue(PatternState.DefaultVolume);
+        AutomationProperties.SetName(volume, $"Volume of track {row + 1}");
+        volume.ValueChanged += value =>
+        {
+            if (!settingPattern)
+            {
+                pattern.Volumes[row] = value;
+                NotifyChanged();
+            }
+        };
+        volumeKnobs[row] = volume;
+
+        var pan = new Knob
+        {
+            Minimum = -1,
+            Maximum = 1,
+            DefaultValue = PatternState.DefaultPan,
+            IsBipolar = true,
+            Format = value => Math.Abs(value) < 0.005 ? "Pan centre"
+                : $"Pan {Math.Abs(value) * 100:0} % {(value < 0 ? "left" : "right")}",
+            IsVisible = false,
+            VerticalAlignment = VerticalAlignment.Center
+        }.WithValue(PatternState.DefaultPan);
+        AutomationProperties.SetName(pan, $"Panning of track {row + 1}");
+        pan.ValueChanged += value =>
+        {
+            if (!settingPattern)
+            {
+                pattern.Pans[row] = value;
+                NotifyChanged();
+            }
+        };
+        panKnobs[row] = pan;
+
+        // Klappt die Velocity-Leiste dieser Spur auf (wie der Graph-Editor in FL Studio)
+        var velocityToggle = new ToggleButton
+        {
+            Width = 28,
+            Height = 26,
+            Padding = new Thickness(0),
+            IsVisible = false,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Content = new PathIcon
+            {
+                Data = Geometry.Parse("M0,12 H2.5 V6 H0 Z M4.5,12 H7 V0 H4.5 Z M9,12 H11.5 V8 H9 Z"),
+                Width = 12,
+                Height = 12
+            }
+        };
+        ToolTip.SetTip(velocityToggle, "Show the velocity of each beat");
+        AutomationProperties.SetName(velocityToggle, $"Velocity of track {row + 1}");
+        velocityToggle.IsCheckedChanged += (_, _) => velocityLanes[row].IsVisible = velocityToggle.IsChecked == true;
+        velocityToggles[row] = velocityToggle;
+
         var content = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
-            Children = { name, remove }
+            ColumnDefinitions = new ColumnDefinitions("*, Auto, Auto, Auto, Auto"),
+            ColumnSpacing = 4,
+            Children = { name, volume, pan, velocityToggle, remove }
         };
-        Grid.SetColumn(remove, 1);
+        Grid.SetColumn(volume, 1);
+        Grid.SetColumn(pan, 2);
+        Grid.SetColumn(velocityToggle, 3);
+        Grid.SetColumn(remove, 4);
         var slot = new Border
         {
             Height = 32,
@@ -274,6 +424,22 @@ public class PatternPanel : Border
             Child = content
         };
         AutomationProperties.SetName(slot, $"Track {row + 1}");
+        // Doppelklick auf den Namen zeigt das Sample auf der Map; Knöpfe und Buttons haben eigene Doppelklicks
+        slot.DoubleTapped += (_, args) =>
+        {
+            if (args.Source is Visual source
+                && (source.FindAncestorOfType<Button>(includeSelf: true) is not null
+                    || source.FindAncestorOfType<Knob>(includeSelf: true) is not null))
+            {
+                return;
+            }
+
+            if (pattern.Samples[row] is { } path)
+            {
+                SampleLocateRequested?.Invoke(path);
+                args.Handled = true;
+            }
+        };
         DragDrop.SetAllowDrop(slot, true);
         slot.AddHandler(DragDrop.DragOverEvent, (_, args) =>
         {
@@ -313,18 +479,26 @@ public class PatternPanel : Border
         };
         AutomationProperties.SetName(button, $"Track {row + 1}, bar {step / PatternState.StepsPerBar + 1}, "
             + $"eighth {step % PatternState.StepsPerBar + 1}");
-        ToolTip.SetTip(button, "Click to add or remove, right-click to remove");
-        // Rechtsklick nimmt den Sound auf diesem Schlag weg (ein Linksklick schaltet um)
+        ToolTip.SetTip(button, "Click or drag to add or remove, right-click or right-drag to remove");
+        // Linksklick schaltet um, Rechtsklick nimmt weg. Mit gedrückter Taste geht es über die Nachbarn weiter:
+        // jedes überstrichene Achtel bekommt denselben Zustand wie das erste.
         button.AddHandler(PointerPressedEvent, (_, args) =>
         {
-            if (args.GetCurrentPoint(button).Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed)
+            var kind = args.GetCurrentPoint(button).Properties.PointerUpdateKind;
+            if (kind is not (PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.RightButtonPressed))
             {
-                button.IsChecked = false;
-                args.Handled = true;
+                return;
             }
+
+            paintRow = row;
+            paintValue = kind == PointerUpdateKind.LeftButtonPressed && button.IsChecked != true;
+            button.IsChecked = paintValue;
+            args.Pointer.Capture(grid);
+            args.Handled = true;
         }, RoutingStrategies.Tunnel);
         button.IsCheckedChanged += (_, _) =>
         {
+            UpdateVelocityBar(row, step);
             if (!settingPattern)
             {
                 pattern.Steps[row][step] = button.IsChecked == true;
@@ -333,6 +507,84 @@ public class PatternPanel : Border
         };
         stepButtons[row, step] = button;
         return button;
+    }
+
+    private void StartVelocityPaint((int Row, int Step) position, PointerPressedEventArgs args)
+    {
+        var kind = args.GetCurrentPoint(grid).Properties.PointerUpdateKind;
+        if (kind is not (PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.RightButtonPressed))
+        {
+            return;
+        }
+
+        velocityPaintRow = position.Row;
+        velocityPaintReset = kind == PointerUpdateKind.RightButtonPressed;
+        SetVelocityFromPointer(position, args);
+        args.Pointer.Capture(grid);
+        args.Handled = true;
+    }
+
+    // Malt beim Ziehen weiter: in der Spur, in der begonnen wurde, auf dem Achtel, das waagerecht unter dem Zeiger liegt.
+    // Rutscht die Maus etwas über oder unter die Spur, geht es also trotzdem weiter.
+    private void PaintAt(PointerEventArgs args)
+    {
+        if (paintRow >= 0 && StepAt(args, step => stepButtons[paintRow, step]) is { } step)
+        {
+            stepButtons[paintRow, step].IsChecked = paintValue;
+        }
+        else if (velocityPaintRow >= 0 && StepAt(args, step => velocityCells[velocityPaintRow, step]) is { } cell)
+        {
+            SetVelocityFromPointer((velocityPaintRow, cell), args);
+        }
+    }
+
+    // Achtel, dessen Control waagerecht unter dem Zeiger liegt; null in den Lücken und außerhalb
+    private static int? StepAt(PointerEventArgs args, Func<int, Control> controlOf)
+    {
+        for (var step = 0; step < PatternState.StepCount; step++)
+        {
+            var control = controlOf(step);
+            var x = args.GetPosition(control).X;
+            if (x >= 0 && x < control.Bounds.Width)
+            {
+                return step;
+            }
+        }
+
+        return null;
+    }
+
+    // Oben im Feld = 100 %, unten = 0 %; Rechtsklick setzt auf den Standard zurück
+    private void SetVelocityFromPointer((int Row, int Step) position, PointerEventArgs args)
+    {
+        var cell = velocityCells[position.Row, position.Step];
+        var velocity = velocityPaintReset
+            ? PatternState.DefaultVelocity
+            : Math.Clamp(1 - args.GetPosition(cell).Y / cell.Bounds.Height, 0, 1);
+        if (pattern.Velocities[position.Row][position.Step] == velocity)
+        {
+            return;
+        }
+
+        pattern.Velocities[position.Row][position.Step] = velocity;
+        UpdateVelocityBar(position.Row, position.Step);
+        NotifyChanged();
+    }
+
+    private void StopPainting()
+    {
+        paintRow = -1;
+        velocityPaintRow = -1;
+    }
+
+    // Balken eines aktiven Schlags in der Akzentfarbe, sonst blass: die Velocity bleibt, gilt aber erst mit Schlag
+    private void UpdateVelocityBar(int row, int step)
+    {
+        var velocity = pattern.Velocities[row][step];
+        var bar = velocityBars[row, step];
+        bar.Height = Math.Max(2, velocity * VelocityLaneHeight);
+        bar.Background = stepButtons[row, step]?.IsChecked == true ? ThemeResources.Accent : ThemeResources.Border;
+        ToolTip.SetTip(velocityCells[row, step], $"Velocity {velocity * 100:0} %");
     }
 
     // Die Schläge setzt der Nutzer selbst, ein neues Sample füllt keine Schläge automatisch aus
@@ -357,11 +609,17 @@ public class PatternPanel : Border
                 var path = pattern.Samples[row];
                 sampleNames[row].Text = path is null ? "Drop a sample here" : Path.GetFileNameWithoutExtension(path);
                 sampleNames[row].Foreground = path is null ? ThemeResources.SecondaryText : ThemeResources.PrimaryText;
-                ToolTip.SetTip(sampleNames[row], path);
+                ToolTip.SetTip(sampleNames[row], path is null ? null : $"{path}\nDouble-click to show it on the map");
                 removeButtons[row].IsVisible = path is not null;
+                volumeKnobs[row].IsVisible = path is not null;
+                panKnobs[row].IsVisible = path is not null;
+                velocityToggles[row].IsVisible = path is not null;
+                volumeKnobs[row].Value = pattern.Volumes[row];
+                panKnobs[row].Value = pattern.Pans[row];
                 for (var step = 0; step < PatternState.StepCount; step++)
                 {
                     stepButtons[row, step].IsChecked = pattern.Steps[row][step];
+                    UpdateVelocityBar(row, step);
                 }
             }
         }

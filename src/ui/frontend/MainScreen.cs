@@ -63,6 +63,8 @@ public sealed class MainScreen : UserControl
     public event Action<FileIdentifier?, IReadOnlyList<FileIdentifier>>? NeighboursChanged;
     public event Action<bool>? PatternPlayRequested;
     public event Action<string, bool>? PatternExportRequested;
+    // Doppelklick auf ein Sample im Pattern: Pfad des Samples
+    public event Action<string>? PatternSampleLocateRequested;
 
     public uint NearestNeighboursCount => leftSidebar.NearestNeighboursCount;
 
@@ -123,6 +125,7 @@ public sealed class MainScreen : UserControl
         patternPanel.PatternChanged += pattern => PatternChanged?.Invoke(pattern);
         patternPanel.PlayRequested += play => PatternPlayRequested?.Invoke(play);
         patternPanel.ExportRequested += (path, fadeOut) => PatternExportRequested?.Invoke(path, fadeOut);
+        patternPanel.SampleLocateRequested += path => PatternSampleLocateRequested?.Invoke(path);
         SetSampleRoot(string.Empty);
         UpdateGridChildren();
 
@@ -266,6 +269,8 @@ public sealed class MainScreen : UserControl
         leftSidebar.SetNearestNeighboursCount(count);
         centerArea.SetNeighbourCount(count);
     }
+
+    public bool CenterMapOnSample(FileIdentifier sample) => centerArea.CenterOnSample(sample);
 
     public void SetSelectedSample(FileIdentifier? sample, bool toggleNeighbourAnchor)
     {

@@ -17,6 +17,13 @@ public sealed class PatternState
     public const int MinBpm = 60;
     public const int MaxBpm = 200;
     public const int DefaultBpm = 120;
+    // Lautstärke je Spur: 1 = Originallautstärke, bis 1,5 lauter
+    public const double MaxVolume = 1.5;
+    public const double DefaultVolume = 1;
+    // Panning je Spur: -1 ganz links, 0 Mitte, 1 ganz rechts
+    public const double DefaultPan = 0;
+    // Velocity je Schlag: 0 stumm, 1 volle Lautstärke der Spur
+    public const double DefaultVelocity = 1;
 
     public int Bpm { get; set; } = DefaultBpm;
 
@@ -28,6 +35,18 @@ public sealed class PatternState
     [JsonIgnore]
     public List<List<bool>> Steps { get; set; } =
         [.. Enumerable.Range(0, RowCount).Select(_ => new List<bool>(new bool[StepCount]))];
+
+    // Lautstärke, Panning und Velocity gehören zu den Samples und werden wie sie nicht gespeichert
+    [JsonIgnore]
+    public List<double> Volumes { get; set; } = [.. Enumerable.Repeat(DefaultVolume, RowCount)];
+
+    [JsonIgnore]
+    public List<double> Pans { get; set; } = [.. Enumerable.Repeat(DefaultPan, RowCount)];
+
+    // Velocities[Spur][Achtel]; bleibt erhalten, wenn ein Schlag aus- und wieder eingeschaltet wird
+    [JsonIgnore]
+    public List<List<double>> Velocities { get; set; } =
+        [.. Enumerable.Range(0, RowCount).Select(_ => Enumerable.Repeat(DefaultVelocity, StepCount).ToList())];
 
     public bool IsExpanded { get; set; }
 
@@ -53,8 +72,16 @@ public sealed class PatternState
         Samples = [.. Enumerable.Range(0, RowCount).Select(row => Samples?.ElementAtOrDefault(row))],
         Steps = [.. Enumerable.Range(0, RowCount).Select(row => Enumerable.Range(0, StepCount)
             .Select(step => Steps?.ElementAtOrDefault(row)?.ElementAtOrDefault(step) ?? false).ToList())],
+        Volumes = [.. Enumerable.Range(0, RowCount).Select(row => Math.Clamp(At(Volumes, row, DefaultVolume), 0, MaxVolume))],
+        Pans = [.. Enumerable.Range(0, RowCount).Select(row => Math.Clamp(At(Pans, row, DefaultPan), -1, 1))],
+        Velocities = [.. Enumerable.Range(0, RowCount).Select(row => Enumerable.Range(0, StepCount)
+            .Select(step => Math.Clamp(At(Velocities?.ElementAtOrDefault(row), step, DefaultVelocity), 0, 1)).ToList())],
         IsExpanded = IsExpanded,
         ExportFadeOut = ExportFadeOut,
         Metronome = Metronome
     };
+
+    // Fehlt ein Wert (oder ist er keine Zahl), gilt der Standardwert
+    private static double At(List<double>? values, int index, double fallback) =>
+        values is not null && index < values.Count && double.IsFinite(values[index]) ? values[index] : fallback;
 }

@@ -228,6 +228,22 @@ public sealed class CenterArea2DPlot : Border
         RenderPlot();
     }
 
+    // Schiebt die Map so, dass das Sample in der Mitte liegt; der Zoom bleibt. false, wenn es nicht auf der Map ist.
+    public bool CenterOnSample(FileIdentifier sample)
+    {
+        if (!points.TryGetValue(sample, out var point))
+        {
+            return false;
+        }
+
+        var limits = plot.Plot.Axes.GetLimits();
+        var halfWidth = limits.HorizontalSpan / 2;
+        var halfHeight = limits.VerticalSpan / 2;
+        plot.Plot.Axes.SetLimits(point.x - halfWidth, point.x + halfWidth, point.y - halfHeight, point.y + halfHeight);
+        plot.Refresh();
+        return true;
+    }
+
     public void SetSelectedSample(FileIdentifier? sample, bool toggleNeighbourAnchor)
     {
         selectedSample = sample;

@@ -244,4 +244,36 @@ public sealed class PatternEngineTests
         Assert.Contains(click, sample => Math.Abs(sample) > 0.3f);
         Assert.All(click, sample => Assert.InRange(sample, -1f, 1f));
     }
+
+    // Lautstärke und Panning je Spur, Velocity je Schlag wirken beim Abspielen und im Export
+    [Fact]
+    public void VolumePanAndVelocityShapeTheMix()
+    {
+        var pattern = new PatternState();
+        pattern.Volumes[0] = 0.5;
+        pattern.Pans[0] = -1;
+        pattern.Velocities[0][2] = 0.5;
+        var full = Render(new PatternEngine([Click], Steps(0, 2), bpm: 60), FramesPerStep * 3);
+
+        var output = PatternEngine.Render([Click], Steps(0, 2), bpm: 60, fadeOut: false, PatternMix.From(pattern));
+
+        // Ganz links: rechts still, links halb so laut wie ohne Mix; der zweite Schlag mit halber Velocity noch leiser
+        Assert.Equal(full[0] * 0.5f, output[0], 0.0001f);
+        Assert.Equal(0f, output[1]);
+        Assert.Equal(full[0] * 0.25f, output[FramesPerStep * 2 * 2], 0.0001f);
+    }
+
+    // Unvollständige oder unsinnige Werte werden auf den Standard bzw. den erlaubten Bereich gebracht
+    [Fact]
+    public void MixValuesAreNormalized()
+    {
+        var pattern = new PatternState { Volumes = [9], Pans = [], Velocities = [[-1, double.NaN]] }.Normalized();
+
+        Assert.Equal(PatternState.MaxVolume, pattern.Volumes[0]);
+        Assert.Equal(PatternState.DefaultVolume, pattern.Volumes[3]);
+        Assert.All(pattern.Pans, pan => Assert.Equal(PatternState.DefaultPan, pan));
+        Assert.Equal(0, pattern.Velocities[0][0]);
+        Assert.Equal(PatternState.DefaultVelocity, pattern.Velocities[0][1]);
+        Assert.Equal(PatternState.StepCount, pattern.Velocities[3].Count);
+    }
 }

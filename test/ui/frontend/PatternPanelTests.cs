@@ -203,4 +203,139 @@ public sealed class PatternPanelTests
                 window.Close();
             }
         });
+
+    // Gedrückt halten und ziehen: links setzt alle überstrichenen Achtel der Spur, rechts nimmt sie wieder weg
+    [Fact]
+    public Task DraggingPaintsAndErasesSteps() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var panel = new PatternPanel();
+            panel.SetPattern(new PatternState { IsExpanded = true });
+            panel.SetSample(0, Path.Combine(Path.GetTempPath(), "hat.wav"));
+            var window = new Window { Width = 1600, Height = 600, Content = panel };
+            window.Show();
+            try
+            {
+                var buttons = StepButtons(panel);
+                Point Center(Control target) =>
+                    target.TranslatePoint(new Point(target.Bounds.Width / 2, target.Bounds.Height / 2), window)!.Value;
+
+                window.MouseDown(Center(buttons[0]), MouseButton.Left);
+                for (var step = 1; step <= 5; step++)
+                {
+                    window.MouseMove(Center(buttons[step]));
+                }
+
+                // Ein Ausrutscher in die nächste Spur malt in der ersten weiter
+                window.MouseMove(Center(buttons[PatternState.StepCount + 6]));
+                window.MouseUp(Center(buttons[PatternState.StepCount + 6]), MouseButton.Left);
+
+                Assert.Equal([true, true, true, true, true, true, true, false], panel.Pattern.Steps[0].Take(8));
+                Assert.DoesNotContain(true, panel.Pattern.Steps[1]);
+
+                window.MouseDown(Center(buttons[2]), MouseButton.Right);
+                window.MouseMove(Center(buttons[3]));
+                window.MouseMove(Center(buttons[4]));
+                window.MouseUp(Center(buttons[4]), MouseButton.Right);
+
+                Assert.Equal([true, true, false, false, false, true, true, false], panel.Pattern.Steps[0].Take(8));
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+    // Velocity-Leiste: aufklappen, Höhe mit der Maus ziehen, Rechtsklick setzt zurück; dazu Lautstärke und Panning
+    [Fact]
+    public Task VelocityVolumeAndPanCanBeSetPerTrack() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var panel = new PatternPanel();
+            panel.SetPattern(new PatternState { IsExpanded = true });
+            panel.SetSample(0, Path.Combine(Path.GetTempPath(), "kick.wav"));
+            var window = new Window { Width = 1600, Height = 700, Content = panel };
+            window.Show();
+            try
+            {
+                var toggle = Assert.Single(panel.GetLogicalDescendants().OfType<ToggleButton>(),
+                    button => Avalonia.Automation.AutomationProperties.GetName(button) == "Velocity of track 1");
+                var cells = panel.GetLogicalDescendants().OfType<Border>()
+                    .Where(border => Avalonia.Automation.AutomationProperties.GetName(border)?.StartsWith("Velocity track 1,") == true)
+                    .ToArray();
+                Assert.Equal(PatternState.StepCount, cells.Length);
+                Assert.False(cells[0].IsVisible);
+
+                toggle.IsChecked = true;
+                window.UpdateLayout();
+                Assert.True(cells[0].IsVisible);
+
+                // Ein Viertel von unten: 25 %, und mit gedrückter Taste geht es zum Nachbarn weiter
+                Point At(Control cell, double fromTop) => cell.TranslatePoint(new Point(cell.Bounds.Width / 2, fromTop), window)!.Value;
+                window.MouseDown(At(cells[0], PatternPanel.VelocityLaneHeight * 0.75), MouseButton.Left);
+                window.MouseMove(At(cells[1], PatternPanel.VelocityLaneHeight * 0.75));
+                window.MouseUp(At(cells[1], PatternPanel.VelocityLaneHeight * 0.75), MouseButton.Left);
+                Assert.Equal(0.25, panel.Pattern.Velocities[0][0], 0.05);
+                Assert.Equal(0.25, panel.Pattern.Velocities[0][1], 0.05);
+                Assert.Equal(PatternState.DefaultVelocity, panel.Pattern.Velocities[0][2]);
+
+                window.MouseDown(At(cells[0], 30), MouseButton.Right);
+                window.MouseUp(At(cells[0], 30), MouseButton.Right);
+                Assert.Equal(PatternState.DefaultVelocity, panel.Pattern.Velocities[0][0]);
+
+                var knobs = panel.GetLogicalDescendants().OfType<Knob>().Where(knob => knob.IsVisible).ToArray();
+                Assert.Equal(2, knobs.Length);
+                knobs[0].Value = 0.4;
+                knobs[1].Value = 5;
+                Assert.Equal(0.4, panel.Pattern.Volumes[0]);
+                Assert.Equal(1, panel.Pattern.Pans[0]);
+
+                // Doppelklick auf den Knopf setzt ihn zurück
+                var knobCenter = knobs[0].TranslatePoint(new Point(13, 13), window)!.Value;
+                window.MouseDown(knobCenter, MouseButton.Left);
+                window.MouseUp(knobCenter, MouseButton.Left);
+                window.MouseDown(knobCenter, MouseButton.Left);
+                window.MouseUp(knobCenter, MouseButton.Left);
+                Assert.Equal(PatternState.DefaultVolume, panel.Pattern.Volumes[0]);
+
+                // Clear setzt den Mix zurück
+                Assert.Single(panel.GetLogicalDescendants().OfType<Button>(), button => Equals(button.Content, "Clear"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.All(panel.Pattern.Pans, pan => Assert.Equal(PatternState.DefaultPan, pan));
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+    // Doppelklick auf den Namen meldet das Sample, damit es auf der Map gezeigt wird
+    [Fact]
+    public Task DoubleClickOnASampleAsksToShowItOnTheMap() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var panel = new PatternPanel();
+            panel.SetPattern(new PatternState { IsExpanded = true });
+            var path = Path.Combine(Path.GetTempPath(), "snare.wav");
+            panel.SetSample(2, path);
+            var requested = new List<string>();
+            panel.SampleLocateRequested += requested.Add;
+            var window = new Window { Width = 1600, Height = 600, Content = panel };
+            window.Show();
+            try
+            {
+                var name = Assert.Single(panel.GetLogicalDescendants().OfType<TextBlock>(), text => text.Text == "snare");
+                var point = name.TranslatePoint(new Point(5, name.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+
+                Assert.Equal([path], requested);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
 }

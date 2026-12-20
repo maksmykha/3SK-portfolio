@@ -67,7 +67,7 @@ public sealed class PatternPlayer : IDisposable
         }
 
         sounds = newSounds;
-        engine?.Update(sounds, Steps(), pattern.Bpm, volume, Metronome());
+        engine?.Update(sounds, Steps(), pattern.Bpm, volume, Metronome(), PatternMix.From(pattern));
         return failed;
     }
 
@@ -109,7 +109,7 @@ public sealed class PatternPlayer : IDisposable
 
         try
         {
-            PatternEngine.WriteWave(path, PatternEngine.Render(sounds, Steps(), pattern.Bpm, fadeOut));
+            PatternEngine.WriteWave(path, PatternEngine.Render(sounds, Steps(), pattern.Bpm, fadeOut, PatternMix.From(pattern)));
             return null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -131,7 +131,7 @@ public sealed class PatternPlayer : IDisposable
         }
 
         // Jeder Start beginnt beim ersten Achtel
-        engine = new PatternEngine(sounds, Steps(), pattern.Bpm, volume, Metronome());
+        engine = new PatternEngine(sounds, Steps(), pattern.Bpm, volume, Metronome(), PatternMix.From(pattern));
         output = StartOnWindows(engine);
     }
 
