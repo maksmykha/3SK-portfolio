@@ -19,6 +19,8 @@ public sealed class MainScreen : UserControl
     private readonly Border loadingOverlay;
     // Hinweis, wenn der Sample-Ordner nicht mehr da ist, mit der Möglichkeit, den neuen Ort zu wählen
     private readonly SampleRootNotFoundOverlay sampleRootNotFound = new();
+    // About/Credits mit Slogan und Team
+    private readonly CreditsOverlay credits = new();
     private readonly TextBlock loadingText = new()
     {
         FontFamily = ThemeResources.DisplayFont,
@@ -132,7 +134,11 @@ public sealed class MainScreen : UserControl
         Grid.SetColumnSpan(sampleRootNotFound, mainGrid.ColumnDefinitions.Count);
         Grid.SetRowSpan(sampleRootNotFound, mainGrid.RowDefinitions.Count);
         mainGrid.Children.Add(sampleRootNotFound);
+        Grid.SetColumnSpan(credits, mainGrid.ColumnDefinitions.Count);
+        Grid.SetRowSpan(credits, mainGrid.RowDefinitions.Count);
+        mainGrid.Children.Add(credits);
         mainGrid.Children.Add(loadingOverlay);
+        topBar.AboutRequested += credits.Show;
         sampleRootNotFound.NewLocationChosen += (oldPath, newPath) => SampleRootMoved?.Invoke(oldPath, newPath);
         // Falscher Ordner, trotzdem öffnen: wie eine normale Ordnerwahl in der Sidebar
         sampleRootNotFound.OpenAsNewFolder += path =>

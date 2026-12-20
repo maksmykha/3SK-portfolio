@@ -46,6 +46,8 @@ public sealed class TopBar : Border
     public event Action<bool>? ColorByCategoryChanged;
     // Bild hinter der Map: Pfad (null = keins gewählt) und ob es angezeigt wird
     public event Action<string?, bool>? MapImageChanged;
+    // Credits-Screen öffnen
+    public event Action? AboutRequested;
     // Unter dieser Breite wird nur das Logo ohne "SimpleSampleSeaKing" gezeigt, damit nichts überlappt
     private const double WordmarkTextMinWidth = 1000;
     private readonly TextBlock wordmarkText;
@@ -73,6 +75,7 @@ public sealed class TopBar : Border
         settings.ThemeSelected += theme => ThemeSelected?.Invoke(theme);
         settings.ColorByCategoryChanged += enabled => ColorByCategoryChanged?.Invoke(enabled);
         settings.MapImageChanged += (path, show) => MapImageChanged?.Invoke(path, show);
+        settings.AboutRequested += () => AboutRequested?.Invoke();
 
         groupNameInput = new TextBox { PlaceholderText = "e.g. Warm pads", MinWidth = 180 };
         groupList = new StackPanel { Spacing = 6 };

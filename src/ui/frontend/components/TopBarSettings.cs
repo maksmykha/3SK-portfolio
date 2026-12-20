@@ -47,6 +47,7 @@ internal sealed class TopBarSettings
     public event Action<string>? ThemeSelected;
     public event Action<bool>? ColorByCategoryChanged;
     public event Action<string?, bool>? MapImageChanged;
+    public event Action? AboutRequested;
 
     public TopBarSettings(Button anchor)
     {
@@ -114,6 +115,16 @@ internal sealed class TopBarSettings
             Content = "Restore defaults",
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
+        var aboutButton = new Button
+        {
+            Content = "About 3SK",
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        aboutButton.Click += (_, _) =>
+        {
+            Popup.IsOpen = false;
+            AboutRequested?.Invoke();
+        };
         Popup = new Popup
         {
             PlacementTarget = anchor,
@@ -147,7 +158,8 @@ internal sealed class TopBarSettings
                         themeControl,
                         mapImageControl,
                         CreateShortcutOverview(),
-                        resetButton
+                        resetButton,
+                        aboutButton
                     }
                 }
             }
