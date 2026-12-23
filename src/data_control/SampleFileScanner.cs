@@ -5,7 +5,6 @@ namespace _3SK.DATA_CONTROL;
 
 internal static class SampleFileScanner
 {
-    // Dateiendungen, die 3SK als Sample einliest
     private static readonly string[] SampleExtensions = [".wav", ".mp3"];
 
     public static IEnumerable<string> EnumerateSamplePaths(string root) =>

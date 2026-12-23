@@ -7,6 +7,8 @@ namespace _3SK.DATA_CONTROL;
 // UI-Aufträge und Analyseantworten nacheinander. Nach await kann der Thread wechseln, der Zugriff
 // auf den Bibliothekszustand bleibt jedoch sequenziell. Mehrere Dateianalysen laufen außerhalb
 // dieser Schleife parallel. Ein Kartenstand bündelt die Ergebnisse eines abgeschlossenen Analyselaufs.
+// Zur Bibliothek gehören alle WAVs des Sample-Ordners und die MP3s bis Mp3AudioReader.MaxDuration; längere MP3s
+// sind meist ganze Songs oder Loops und werden übersprungen (LongMp3Filter).
 public partial class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                          ChannelWriter<IDataControl2UI>  datacontrol2ui,
                          ChannelWriter<AnalyseFileRequest>? toAnalysis = null,

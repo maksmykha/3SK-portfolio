@@ -2,7 +2,7 @@ namespace _3SK.ANALYSIS;
 
 // Dauer des analysierten Ausschnitts in Sekunden. Sie unterscheidet etwa einen kurzen Kick
 // von einer ausklingenden 808 mit ähnlichem Spektrum. Der Längenfilter der Karte nutzt separat
-// die vollständige Dauer aus dem WAV-Header.
+// die vollständige Dauer aus dem WAV-Header bzw. den MP3-Frame-Köpfen.
 public class SampleDuration : IAudioFeature
 {
     public static FeatureResult Analyze(FeatureResult input, IFeatureParameter parameter)

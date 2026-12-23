@@ -2,7 +2,7 @@ using _3SK.DATA_CONTROL;
 
 namespace _3SK.ANALYSIS;
 
-// Orchestriert die Analyse einer WAV-Datei. Normalisierte Mono-Rohdaten bilden den ersten Eintrag
+// Orchestriert die Analyse einer WAV- oder MP3-Datei. Normalisierte Mono-Rohdaten bilden den ersten Eintrag
 // im Template. Die konfigurierten Verfahren können Rohdaten oder ein früheres Ergebnis verwenden,
 // etwa das Amplitudenprofil für die Transientenanalyse. Nur die Merkmalsvektoren gehen an DataControl.
 public static class FileAnalysis

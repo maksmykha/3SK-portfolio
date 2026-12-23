@@ -161,8 +161,8 @@ public class LeftSidebar : Sidebar
     private Control CreateSampleTypeControls()
     {
         // Mindestens ein Typ bleibt an, sonst wäre die Karte leer
-        showWavBox.Click += (_, _) => showWavBox.IsChecked |= showMp3Box.IsChecked != true;
-        showMp3Box.Click += (_, _) => showMp3Box.IsChecked |= showWavBox.IsChecked != true;
+        showWavBox.Click += (_, _) => KeepOneChecked(showWavBox, showMp3Box);
+        showMp3Box.Click += (_, _) => KeepOneChecked(showMp3Box, showWavBox);
         var label = ThemeResources.SectionTitle("File types");
         label.VerticalAlignment = VerticalAlignment.Center;
         var boxes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { showWavBox, showMp3Box } };
@@ -176,6 +176,14 @@ public class LeftSidebar : Sidebar
         };
         Grid.SetColumn(boxes, 1);
         return controls;
+    }
+
+    private static void KeepOneChecked(CheckBox clicked, CheckBox other)
+    {
+        if (clicked.IsChecked != true && other.IsChecked != true)
+        {
+            clicked.IsChecked = true;
+        }
     }
 
     public void SetSampleTypeFilterAvailable(bool available) => sampleTypeControls.IsVisible = available;
