@@ -253,6 +253,50 @@ public sealed class DataControlTests
         }
     }
 
+    // Bei WAVs und MP3s im Ordner meldet DataControl das der UI, und die Karte kann einen Typ ausblenden
+    [Fact]
+    public async Task PlotCanHideWavsOrMp3s()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("3sk-types-");
+
+        try
+        {
+            string Sample(string name) => Path.Combine(folder.FullName, name);
+            await File.WriteAllBytesAsync(Sample("kick.wav"), SilentWav(0.5), token);
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "assets", "sine-440-880.mp3"), Sample("clip.mp3"));
+
+            var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+            var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var dataControl = new DataControl(fromUi.Reader, toUi.Writer, dataDirectory: Path.Combine(folder.FullName, "3sk-data"));
+            var running = dataControl.ReactToCommunicationFromUI(token);
+
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(new FolderPath { Path = folder.FullName }), token);
+            Assert.Equal(new SendMixedSampleTypes(true), await toUi.Reader.ReadIgnoringProgressAsync(token));
+
+            dataControl.StoreAnalysisResult(Sample("kick.wav"), new Dictionary<string, double[]> { ["Feature"] = [0] });
+            dataControl.StoreAnalysisResult(Sample("clip.mp3"), new Dictionary<string, double[]> { ["Feature"] = [1] });
+
+            await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1, ShowMp3: false), token);
+            var wavOnly = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+            await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1, ShowWav: false), token);
+            var mp3Only = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+            await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1), token);
+            var both = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+
+            fromUi.Writer.Complete();
+            await running;
+
+            Assert.Equal(["kick.wav"], wavOnly.ScatterPlotData.Keys.Select(file => file.FileName));
+            Assert.Equal(["clip.mp3"], mp3Only.ScatterPlotData.Keys.Select(file => file.FileName));
+            Assert.Equal(2, both.ScatterPlotData.Count);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task PlotUpdateUsesStoredResultsAndShowsDuplicatesOnce()
     {

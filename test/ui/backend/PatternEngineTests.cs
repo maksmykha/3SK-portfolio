@@ -120,6 +120,21 @@ public sealed class PatternEngineTests
         }
     }
 
+    [Fact]
+    public void Mp3SamplesAreLoadedAsStereo()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "assets", "sine-440-880.mp3");
+
+        var sound = PatternEngine.LoadSound(path);
+
+        // Gut eine Sekunde Stereo; links 440 Hz und rechts 880 Hz, die Kanäle bleiben also getrennt
+        Assert.InRange(sound.Length, 2 * 44100, 2 * (44100 + 4000));
+        var left = Enumerable.Range(4000, 1000).Select(frame => sound[frame * 2]).ToArray();
+        var right = Enumerable.Range(4000, 1000).Select(frame => sound[frame * 2 + 1]).ToArray();
+        Assert.InRange(left.Max(), 0.4f, 0.6f);
+        Assert.NotEqual(left, right);
+    }
+
     // Exportiert werden die Takte bis zum letzten benutzten, auch wenn einer dazwischen leer ist
     [Fact]
     public void ExportContainsOnlyTheUsedBars()

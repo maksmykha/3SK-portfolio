@@ -28,6 +28,11 @@ public sealed class UIState
     // Längere Samples werden nicht auf der Map gezeigt; null heißt keine Grenze
     public double? MaxSampleLengthSeconds { get; set; }
 
+    // Dateityp-Filter der Map; wirkt nur, wenn der Ordner WAVs und MP3s enthält
+    public bool ShowWavSamples { get; set; } = true;
+
+    public bool ShowMp3Samples { get; set; } = true;
+
     // Name eines Themes aus ThemeResources.Themes; unbekannte Namen ergeben das Standard-Theme "Water"
     public string Theme { get; set; } = ThemeResources.DefaultTheme;
 

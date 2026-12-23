@@ -46,8 +46,8 @@ public sealed class PatternPlayer : IDisposable
                     loadedSounds[path] = sound;
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
-                                                      or FormatException or InvalidOperationException
-                                                      or ArgumentException)
+                                                      or FormatException or InvalidDataException
+                                                      or InvalidOperationException or ArgumentException)
                 {
                     failed.Add(Path.GetFileName(path));
                     continue;

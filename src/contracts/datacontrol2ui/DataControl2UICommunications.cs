@@ -34,6 +34,10 @@ public enum LoadingPhase
 // Finished gibt die UI auch bei einem fehlenden Sample-Ordner wieder frei.
 public sealed record SendLoadingProgress(LoadingPhase Phase, int Completed, int Total) : IDataControl2UI;
 
+// Ob die Bibliothek WAVs und MP3s zugleich enthält; nur dann ist der Dateityp-Filter der Karte sinnvoll.
+// Kommt nach einem Scan, wenn sich der Wert geändert hat. Bis zur ersten Meldung gilt false.
+public sealed record SendMixedSampleTypes(bool HasWavAndMp3) : IDataControl2UI;
+
 // Antwort auf RequestDuplicates und DeleteDuplicate. ErrorMessage beschreibt ein fehlgeschlagenes Löschen.
 public sealed record SendDuplicates(IReadOnlyList<IReadOnlyList<FileIdentifier>> DuplicateGroups,
                                     string? ErrorMessage = null) : IDataControl2UI;

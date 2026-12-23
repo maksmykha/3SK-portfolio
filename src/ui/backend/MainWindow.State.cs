@@ -27,6 +27,9 @@ public partial class MainWindow
         state.VisualisationWeights = updatedState.VisualisationWeights ?? new VisualisationWeights();
         state.NearestNeighboursCount = updatedState.NearestNeighboursCount;
         state.MaxSampleLengthSeconds = updatedState.MaxSampleLengthSeconds;
+        // Beides aus wäre eine leere Karte
+        state.ShowWavSamples = updatedState.ShowWavSamples || !updatedState.ShowMp3Samples;
+        state.ShowMp3Samples = updatedState.ShowMp3Samples;
         state.PlaySamplesOnClick = updatedState.PlaySamplesOnClick;
         state.ShowSampleNames = updatedState.ShowSampleNames;
         state.ColorByCategory = updatedState.ColorByCategory;
@@ -55,6 +58,7 @@ public partial class MainWindow
         state.NearestNeighboursCount = mainScreen.NearestNeighboursCount;
         state.VisualisationWeights = mainScreen.GetVisualisationWeights();
         state.MaxSampleLengthSeconds = mainScreen.MaxSampleLengthSeconds;
+        (state.ShowWavSamples, state.ShowMp3Samples) = mainScreen.SampleTypeChoice;
         return new UIState
         {
             // VisualisationWeights ist unveränderlich, deshalb ist keine Kopie nötig
@@ -71,6 +75,8 @@ public partial class MainWindow
             LeftSidebarWidth = state.LeftSidebarWidth,
             RightSidebarWidth = state.RightSidebarWidth,
             MaxSampleLengthSeconds = state.MaxSampleLengthSeconds,
+            ShowWavSamples = state.ShowWavSamples,
+            ShowMp3Samples = state.ShowMp3Samples,
             Theme = state.Theme,
             MapImagePath = state.MapImagePath,
             ShowMapImage = state.ShowMapImage,

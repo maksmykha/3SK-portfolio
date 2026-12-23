@@ -27,5 +27,6 @@ public sealed record RequestDuplicates() : IUI2DataControl;
 public sealed record DeleteDuplicate(FileIdentifier Sample) : IUI2DataControl;
 
 // Die Gewichte gelten je Analysemerkmal. MaxSampleLengthSeconds = null lässt alle Samplelängen zu.
+// ShowWav/ShowMp3 blenden Dateitypen auf der Karte und bei den Nachbarn aus (erkannt an der Dateiendung).
 public sealed record RequestPlotUpdate(VisualisationWeights Weights, uint NearestNeighboursCount,
-    double? MaxSampleLengthSeconds = null) : IUI2DataControl;
+    double? MaxSampleLengthSeconds = null, bool ShowWav = true, bool ShowMp3 = true) : IUI2DataControl;

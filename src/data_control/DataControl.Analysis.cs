@@ -111,6 +111,7 @@ public partial class DataControl
         var leftWeights = left.Weights.FeatureWeights;
         var rightWeights = right.Weights.FeatureWeights;
         return left.MaxSampleLengthSeconds == right.MaxSampleLengthSeconds
+            && left.ShowWav == right.ShowWav && left.ShowMp3 == right.ShowMp3
             && Math.Max(left.NearestNeighboursCount, PrecomputedNeighbours) == Math.Max(right.NearestNeighboursCount, PrecomputedNeighbours)
             && leftWeights.All(weight => rightWeights.GetValueOrDefault(weight.Key, 1.0) == weight.Value)
             && rightWeights.All(weight => leftWeights.GetValueOrDefault(weight.Key, 1.0) == weight.Value);

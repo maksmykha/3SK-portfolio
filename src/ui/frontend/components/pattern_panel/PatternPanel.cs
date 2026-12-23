@@ -459,13 +459,13 @@ public class PatternPanel : Border
         return slot;
     }
 
-    // Erste WAV-Datei aus dem Drag, z. B. von der Map, aus der Nachbarliste oder aus dem Datei-Explorer
+    // Erste WAV- oder MP3-Datei aus dem Drag, z. B. von der Map, aus der Nachbarliste oder aus dem Datei-Explorer
     private static string? WavePath(IDataTransfer data) =>
         data.TryGetFiles()?
             .OfType<IStorageFile>()
             .Select(file => file.Path is { IsFile: true } uri ? uri.LocalPath : null)
             .FirstOrDefault(path => path is not null
-                                    && string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase));
+                                    && Path.GetExtension(path).ToLowerInvariant() is ".wav" or ".mp3");
 
     private ToggleButton CreateStepButton(int row, int step)
     {

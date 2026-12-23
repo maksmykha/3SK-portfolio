@@ -39,6 +39,9 @@ public partial class MainWindow
 
                 RefreshPlot();
                 break;
+            case SendMixedSampleTypes types:
+                mainScreen.SetSampleTypeFilterAvailable(types.HasWavAndMp3);
+                break;
             case SendDuplicates duplicates:
                 duplicatesScreen.SetDuplicates(duplicates.DuplicateGroups, duplicates.ErrorMessage);
                 break;
@@ -139,7 +142,9 @@ public partial class MainWindow
         mainScreen.SetNearestNeighboursCount(nearestNeighboursCount);
         // Die Längengrenze steht im Slider; beim ersten Plot ist das der gespeicherte Wert aus ApplyState
         state.MaxSampleLengthSeconds = mainScreen.MaxSampleLengthSeconds;
-        Send(new RequestPlotUpdate(weights, nearestNeighboursCount, state.MaxSampleLengthSeconds));
+        (state.ShowWavSamples, state.ShowMp3Samples) = mainScreen.SampleTypeChoice;
+        var (showWav, showMp3) = mainScreen.ShownSampleTypes;
+        Send(new RequestPlotUpdate(weights, nearestNeighboursCount, state.MaxSampleLengthSeconds, showWav, showMp3));
         mainScreen.ShowLoading("Calculating map ...");
     }
 

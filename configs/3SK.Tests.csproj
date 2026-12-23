@@ -11,6 +11,8 @@
 
   <ItemGroup>
     <Compile Include="..\test\**\*.cs" />
+    <!-- Testdateien, z. B. eine kurze MP3 (mit dem MP3-Encoder von Windows erzeugt) -->
+    <None Include="..\test\assets\**" LinkBase="assets" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using _3SK.ANALYSIS;
 using _3SK.CONTRACTS;
 
 namespace _3SK.DATA_CONTROL;
@@ -120,11 +121,25 @@ public partial class DataControl
         var filesToHash = new List<(string Path, SampleRecord Sample)>();
         var phaseTimer = Stopwatch.StartNew();
 
-        foreach (var path in SampleFileScanner.EnumerateWavePaths(sampleRoot.Path))
+        var longMp3sSeen = new HashSet<string>();
+        foreach (var path in SampleFileScanner.EnumerateSamplePaths(sampleRoot.Path))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             var file = new FileInfo(path);
+            // Zu lange MP3s (meist ganze Songs oder Loops) zählen wie nicht vorhanden;
+            // schon aufgenommene fallen unten heraus
+            if (Mp3AudioReader.IsMp3(path))
+            {
+                var tooLong = LongMp3Filter.IsTooLong(persistentData, file, out var newEntry);
+                libraryChanged |= newEntry;
+                if (tooLong)
+                {
+                    longMp3sSeen.Add(file.FullName);
+                    continue;
+                }
+            }
+
             existingFiles.Add(file.FullName);
 
             progress.SendIfActive(LoadingPhase.Scanning, existingFiles.Count, 0);
@@ -144,7 +159,7 @@ public partial class DataControl
             }
         }
 
-        Console.WriteLine($"[Laufzeit] Dateisuche ({existingFiles.Count} WAV-Dateien): {phaseTimer.Elapsed.TotalMilliseconds:F1} ms");
+        Console.WriteLine($"[Laufzeit] Dateisuche ({existingFiles.Count} Sample-Dateien): {phaseTimer.Elapsed.TotalMilliseconds:F1} ms");
         if (filesToHash.Count > 0)
         {
             progress.SendIfActive(LoadingPhase.Hashing, 0, filesToHash.Count, force: true);
@@ -164,6 +179,13 @@ public partial class DataControl
             Console.WriteLine($"[Laufzeit] Hashing und Dauer ({filesToHash.Count} Dateien geprüft): {phaseTimer.Elapsed.TotalMilliseconds:F1} ms");
         }
 
+        // Gelöschte lange MP3s nicht ewig mitschleppen
+        foreach (var path in persistentData.LongMp3s.Keys.Where(path => !longMp3sSeen.Contains(path)).ToList())
+        {
+            persistentData.LongMp3s.Remove(path);
+            libraryChanged = true;
+        }
+
         foreach (var path in persistentData.RemoveSamplesNotIn(existingFiles))
         {
             analysisRequests.Forget(path);
@@ -171,6 +193,15 @@ public partial class DataControl
             MarkDataChanged();
 
             Console.WriteLine($"Sample entfernt: {path}");
+        }
+
+        // Den Dateityp-Filter bietet die UI nur an, wenn es beides gibt
+        var hasMp3 = persistentData.Samples.Keys.Any(Mp3AudioReader.IsMp3);
+        var mixed = hasMp3 && persistentData.Samples.Keys.Any(path => !Mp3AudioReader.IsMp3(path));
+        if (mixed != hasWavAndMp3)
+        {
+            hasWavAndMp3 = mixed;
+            Send(new SendMixedSampleTypes(mixed));
         }
 
         if (persistentData.RemoveUnusedResults())

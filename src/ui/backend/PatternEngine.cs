@@ -1,5 +1,6 @@
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
+using NLayer.NAudioSupport;
 
 namespace _3SK.UI;
 
@@ -216,18 +217,29 @@ public sealed class PatternEngine : ISampleProvider
         return stereo;
     }
 
-    // Lädt eine WAV-Datei als Stereo mit 44,1 kHz. Mehr als 8 s braucht ein Sound im Pattern nicht.
+    // Lädt eine WAV- oder MP3-Datei als Stereo mit 44,1 kHz. Mehr als 8 s braucht ein Sound im Pattern nicht.
     public static float[] LoadSound(string path)
     {
+        // MP3 mit dem verwalteten NLayer-Decoder, damit es auf allen Systemen gleich klingt
+        if (string.Equals(Path.GetExtension(path), ".mp3", StringComparison.OrdinalIgnoreCase))
+        {
+            using var mp3 = new Mp3FileReaderBase(path, format => new Mp3FrameDecompressor(format));
+            return LoadSound(mp3.ToSampleProvider());
+        }
+
         using var stream = File.OpenRead(path);
         return LoadSound(stream);
     }
 
     public static float[] LoadSound(Stream stream)
     {
-        const int maxSeconds = 8;
         using var reader = new WaveFileReader(stream);
-        ISampleProvider source = reader.ToSampleProvider();
+        return LoadSound(reader.ToSampleProvider());
+    }
+
+    private static float[] LoadSound(ISampleProvider source)
+    {
+        const int maxSeconds = 8;
         if (source.WaveFormat.SampleRate != SampleRate)
         {
             source = new WdlResamplingSampleProvider(source, SampleRate);

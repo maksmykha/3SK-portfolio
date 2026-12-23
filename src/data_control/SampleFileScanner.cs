@@ -5,13 +5,19 @@ namespace _3SK.DATA_CONTROL;
 
 internal static class SampleFileScanner
 {
-    public static IEnumerable<string> EnumerateWavePaths(string root) =>
-        Directory.EnumerateFiles(root, "*.wav", new EnumerationOptions
+    // Dateiendungen, die 3SK als Sample einliest
+    private static readonly string[] SampleExtensions = [".wav", ".mp3"];
+
+    public static IEnumerable<string> EnumerateSamplePaths(string root) =>
+        Directory.EnumerateFiles(root, "*", new EnumerationOptions
         {
             RecurseSubdirectories = true,
             IgnoreInaccessible = true,
             MatchCasing = MatchCasing.CaseInsensitive
-        });
+        }).Where(IsSampleFile);
+
+    public static bool IsSampleFile(string path) =>
+        SampleExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
     public static async Task<bool> FillMissingDetailsAsync(
         IReadOnlyList<(string Path, SampleRecord Sample)> files,
@@ -47,12 +53,14 @@ internal static class SampleFileScanner
         return filled > 0;
     }
 
-    // Liest nur den WAV-Header. Bei Dateien ohne gültigen Header (z. B. umbenannte MP3s) null.
+    // Bei WAV nur der Header, bei MP3 die Frame-Köpfe. Bei kaputten oder falsch benannten Dateien null.
     private static double? TryReadDurationSeconds(string path)
     {
         try
         {
-            return WavFileReader.ReadDuration(path).TotalSeconds;
+            return (Mp3AudioReader.IsMp3(path)
+                ? Mp3AudioReader.ReadDuration(path)
+                : WavFileReader.ReadDuration(path)).TotalSeconds;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or InvalidDataException)

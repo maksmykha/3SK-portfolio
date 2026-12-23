@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using _3SK.ANALYSIS;
 using _3SK.CONTRACTS;
 
 namespace _3SK.DATA_CONTROL;
@@ -17,6 +18,8 @@ internal static class PlotUpdateBuilder
         var samples = library.Samples
             .Where(sample => sample.Value.ContentHash is { } hash && library.AnalysisResults.ContainsKey(hash))
             .Where(sample => sample.Value.DurationSeconds is not { } seconds || seconds <= maxSeconds)
+            // Ausgeblendete Dateitypen (WAV/MP3) fehlen auf der Karte und bei den Nachbarn
+            .Where(sample => Mp3AudioReader.IsMp3(sample.Key) ? request.ShowMp3 : request.ShowWav)
             .GroupBy(sample => sample.Value.ContentHash!)
             .Select(group => (
                 File: new FileIdentifier { FullPath = group.Min(sample => sample.Key)! },

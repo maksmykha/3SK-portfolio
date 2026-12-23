@@ -19,6 +19,12 @@ public class LeftSidebar : Sidebar
     private readonly Slider maxLengthSlider;
     private readonly TextBlock maxLengthLabel;
 
+    // Dateityp-Filter unter der Längengrenze. Sichtbar nur, wenn der Ordner WAVs und MP3s enthält;
+    // wirkt wie die Längengrenze mit "Update visualization"
+    private readonly CheckBox showWavBox = new() { Content = "WAV", IsChecked = true };
+    private readonly CheckBox showMp3Box = new() { Content = "MP3", IsChecked = true };
+    private readonly Control sampleTypeControls;
+
     public event Action<string>? SampleRootChanged;
     public event Action<VisualisationWeights>? PlotUpdateRequested;
     public event Action<VisualisationWeights>? WeightsChanged;
@@ -36,8 +42,13 @@ public class LeftSidebar : Sidebar
         }
     }
 
+    public (bool Wav, bool Mp3) SampleTypeChoice => (showWavBox.IsChecked == true, showMp3Box.IsChecked == true);
+
+    public (bool Wav, bool Mp3) ShownSampleTypes => sampleTypeControls.IsVisible ? SampleTypeChoice : (true, true);
+
     public LeftSidebar(VisualisationWeights weights, uint nearestNeighboursCount = 5, double? maxSampleLengthSeconds = null)
     {
+        sampleTypeControls = CreateSampleTypeControls();
         neighbourCountInput = new NeighbourCountInput(nearestNeighboursCount);
         neighbourCountInput.CountChanged += count => NeighbourCountChanged?.Invoke(count);
         pathInput = new PathInputField(path => SampleRootChanged?.Invoke(path), compact: true);
@@ -106,7 +117,8 @@ public class LeftSidebar : Sidebar
                     new Border { Height = 12 },
                     maxLengthHeader,
                     Hint("Longer samples are hidden from the map."),
-                    maxLengthSlider
+                    maxLengthSlider,
+                    sampleTypeControls
                 }
             }
         };
@@ -144,6 +156,34 @@ public class LeftSidebar : Sidebar
         };
         Grid.SetColumn(neighbourCountInput, 1);
         return controls;
+    }
+
+    private Control CreateSampleTypeControls()
+    {
+        // Mindestens ein Typ bleibt an, sonst wäre die Karte leer
+        showWavBox.Click += (_, _) => showWavBox.IsChecked |= showMp3Box.IsChecked != true;
+        showMp3Box.Click += (_, _) => showMp3Box.IsChecked |= showWavBox.IsChecked != true;
+        var label = ThemeResources.SectionTitle("File types");
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var boxes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { showWavBox, showMp3Box } };
+        var controls = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
+            ColumnSpacing = 8,
+            Margin = new Thickness(0, 12, 0, 0),
+            IsVisible = false,
+            Children = { label, boxes }
+        };
+        Grid.SetColumn(boxes, 1);
+        return controls;
+    }
+
+    public void SetSampleTypeFilterAvailable(bool available) => sampleTypeControls.IsVisible = available;
+
+    public void SetSampleTypeChoice(bool showWav, bool showMp3)
+    {
+        showWavBox.IsChecked = showWav || !showMp3;
+        showMp3Box.IsChecked = showMp3;
     }
 
     private static TextBlock Hint(string text) => new()

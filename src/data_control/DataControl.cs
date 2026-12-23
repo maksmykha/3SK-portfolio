@@ -32,6 +32,9 @@ public partial class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
     private bool libraryChanged;
 
+    // Zuletzt an die UI gemeldet (SendMixedSampleTypes): Bibliothek hat WAVs und MP3s
+    private bool hasWavAndMp3;
+
     private void MarkDataChanged()
     {
         plotDataChanged = true;

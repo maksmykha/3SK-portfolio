@@ -70,6 +70,14 @@ public sealed class MainScreen : UserControl
 
     public double? MaxSampleLengthSeconds => leftSidebar.MaxSampleLengthSeconds;
 
+    // Häkchen des Dateityp-Filters, wie sie gespeichert werden
+    public (bool Wav, bool Mp3) SampleTypeChoice => leftSidebar.SampleTypeChoice;
+
+    // Was die Karte zeigen soll; ohne angebotenen Filter immer beides
+    public (bool Wav, bool Mp3) ShownSampleTypes => leftSidebar.ShownSampleTypes;
+
+    public void SetSampleTypeFilterAvailable(bool available) => leftSidebar.SetSampleTypeFilterAvailable(available);
+
     public VisualisationWeights GetVisualisationWeights() => leftSidebar.GetWeights();
 
     public (double Left, double Right) GetSidebarWidths() =>
@@ -80,6 +88,7 @@ public sealed class MainScreen : UserControl
         mainGrid = CreateMainGrid(initialState);
         leftSidebar = new LeftSidebar(initialState.VisualisationWeights, initialState.NearestNeighboursCount,
             initialState.MaxSampleLengthSeconds);
+        leftSidebar.SetSampleTypeChoice(initialState.ShowWavSamples, initialState.ShowMp3Samples);
         centerArea = new CenterArea2DPlot(initialState.NearestNeighboursCount);
         rightSidebar = new RightSidebar();
         topBar = new TopBar(initialState.FavoriteGroups);
@@ -232,6 +241,7 @@ public sealed class MainScreen : UserControl
     {
         leftSidebar.ApplyState(updatedState.VisualisationWeights, updatedState.NearestNeighboursCount,
             updatedState.MaxSampleLengthSeconds);
+        leftSidebar.SetSampleTypeChoice(updatedState.ShowWavSamples, updatedState.ShowMp3Samples);
         SetNearestNeighboursCount(updatedState.NearestNeighboursCount);
         ApplyPreferences(updatedState);
         topBar.SetFavoriteGroups(updatedState.FavoriteGroups);
