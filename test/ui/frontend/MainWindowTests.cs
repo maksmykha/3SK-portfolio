@@ -223,6 +223,43 @@ public sealed class MainWindowTests
             Assert.All(Assert.Single(changes).FeatureWeights.Values, weight => Assert.Equal(1.0, weight));
         });
 
+    // Wird der letzte angehakte Dateityp abgewählt, springt der Filter auf den anderen und sagt das in Rot darunter
+    [Fact]
+    public Task UncheckingTheLastFileTypeSwitchesToTheOtherAndExplainsWhy() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var sidebar = new LeftSidebar(new VisualisationWeights());
+            sidebar.SetSampleTypeFilterAvailable(true);
+            sidebar.SetSampleTypeChoice(showWav: false, showMp3: true);
+            var mp3 = Assert.Single(sidebar.GetLogicalDescendants().OfType<CheckBox>(), box => Equals(box.Content, "MP3"));
+            TextBlock Hint() => Assert.Single(sidebar.GetLogicalDescendants().OfType<TextBlock>(),
+                text => text.Text?.StartsWith("At least one file type") == true);
+
+            // Ein echter Klick schaltet erst um und löst dann Click aus
+            mp3.IsChecked = false;
+            mp3.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Assert.Equal((true, false), sidebar.SampleTypeChoice);
+            Assert.True(Hint().IsVisible);
+            Assert.Contains("WAV was switched on", Hint().Text);
+
+            var update = Assert.Single(sidebar.GetLogicalDescendants().OfType<Button>(),
+                button => Equals(button.Content, "Update visualization"));
+            update.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.False(Hint().IsVisible);
+
+            // Jetzt ist WAV der letzte angehakte Typ
+            var wav = Assert.Single(sidebar.GetLogicalDescendants().OfType<CheckBox>(), box => Equals(box.Content, "WAV"));
+            wav.IsChecked = false;
+            wav.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal((false, true), sidebar.SampleTypeChoice);
+            Assert.True(Hint().IsVisible);
+            wav.IsChecked = true;
+            wav.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal((true, true), sidebar.SampleTypeChoice);
+            Assert.False(Hint().IsVisible);
+        });
+
     [Fact]
     public Task UpdateButtonStaysVisibleWhenFeatureWeightsNeedScrolling() =>
         AvaloniaTestSession.Dispatch(() =>

@@ -23,6 +23,15 @@ public class LeftSidebar : Sidebar
     // wirkt wie die Längengrenze mit "Update visualization"
     private readonly CheckBox showWavBox = new() { Content = "WAV", IsChecked = true };
     private readonly CheckBox showMp3Box = new() { Content = "MP3", IsChecked = true };
+    // Erscheint, wenn der letzte angehakte Typ abgewählt wurde und deshalb der andere eingeschaltet ist.
+    // Verschwindet mit dem nächsten Klick auf ein Häkchen oder auf "Update visualization".
+    private readonly TextBlock sampleTypeHint = new()
+    {
+        FontSize = 12,
+        Foreground = ThemeResources.Danger,
+        TextWrapping = TextWrapping.Wrap,
+        IsVisible = false
+    };
     private readonly Control sampleTypeControls;
 
     public event Action<string>? SampleRootChanged;
@@ -62,7 +71,11 @@ public class LeftSidebar : Sidebar
             HorizontalContentAlignment = HorizontalAlignment.Center
         };
         updateButton.Click += (_, _) =>
+        {
+            // Mit dem Update gilt die Auswahl; der Hinweis zum automatisch eingeschalteten Typ hat sich erledigt
+            sampleTypeHint.IsVisible = false;
             PlotUpdateRequested?.Invoke(GetWeights());
+        };
 
         maxLengthLabel = new TextBlock
         {
@@ -166,24 +179,33 @@ public class LeftSidebar : Sidebar
         var label = ThemeResources.SectionTitle("File types");
         label.VerticalAlignment = VerticalAlignment.Center;
         var boxes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { showWavBox, showMp3Box } };
-        var controls = new Grid
+        var row = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("*, Auto"),
             ColumnSpacing = 8,
-            Margin = new Thickness(0, 12, 0, 0),
-            IsVisible = false,
             Children = { label, boxes }
         };
         Grid.SetColumn(boxes, 1);
-        return controls;
+        return new StackPanel
+        {
+            Spacing = 4,
+            Margin = new Thickness(0, 12, 0, 0),
+            IsVisible = false,
+            Children = { row, sampleTypeHint }
+        };
     }
 
-    private static void KeepOneChecked(CheckBox clicked, CheckBox other)
+    // Wird der letzte angehakte Typ abgewählt, wechselt der Filter auf den anderen und sagt das darunter
+    private void KeepOneChecked(CheckBox clicked, CheckBox other)
     {
-        if (clicked.IsChecked != true && other.IsChecked != true)
+        var switched = clicked.IsChecked != true && other.IsChecked != true;
+        if (switched)
         {
-            clicked.IsChecked = true;
+            other.IsChecked = true;
+            sampleTypeHint.Text = $"At least one file type must be enabled, so {other.Content} was switched on.";
         }
+
+        sampleTypeHint.IsVisible = switched;
     }
 
     public void SetSampleTypeFilterAvailable(bool available) => sampleTypeControls.IsVisible = available;
@@ -192,6 +214,7 @@ public class LeftSidebar : Sidebar
     {
         showWavBox.IsChecked = showWav || !showMp3;
         showMp3Box.IsChecked = showMp3;
+        sampleTypeHint.IsVisible = false;
     }
 
     private static TextBlock Hint(string text) => new()
