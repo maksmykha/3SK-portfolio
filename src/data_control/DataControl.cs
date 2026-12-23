@@ -15,8 +15,10 @@ public partial class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
                          string? dataDirectory = null, // Ordner für settings.json und die 3SK-Dateien, ohne Angabe %APPDATA%/3SK
                          ChannelReader<IAnalysis2DataControl>? fromAnalysis = null)
 {
+    // Create: Unter Linux liefert GetFolderPath sonst "", wenn ~/.config noch fehlt,
+    // und 3SK würde seine Daten in den aktuellen Ordner schreiben
     public static readonly string DefaultDataDirectory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "3SK");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create), "3SK");
 
     private readonly string dataFolder = dataDirectory ?? DefaultDataDirectory;
 
