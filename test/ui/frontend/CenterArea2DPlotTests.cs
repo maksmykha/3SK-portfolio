@@ -15,6 +15,31 @@ namespace TESTS._3SK.UI.FRONTEND;
 [Collection("Avalonia UI")]
 public sealed class CenterArea2DPlotTests
 {
+    [Fact]
+    [Trait("UserStory", "SimilarityVisualization")]
+    public Task SimilarityMapRendersSamplesAcrossTheirCalculatedCoordinates() =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var samples = new Dictionary<FileIdentifier, (double x, double y)>
+            {
+                [CreateSample("low.wav")] = (-4, 3),
+                [CreateSample("middle.wav")] = (2, -5),
+                [CreateSample("high.wav")] = (8, 6)
+            };
+            var center = new CenterArea2DPlot(0);
+            center.UpdatePlot(samples, new());
+
+            var plot = Assert.IsType<AvaPlot>(Assert.IsType<Grid>(center.Child).Children[0]).Plot;
+            Assert.Single(plot.GetPlottables<ScottPlot.Plottables.Scatter>());
+
+            var limits = plot.Axes.GetLimits();
+            Assert.True(limits.Left <= -4 && limits.Right >= 8);
+            Assert.True(limits.Bottom <= -5 && limits.Top >= 6);
+
+            static FileIdentifier CreateSample(string name) =>
+                new() { FullPath = Path.Combine(Path.GetTempPath(), name) };
+        });
+
     // Die Nachbarn sieht man nur noch als Pfeile auf der Map, die rechte Seitenleiste hat keine Nachbarliste mehr
     [Fact]
     public Task NeighboursAreOnlyShownAsArrowsOnTheMap() =>

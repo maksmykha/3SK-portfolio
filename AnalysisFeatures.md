@@ -130,6 +130,12 @@ fits a polynomial to the values of an amplitude profile.
 
 The result length is `ApproximationDegree`.
 
+## Automated tests
+
+The analysis features are covered by xUnit tests, including input groups,
+expected results, setup instructions, and the GitHub Actions workflow. See
+[the test guide](test/README.md).
+
 ## Implementation references
 
 - [`FeatureTemplate`](src/analysis/FeatureTemplate.cs) contains the configured

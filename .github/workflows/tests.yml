@@ -1,0 +1,38 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.x
+
+      - name: Restore, build, and test
+        working-directory: configs
+        run: >-
+          dotnet test --project 3SK.Tests.csproj
+          --filter-trait UserStory=SimilarityVisualization
+          --results-directory ../build/TestResults
+          --report-xunit-trx
+          --report-xunit-trx-filename similarity-visualization.trx
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: similarity-visualization-test-report
+          path: build/TestResults/similarity-visualization.trx
+          if-no-files-found: warn
+          retention-days: 14

@@ -76,6 +76,7 @@ public sealed class PlotCalculationTests
     }
 
     [Fact]
+    [Trait("UserStory", "SimilarityVisualization")]
     public void ReduceTo2DReturnsValidCoordinatesForEverySample()
     {
         double[][] rows =
@@ -120,6 +121,7 @@ public sealed class PlotCalculationTests
     }
 
     [Fact]
+    [Trait("UserStory", "SimilarityVisualization")]
     public void ReduceTo2DPreservesDistanceBetweenTwoSamples()
     {
         double[][] rows = [[0, 0, 0], [3, 4, 0]];
@@ -250,6 +252,7 @@ public sealed class PlotCalculationTests
     // Dieselben Daten müssen dieselbe Karte ergeben. Sonst ordnet jede automatische Neuberechnung
     // (z. B. nach einem Rescan) die Samples neu an, während der Nutzer gerade zoomt.
     [Fact]
+    [Trait("UserStory", "SimilarityVisualization")]
     public void ReduceTo2DIsReproducibleForTheSameData()
     {
         var random = new Random(7);

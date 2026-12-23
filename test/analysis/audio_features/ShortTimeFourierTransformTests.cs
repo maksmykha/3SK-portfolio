@@ -4,6 +4,7 @@ using Xunit;
 namespace TESTS._3SK.ANALYSIS;
 
 [Collection("Analysis")]
+[Trait("UserStory", "SimilarityVisualization")]
 public class ShortTimeFourierTransformTests
 {
     public static double[] FourierEvaluationHelper(double[] coefficients)
