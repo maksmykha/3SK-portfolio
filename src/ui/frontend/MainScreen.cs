@@ -344,14 +344,19 @@ public sealed class MainScreen : UserControl
         AddToColumn(mainGrid, patternPanel, 2);
     }
 
+    // Schmaler gezogen brechen Beschriftungen mitten im Wort um und Buttons werden abgeschnitten; die Map behält
+    // auch bei breiten Seitenleisten Platz. MainWindow verwirft gespeicherte Breiten unter SidebarMinWidth.
+    public const double SidebarMinWidth = 220;
+    private const double MapMinWidth = 300;
+
     private static Grid CreateMainGrid(UIState initialState)
     {
         var grid = new Grid { Margin = new Thickness(10) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(initialState.LeftSidebarWidth)));
+        grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(initialState.LeftSidebarWidth)) { MinWidth = SidebarMinWidth });
         grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(10)));
-        grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(1, GridUnitType.Star)));
+        grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(1, GridUnitType.Star)) { MinWidth = MapMinWidth });
         grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(10)));
-        grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(initialState.RightSidebarWidth)));
+        grid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(initialState.RightSidebarWidth)) { MinWidth = SidebarMinWidth });
         grid.RowDefinitions.Add(new RowDefinition(new GridLength(1, GridUnitType.Star)));
         grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         return grid;

@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia;
 
 namespace _3SK.UI;
@@ -206,6 +207,12 @@ public class LeftSidebar : Sidebar
         }
 
         sampleTypeHint.IsVisible = switched;
+        // Der Filter steht unten in der scrollbaren Liste; ohne Scrollen läge der Hinweis oft außer Sicht.
+        // Erst nach dem nächsten Layout, vorher hat der eben eingeblendete Hinweis noch keine Position.
+        if (switched)
+        {
+            Dispatcher.UIThread.Post(() => sampleTypeHint.BringIntoView(), DispatcherPriority.Loaded);
+        }
     }
 
     public void SetSampleTypeFilterAvailable(bool available) => sampleTypeControls.IsVisible = available;

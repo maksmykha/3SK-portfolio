@@ -85,5 +85,5 @@ public partial class MainWindow
     }
 
     private static double ValidWidth(double width, double fallback) =>
-        double.IsFinite(width) && width >= 160 && width <= 800 ? width : fallback;
+        double.IsFinite(width) && width >= MainScreen.SidebarMinWidth && width <= 800 ? width : fallback;
 }

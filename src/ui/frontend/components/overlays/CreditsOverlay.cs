@@ -55,14 +55,18 @@ public sealed class CreditsOverlay : Border
         var closeButton = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Center };
         closeButton.Click += (_, _) => IsVisible = false;
 
-        // Team und Bibliotheken wechseln sich an derselben Stelle ab, damit die Karte nicht höher wird
+        // Team und Bibliotheken wechseln sich an derselben Stelle ab, damit die Karte nicht höher wird.
+        // Die Liste scrollt; bei kleinem Fenster wird sie kürzer, damit Kopf und Knöpfe sichtbar bleiben.
         var sectionTitle = SectionTitle("CREDITS");
         var teamList = CreateTeamList();
-        var notices = new ScrollViewer { MaxHeight = 300, IsVisible = false, Content = CreateNoticeList() };
+        var notices = CreateNoticeList();
+        notices.IsVisible = false;
+        var list = new ScrollViewer { MaxHeight = 320, Content = new StackPanel { Children = { teamList, notices } } };
         var noticesButton = new Button { Content = "Third-party notices", HorizontalAlignment = HorizontalAlignment.Center };
         noticesButton.Click += (_, _) => ShowNotices(!notices.IsVisible);
         void ShowNotices(bool show)
         {
+            list.Offset = default;
             notices.IsVisible = show;
             teamList.IsVisible = !show;
             sectionTitle.Text = show ? "THIRD-PARTY NOTICES" : "CREDITS";
@@ -78,51 +82,59 @@ public sealed class CreditsOverlay : Border
             }
         };
 
+        var header = new StackPanel
+        {
+            Spacing = 14,
+            Children =
+            {
+                CreateLogo(),
+                new TextBlock
+                {
+                    Text = "SimpleSampleSeaKing",
+                    FontFamily = ThemeResources.DisplayFont,
+                    FontSize = 24,
+                    FontWeight = FontWeight.SemiBold,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                },
+                new TextBlock
+                {
+                    Text = Slogan,
+                    FontStyle = FontStyle.Italic,
+                    FontSize = 15,
+                    Foreground = ThemeResources.Accent,
+                    TextAlignment = TextAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap
+                },
+                new Border { Height = 1, Background = ThemeResources.Border, Margin = new Thickness(0, 4) },
+                sectionTitle
+            }
+        };
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Children = { noticesButton, closeButton }
+        };
+        Grid.SetRow(list, 1);
+        Grid.SetRow(buttons, 2);
+
         var card = new Border
         {
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(16),
             Width = 420,
             Padding = new Thickness(32, 28),
             [ThemedCorners.RadiusProperty] = 12d,
             BorderThickness = new Thickness(1),
             Background = ThemeResources.Surface,
             BorderBrush = ThemeResources.Border,
-            Child = new StackPanel
+            Child = new Grid
             {
-                Spacing = 14,
-                Children =
-                {
-                    CreateLogo(),
-                    new TextBlock
-                    {
-                        Text = "SimpleSampleSeaKing",
-                        FontFamily = ThemeResources.DisplayFont,
-                        FontSize = 24,
-                        FontWeight = FontWeight.SemiBold,
-                        HorizontalAlignment = HorizontalAlignment.Center
-                    },
-                    new TextBlock
-                    {
-                        Text = Slogan,
-                        FontStyle = FontStyle.Italic,
-                        FontSize = 15,
-                        Foreground = ThemeResources.Accent,
-                        TextAlignment = TextAlignment.Center,
-                        TextWrapping = TextWrapping.Wrap
-                    },
-                    new Border { Height = 1, Background = ThemeResources.Border, Margin = new Thickness(0, 4) },
-                    sectionTitle,
-                    teamList,
-                    notices,
-                    new StackPanel
-                    {
-                        Orientation = Orientation.Horizontal,
-                        Spacing = 8,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        Children = { noticesButton, closeButton }
-                    }
-                }
+                RowDefinitions = new RowDefinitions("Auto, *, Auto"),
+                RowSpacing = 14,
+                Children = { header, list, buttons }
             }
         };
         // Klicks auf die Karte sollen das Overlay nicht schließen
