@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
@@ -135,13 +136,16 @@ public sealed class RightSidebarPlaybackTests
                     Assert.IsType<StackPanel>(
                         Assert.IsType<ScrollViewer>(sidebar.Child).Content).Children[4])
                     .Children[0]);
-            var glyph = Assert.IsType<TextBlock>(button.Content);
+            var icon = Assert.IsType<PathIcon>(button.Content);
+            var playIcon = icon.Data;
 
             sidebar.SetPlaybackState(isPlaying: true);
-            Assert.Equal("Ⅱ", glyph.Text);
+            Assert.Equal("Pause sample", AutomationProperties.GetName(button));
+            Assert.NotSame(playIcon, icon.Data);
 
             sidebar.SetPlaybackState(isPlaying: false);
 
-            Assert.Equal("▶", glyph.Text);
+            Assert.Equal("Play sample", AutomationProperties.GetName(button));
+            Assert.Same(playIcon, icon.Data);
         });
 }

@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -138,21 +139,21 @@ public class RightSidebar : Sidebar
             Children = { sampleDragSource, dragStatus, sampleFolderRow }
         };
 
-        var playbackGlyph = new TextBlock
+        var playbackIcon = new PathIcon
         {
-            Text = "▶",
-            // Segoe UI Symbol zeichnet ▶ einfarbig, sonst nimmt Windows das bunte Emoji
-            FontFamily = new Avalonia.Media.FontFamily("Segoe UI Symbol"),
-            FontSize = 22,
             Foreground = ThemeResources.Beacon,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
+        SetPlaybackIcon(playbackIcon, isPlaying: false);
         playbackButton = new ToggleButton
         {
-            Content = playbackGlyph,
+            Content = playbackIcon,
             Width = 56,
             Height = 56,
+            // Ohne das Polster des Themes (20 px links und rechts) bleiben innen nur 13 px,
+            // das Symbol passt dann nicht hinein und rutscht nach rechts aus der Mitte
+            Padding = new Thickness(0),
             [ThemedCorners.RadiusProperty] = 28d,
             BorderThickness = new Thickness(1.5),
             BorderBrush = ThemeResources.Beacon,
@@ -165,11 +166,14 @@ public class RightSidebar : Sidebar
         {
             if (args.Property == ToggleButton.IsCheckedProperty)
             {
-                playbackGlyph.Text = playbackButton.IsChecked == true ? "Ⅱ" : "▶";
+                var isPlaying = playbackButton.IsChecked == true;
+                SetPlaybackIcon(playbackIcon, isPlaying);
+                AutomationProperties.SetName(playbackButton, isPlaying ? "Pause sample" : "Play sample");
                 // Beim Abspielen ist der Button bernsteinfarben gefüllt, das Symbol muss dann dunkel sein
-                playbackGlyph.Foreground = playbackButton.IsChecked == true ? ThemeResources.Deep : ThemeResources.Beacon;
+                playbackIcon.Foreground = isPlaying ? ThemeResources.Deep : ThemeResources.Beacon;
             }
         };
+        AutomationProperties.SetName(playbackButton, "Play sample");
         ToolTip.SetTip(playbackButton, "Start or stop playback");
         playbackStatus = new TextBlock
         {
@@ -462,6 +466,21 @@ public class RightSidebar : Sidebar
     {
         playbackButton.IsChecked = isPlaying;
         playbackStatus.Text = message ?? string.Empty;
+    }
+
+    // Gezeichnete statt Schrift-Symbole: "▶" und "Ⅱ" sitzen wegen der Grundlinie der Schrift nicht mittig im Kreis.
+    // Das Dreieck rückt 2 px nach rechts: Sein Schwerpunkt liegt links von der Mitte seines Rahmens,
+    // genau mittig gesetzt wirkt es deshalb nach links verschoben. Die Pause-Balken sind symmetrisch.
+    private static readonly Avalonia.Media.Geometry PlayIcon = Avalonia.Media.Geometry.Parse("M0,0 L16,9 L0,18 Z");
+    private static readonly Avalonia.Media.Geometry PauseIcon =
+        Avalonia.Media.Geometry.Parse("M0,0 H5 V18 H0 Z M11,0 H16 V18 H11 Z");
+
+    private static void SetPlaybackIcon(PathIcon icon, bool isPlaying)
+    {
+        icon.Data = isPlaying ? PauseIcon : PlayIcon;
+        icon.Width = 16;
+        icon.Height = 18;
+        icon.Margin = new Thickness(isPlaying ? 0 : 4, 0, 0, 0);
     }
 
     // Damit der Pfad relativ zum Sample-Ordner angezeigt werden kann
