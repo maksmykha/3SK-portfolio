@@ -4,6 +4,7 @@ using Xunit;
 namespace TESTS._3SK.ANALYSIS;
 
 [Collection("Analysis")]
+[Trait("UserStory", "SimilarityVisualization")]
 public class AmplitudeProfileDiscretizationTests
 {
     public static readonly TheoryDataRow<uint, uint, double[], double[]>[] AnalyzeTestData =

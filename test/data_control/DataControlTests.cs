@@ -630,14 +630,39 @@ public sealed class DataControlTests
     }
 
     [Fact]
-    public async Task AnalysisResponseEndsUpInPlot()
+    [Trait("UserStory", "SimilarityVisualization")]
+    public async Task MultipleAnalysisResultsProduceCoordinatesForEverySample()
     {
-        var token = TestContext.Current.CancellationToken;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
         var folder = Directory.CreateTempSubdirectory("3sk-roundtrip-");
 
         try
         {
-            await File.WriteAllBytesAsync(Path.Combine(folder.FullName, "kick.wav"), [1], token);
+            var sampleContents = new Dictionary<string, byte[]>
+            {
+                ["kick.wav"] = [1],
+                ["snare.wav"] = [2]
+            };
+            var analysisResults = new Dictionary<string, Dictionary<string, double[]>>
+            {
+                ["kick.wav"] = new()
+                {
+                    [nameof(ShortTimeFourierTransform)] = [1, 0],
+                    [nameof(DominantPitchDetection)] = [80]
+                },
+                ["snare.wav"] = new()
+                {
+                    [nameof(ShortTimeFourierTransform)] = [0, 1],
+                    [nameof(DominantPitchDetection)] = [160]
+                }
+            };
+            foreach (var sampleName in analysisResults.Keys)
+            {
+                await File.WriteAllBytesAsync(
+                    Path.Combine(folder.FullName, sampleName), sampleContents[sampleName], token);
+            }
 
             var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
             var toUi = Channel.CreateUnbounded<IDataControl2UI>();
@@ -656,10 +681,16 @@ public sealed class DataControlTests
             Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadIgnoringProgressAsync(token));
             Assert.False(toUi.Reader.TryReadIgnoringProgress(out _));
 
-            // Fake-Worker statt der echten Analyse: beantwortet den Auftrag
-            var request = await toAnalysis.Reader.ReadAsync(token);
-            await fromAnalysis.Writer.WriteAsync(new AnalyseFileSucceeded(
-                request.RequestId, request.FullPath, new Dictionary<string, double[]> { ["Feature"] = [1] }), token);
+            // Fake-Worker statt der echten Analyse: liefert unterschiedliche Merkmale für beide Samples
+            for (var i = 0; i < analysisResults.Count; i++)
+            {
+                var request = await toAnalysis.Reader.ReadAsync(token);
+                var sampleName = Path.GetFileName(request.FullPath);
+                Assert.Contains(sampleName, analysisResults.Keys);
+                var features = analysisResults[sampleName];
+                await fromAnalysis.Writer.WriteAsync(
+                    new AnalyseFileSucceeded(request.RequestId, request.FullPath, features), token);
+            }
 
             // DataControl speichert das Ergebnis und schickt von sich aus einen Plot
             var plot = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadIgnoringProgressAsync(token));
@@ -667,7 +698,18 @@ public sealed class DataControlTests
             fromUi.Writer.Complete();
             await running;
 
-            Assert.Equal("kick.wav", Assert.Single(plot.ScatterPlotData.Keys).FileName);
+            Assert.Equal(
+                analysisResults.Keys.Order(),
+                plot.ScatterPlotData.Keys.Select(sample => sample.FileName).Order());
+            Assert.Equal(analysisResults.Count, plot.ScatterPlotData.Count);
+            Assert.All(plot.ScatterPlotData.Values, coordinate =>
+            {
+                Assert.True(double.IsFinite(coordinate.x));
+                Assert.True(double.IsFinite(coordinate.y));
+            });
+            Assert.NotEqual(
+                plot.ScatterPlotData.Single(entry => entry.Key.FileName == "kick.wav").Value,
+                plot.ScatterPlotData.Single(entry => entry.Key.FileName == "snare.wav").Value);
         }
         finally
         {

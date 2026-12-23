@@ -9,8 +9,6 @@ using _3SK.ANALYSIS;
 using _3SK.CONTRACTS;
 using _3SK.UI;
 using Xunit;
-using System.Threading.Channels;
-using _3SK.CONTRACTS;
 
 namespace TESTS._3SK.UI.FRONTEND;
 

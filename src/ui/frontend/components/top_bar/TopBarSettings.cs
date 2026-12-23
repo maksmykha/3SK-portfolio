@@ -120,11 +120,6 @@ internal sealed class TopBarSettings
             Content = "About 3SK",
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        aboutButton.Click += (_, _) =>
-        {
-            Popup.IsOpen = false;
-            AboutRequested?.Invoke();
-        };
         Popup = new Popup
         {
             PlacementTarget = anchor,
@@ -163,6 +158,11 @@ internal sealed class TopBarSettings
                     }
                 }
             }
+        };
+        aboutButton.Click += (_, _) =>
+        {
+            Popup.IsOpen = false;
+            AboutRequested?.Invoke();
         };
         anchor.Click += (_, _) => Popup.IsOpen = !Popup.IsOpen;
         playSamplesOnClick.Click += (_, _) => NotifyPreferencesChanged();
