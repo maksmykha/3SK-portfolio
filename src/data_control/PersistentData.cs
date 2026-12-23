@@ -31,6 +31,11 @@ public class PersistentData
     // Wert: Feature-Name → Werte (entspricht dem Result des FeatureTemplates der Analyse).
     public Dictionary<string, Dictionary<string, double[]>> AnalysisResults { get; set; } = new();
 
+    // Inhalts-Hashes, deren Analyse fehlgeschlagen ist (kaputte Dateien). Sie werden nicht bei jedem Öffnen neu
+    // angefordert; eine geänderte Datei hat einen neuen Hash und wird wieder versucht. Gilt wie AnalysisResults
+    // nur für eine Analyse-Version.
+    public HashSet<string> FailedAnalyses { get; set; } = new();
+
     // Pfad der 3SK-Datei für einen Sample-Ordner, z. B. <Datenordner>/libraries/3F9A1B2C4D5E6F70.3sk
     // Der Pfad selbst taugt nicht als Dateiname (Sonderzeichen, Länge). Die ersten 16 Hex-Zeichen (64 Bit)
     // des Hashes sind kurz und eine Kollision bei der Handvoll Ordner eines Nutzers praktisch ausgeschlossen.
@@ -72,6 +77,7 @@ public class PersistentData
         }
 
         AnalysisResults.Clear();
+        FailedAnalyses.Clear();
         AnalysisVersion = currentAnalysisVersion;
         return discarded;
     }
@@ -105,7 +111,7 @@ public class PersistentData
         return removed;
     }
 
-    // Entfernt Ergebnisse, zu denen es keine Datei mehr gibt. Gibt zurück, ob etwas entfernt wurde.
+    // Entfernt Ergebnisse und Fehlschläge, zu denen es keine Datei mehr gibt. Gibt zurück, ob etwas entfernt wurde.
     public bool RemoveUnusedResults()
     {
         var usedHashes = Samples.Values.Select(sample => sample.ContentHash).ToHashSet();
@@ -115,7 +121,8 @@ public class PersistentData
             AnalysisResults.Remove(hash);
         }
 
-        return unused.Count > 0;
+        var unusedFailures = FailedAnalyses.RemoveWhere(hash => !usedHashes.Contains(hash));
+        return unused.Count > 0 || unusedFailures > 0;
     }
 
     public void Save()

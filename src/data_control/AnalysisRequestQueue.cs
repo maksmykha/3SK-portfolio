@@ -7,7 +7,8 @@ namespace _3SK.DATA_CONTROL;
 internal sealed class AnalysisRequestQueue(ChannelWriter<AnalyseFileRequest>? output)
 {
     private const int MaxRequestsInFlight = 64;
-    // Auch fehlgeschlagene Dateiaufträge bleiben bis zum nächsten Dateiwechsel registriert.
+    // Aufträge bleiben registriert, bis ihre Antwort kommt oder die Datei sich ändert. Fehlgeschlagene Inhalte
+    // merkt sich danach die Bibliothek (PersistentData.FailedAnalyses).
     private readonly Dictionary<string, AnalyseFileRequest> requestsByPath = new();
     // Nur Ergebnisse dieser Aufträge fehlen noch für den nächsten Plot.
     private readonly HashSet<Guid> openRequestIds = new();
@@ -79,12 +80,14 @@ internal sealed class AnalysisRequestQueue(ChannelWriter<AnalyseFileRequest>? ou
         }
     }
 
-    // Erstellt Analyseaufträge nur für Inhalte, zu denen noch kein Ergebnis vorliegt
-    // und für die noch kein gültiger Auftrag existiert. Verschickt werden sie über Dispatch.
+    // Erstellt Analyseaufträge nur für Inhalte, zu denen noch kein Ergebnis vorliegt, deren Analyse nicht schon
+    // fehlgeschlagen ist (failedHashes) und für die noch kein gültiger Auftrag existiert. Verschickt werden sie
+    // über Dispatch.
     public void ScheduleMissing(
         IReadOnlyDictionary<string, SampleRecord> samples,
         IReadOnlyDictionary<string, Dictionary<string, double[]>> analysisResults,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlySet<string>? failedHashes = null)
     {
         if (output is null)
         {
@@ -121,7 +124,7 @@ internal sealed class AnalysisRequestQueue(ChannelWriter<AnalyseFileRequest>? ou
             }
 
             // Schon analysiert, oder derselbe Inhalt (Duplikat) ist bereits in Arbeit
-            if (analysisResults.ContainsKey(hash))
+            if (analysisResults.ContainsKey(hash) || failedHashes?.Contains(hash) == true)
             {
                 continue;
             }

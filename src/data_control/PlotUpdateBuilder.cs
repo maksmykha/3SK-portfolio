@@ -15,11 +15,15 @@ internal static class PlotUpdateBuilder
         // Ein Punkt pro Inhalt: Bei Duplikaten wird die Datei mit dem alphabetisch kleinsten Pfad gezeigt.
         // Längere Samples als die Grenze der UI fehlen auf der Map; Samples mit unbekannter Länge bleiben drauf.
         var maxSeconds = request.MaxSampleLengthSeconds ?? double.PositiveInfinity;
+        // Der Dateityp-Filter gilt nur, wenn es WAVs und MP3s gibt; nur dann zeigt ihn die UI auch an. Sonst
+        // würde eine Wahl aus einem anderen Ordner (z. B. WAV aus) hier die ganze Karte leeren, weil DataControl
+        // nach einem Ordnerwechsel mit der letzten Anfrage neu rechnet.
+        var filterTypes = HasWavAndMp3(library);
         var samples = library.Samples
             .Where(sample => sample.Value.ContentHash is { } hash && library.AnalysisResults.ContainsKey(hash))
             .Where(sample => sample.Value.DurationSeconds is not { } seconds || seconds <= maxSeconds)
             // Ausgeblendete Dateitypen (WAV/MP3) fehlen auf der Karte und bei den Nachbarn
-            .Where(sample => Mp3AudioReader.IsMp3(sample.Key) ? request.ShowMp3 : request.ShowWav)
+            .Where(sample => !filterTypes || (Mp3AudioReader.IsMp3(sample.Key) ? request.ShowMp3 : request.ShowWav))
             .GroupBy(sample => sample.Value.ContentHash!)
             .Select(group => (
                 File: new FileIdentifier { FullPath = group.Min(sample => sample.Key)! },
@@ -74,6 +78,9 @@ internal static class PlotUpdateBuilder
 
         return new UpdatePlotVariables(scatterPlotData, sortedDistancesPerSample);
     }
+
+    public static bool HasWavAndMp3(PersistentData library) =>
+        library.Samples.Keys.Any(Mp3AudioReader.IsMp3) && library.Samples.Keys.Any(path => !Mp3AudioReader.IsMp3(path));
 
     private static (T Result, TimeSpan Elapsed) Measure<T>(Func<T> calculate)
     {

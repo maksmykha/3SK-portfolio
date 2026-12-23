@@ -196,8 +196,7 @@ public partial class DataControl
         }
 
         // Den Dateityp-Filter bietet die UI nur an, wenn es beides gibt
-        var hasMp3 = persistentData.Samples.Keys.Any(Mp3AudioReader.IsMp3);
-        var mixed = hasMp3 && persistentData.Samples.Keys.Any(path => !Mp3AudioReader.IsMp3(path));
+        var mixed = PlotUpdateBuilder.HasWavAndMp3(persistentData);
         if (mixed != hasWavAndMp3)
         {
             hasWavAndMp3 = mixed;
@@ -215,7 +214,8 @@ public partial class DataControl
         }
 
         phaseTimer.Restart();
-        analysisRequests.ScheduleMissing(persistentData.Samples, persistentData.AnalysisResults, cancellationToken);
+        analysisRequests.ScheduleMissing(persistentData.Samples, persistentData.AnalysisResults, cancellationToken,
+            persistentData.FailedAnalyses);
         if (analysisRequests.HasPending)
         {
             analysisBatchTimer ??= phaseTimer;

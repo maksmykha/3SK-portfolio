@@ -46,8 +46,17 @@ public partial class DataControl
                 break;
 
             case AnalyseFileFailed failed:
-                // Die Auftragsverwaltung fordert fehlgeschlagene Dateien erst nach einer Änderung erneut an.
                 Console.WriteLine($"Analyse fehlgeschlagen: {failed.FullPath} ({failed.Error})");
+                // Nur die Antwort auf den aktuellen Auftrag zählt; der Inhalt wird erst nach einer Änderung
+                // der Datei (neuer Hash) wieder angefordert, auch nicht beim nächsten Start
+                if (analysisRequests.TryAcceptResult(failed.FullPath, failed.RequestId)
+                    && persistentData.Samples.TryGetValue(failed.FullPath, out var sample)
+                    && sample.ContentHash is { } hash)
+                {
+                    persistentData.FailedAnalyses.Add(hash);
+                    libraryChanged = true;
+                }
+
                 break;
         }
     }

@@ -297,6 +297,39 @@ public sealed class DataControlTests
         }
     }
 
+    // Ein Ordner nur mit WAVs bleibt sichtbar, auch wenn in einem anderen Ordner WAV ausgeblendet wurde
+    [Fact]
+    public async Task FileTypeFilterIsIgnoredWithoutMp3s()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("3sk-wavonly-");
+
+        try
+        {
+            await File.WriteAllBytesAsync(Path.Combine(folder.FullName, "kick.wav"), SilentWav(0.5), token);
+            var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+            var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+            var dataControl = new DataControl(fromUi.Reader, toUi.Writer, dataDirectory: Path.Combine(folder.FullName, "3sk-data"));
+            var running = dataControl.ReactToCommunicationFromUI(token);
+
+            await fromUi.Writer.WriteAsync(new UpdateSampleRoot(new FolderPath { Path = folder.FullName }), token);
+            await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
+            Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+            dataControl.StoreAnalysisResult(Path.Combine(folder.FullName, "kick.wav"), new Dictionary<string, double[]> { ["Feature"] = [0] });
+            await fromUi.Writer.WriteAsync(new RequestPlotUpdate(new(), 1, ShowWav: false), token);
+            var plot = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+
+            fromUi.Writer.Complete();
+            await running;
+
+            Assert.Equal(["kick.wav"], plot.ScatterPlotData.Keys.Select(file => file.FileName));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task PlotUpdateUsesStoredResultsAndShowsDuplicatesOnce()
     {
@@ -894,6 +927,55 @@ public sealed class DataControlTests
 
             fromUi.Writer.Complete();
             await running;
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    // Eine kaputte Datei wird nicht bei jedem Start neu analysiert (sonst blitzt jedes Mal "Analyzing 0/1" auf)
+    [Fact]
+    public async Task FailedAnalysisIsNotRequestedAgainAfterRestart()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("3sk-failed-");
+        try
+        {
+            await File.WriteAllBytesAsync(Path.Combine(folder.FullName, "broken.wav"), [1, 2, 3], token);
+            var dataDirectory = Path.Combine(folder.FullName, "3sk-data");
+
+            async Task<int> OpenFolder(Func<AnalyseFileRequest, IAnalysis2DataControl>? answer)
+            {
+                var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+                var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+                var toAnalysis = Channel.CreateUnbounded<AnalyseFileRequest>();
+                var fromAnalysis = Channel.CreateUnbounded<IAnalysis2DataControl>();
+                var dataControl = new DataControl(fromUi.Reader, toUi.Writer, toAnalysis.Writer, dataDirectory, fromAnalysis.Reader);
+                var running = dataControl.ReactToCommunicationFromUI(token);
+
+                await fromUi.Writer.WriteAsync(new UpdateSampleRoot(new FolderPath { Path = folder.FullName }), token);
+                await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
+                Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+                var requested = toAnalysis.Reader.Count;
+                if (answer is not null && toAnalysis.Reader.TryRead(out var request))
+                {
+                    await fromAnalysis.Writer.WriteAsync(answer(request), token);
+                    await fromUi.Writer.WriteAsync(new RequestSampleRoot(), token);
+                    Assert.IsType<SendSampleRoot>(await toUi.Reader.ReadIgnoringProgressAsync(token));
+                }
+
+                fromUi.Writer.Complete();
+                await running;
+                return requested;
+            }
+
+            Assert.Equal(1, await OpenFolder(request => new AnalyseFileFailed(request.RequestId, request.FullPath, "kaputt")));
+            Assert.Equal(0, await OpenFolder(null));
+
+            // Ändert sich die Datei, wird sie wieder versucht
+            await File.WriteAllBytesAsync(Path.Combine(folder.FullName, "broken.wav"), [4, 5, 6, 7], token);
+            Assert.Equal(1, await OpenFolder(null));
         }
         finally
         {
