@@ -21,13 +21,18 @@ FOAM = "#EEF6FA"   # Schriftfarbe des Water-Themes, Farbe der Kachel
 ABYSS = "#051729"  # dunkelste Farbe des Water-Themes
 
 
-# Kleine Korrekturen an den Originalen, damit kein Knick zwischen Krone und Gesicht entsteht
+# Kleine Korrekturen an den Originalen, damit keine Linien schief aneinanderstoßen
 FIXES = {
     "poseidon-front": [
         # Linke Kronenseite: Die Kurve endet mit einer Spitze, an der die Linie haarfein wird -> gerade Linie
         ("c -0.00673,0.3224728 -0.012353,0.7939917 -0.012064,0.7931244 z", "L 4.3908323,4.7527141 z"),
         # Rechte Kronenseite stand weiter außen als die Gesichtslinie -> bündig darauf gesetzt
         ("5.765983,4.7406514 5.7750309,3.9957781", "5.7400,4.7406514 5.7480,3.9957781"),
+        # Gesichtsumriss lief rechts ein zweites Mal leicht versetzt nach oben -> einmal rum und schließen
+        (" 5.2543398,6.1678849 5.4937095,5.942134 5.7553197,5.5630086 5.7236547,4.756507", " z"),
+        # Die zwei Barthälften trafen sich nicht ganz in der Mitte, dazwischen blieb eine helle Naht
+        ("H 5.042623", "H 5.0490"),
+        ("H 5.0555094", "H 5.0490"),
     ],
 }
 
