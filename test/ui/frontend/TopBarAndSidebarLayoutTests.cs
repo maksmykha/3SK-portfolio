@@ -76,6 +76,34 @@ public sealed class TopBarAndSidebarLayoutTests
             Assert.Equal(3u, sidebar.NearestNeighboursCount);
         });
 
+    // Bei schmaler Seitenleiste bricht "Maximum sample length" um, statt unter "No limit" zu laufen
+    [Theory]
+    [InlineData(200)]
+    [InlineData(400)]
+    public Task MaxLengthTitleDoesNotOverlapItsValue(double width) =>
+        AvaloniaTestSession.Dispatch(() =>
+        {
+            var sidebar = new LeftSidebar(new VisualisationWeights(new Dictionary<string, double>()));
+            var window = new Window { Width = width, Height = 800, Content = sidebar };
+            window.Show();
+            try
+            {
+                var texts = sidebar.GetLogicalDescendants().OfType<TextBlock>().ToArray();
+                var title = Assert.Single(texts, text => text.Text == "Maximum sample length");
+                var value = Assert.Single(texts, text => text.Text == "No limit");
+
+                Assert.True(title.Bounds.Right <= value.Bounds.Left,
+                    $"Title ends at {title.Bounds.Right}, value starts at {value.Bounds.Left} (width {width})");
+                // Bounds endet immer an der Spaltengrenze; ohne Umbruch ragt der gesetzte Text trotzdem darüber hinaus
+                Assert.True(title.TextLayout.Width <= title.Bounds.Width + 0.5,
+                    $"Title text is {title.TextLayout.Width} wide but has only {title.Bounds.Width} (width {width})");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
     // Der Sample-Ordner steht oben links mit Ordnername und Browse (ohne Kopieren), nicht in den Einstellungen
     [Fact]
     public Task SampleRootIsChosenAtTheTopOfTheLeftSidebar() =>

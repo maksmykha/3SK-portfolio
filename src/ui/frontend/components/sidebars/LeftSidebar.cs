@@ -96,10 +96,15 @@ public class LeftSidebar : Sidebar
         AutomationProperties.SetName(maxLengthSlider, "Maximum sample length");
         maxLengthSlider.ValueChanged += (_, _) => UpdateMaxLengthLabel();
         SetMaxSampleLength(maxSampleLengthSeconds);
+        // Bei schmaler Seitenleiste bricht der Titel um, statt unter den Wert rechts zu laufen
+        var maxLengthTitle = ThemeResources.SectionTitle("Maximum sample length");
+        maxLengthTitle.TextWrapping = TextWrapping.Wrap;
+        maxLengthTitle.VerticalAlignment = VerticalAlignment.Center;
         var maxLengthHeader = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("*, Auto"),
-            Children = { ThemeResources.SectionTitle("Maximum sample length"), maxLengthLabel }
+            ColumnSpacing = 8,
+            Children = { maxLengthTitle, maxLengthLabel }
         };
         Grid.SetColumn(maxLengthLabel, 1);
 
