@@ -1,6 +1,7 @@
 namespace _3SK.CONTRACTS;
 
-///     Request to analyse a file.
+// Länge und Änderungszeit beschreiben den beim Scan bekannten Dateistand.
+// Die RequestId ordnet die spätere Antwort genau diesem Auftrag zu.
 public sealed record AnalyseFileRequest(
     Guid RequestId,
     string FullPath,

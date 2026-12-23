@@ -1,19 +1,18 @@
 namespace _3SK.ANALYSIS;
 
-// defines methods that all audio features must implement
-// also provides utilities for the use of audio feature analysis for the generic case
+// FileAnalysis löst die Kennung eines Verfahrens hier in seine Eingabeabhängigkeit und eine Funktionsreferenz auf.
+// `static abstract` verlangt die Methoden am Typ. Über `where T : IAudioFeature` kann `Describe<T>`
+// sie aufrufen, ohne pro Sample eine Instanz des Verfahrens zu erzeugen.
+// https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/interface
 public interface IAudioFeature
 {
-    // every feature must specify its input
     public static abstract IAudioFeature.Enum GetInput();
 
-    // every feature must specify its identity
     public static abstract IAudioFeature.Enum GetIdentity();
 
-    // every feature must provide a static method to execute it
     public static abstract FeatureResult Analyze(FeatureResult input, IFeatureParameter parameter);
 
-    // enum to specify a feature
+    // RawAudioData steht als Eingabe im Template. Es wird hier keinem Analyseverfahren zugeordnet.
     public enum Enum
     {
         RawAudioData,

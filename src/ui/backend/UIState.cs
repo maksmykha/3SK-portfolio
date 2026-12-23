@@ -1,5 +1,8 @@
 namespace _3SK.UI;
 
+// Einstellungen und Layout der Oberfläche, die DataControl in settings.json speichert.
+// Die Initialwerte gelten auch für Eigenschaften, die in älteren Dateien fehlen. Die aktuelle Sample-Auswahl
+// und laufende Wiedergabe gehören zur Sitzung. PatternState kennzeichnet seine flüchtigen Spurdaten selbst.
 public sealed class UIState
 {
     internal const int DefaultPreviewVolume = 100;
@@ -12,7 +15,6 @@ public sealed class UIState
 
     public bool ShowSampleNames { get; set; } = true;
 
-    // Punkte nach Sample-Art (Kick, Snare ...) einfärben, erkannt am Namen; standardmäßig aus
     public bool ColorByCategory { get; set; }
 
     public int PreviewVolume { get; set; } = DefaultPreviewVolume;
@@ -34,6 +36,5 @@ public sealed class UIState
 
     public bool ShowMapImage { get; set; }
 
-    // Pattern unter der Map: Samples, angeklickte Viertel und Tempo
     public PatternState Pattern { get; set; } = new();
 }

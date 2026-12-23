@@ -25,6 +25,9 @@ public class NumericTransientAssessment : IAudioFeature
 
         var amplitudeProfile = input.ResultValues;
         var resultValues = new double[(int)resultDimension];
+        // Das Amplitudenprofil liegt auf der normierten Zeitachse von −1 bis 1. Die Spalten der Matrix
+        // sind Potenzen dieser Positionen. Der QR-Ausgleich liefert die Polynomkoeffizienten,
+        // beginnend mit dem konstanten Anteil. Bei wenigen Messpunkten bleiben überzählige Koeffizienten null.
         int fittedCoefficientCount = Math.Min(amplitudeProfile.Length, resultValues.Length);
         if(fittedCoefficientCount > 0)
         {

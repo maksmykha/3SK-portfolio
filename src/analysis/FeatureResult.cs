@@ -1,6 +1,9 @@
 namespace _3SK.ANALYSIS;
 
-// stores the result of an audio fetures analysis during the analysis of an audio file
+// `required` verlangt die Angabe der Eigenschaften beim Erzeugen. Die `init`-Zugriffe können in
+// beliebiger Reihenfolge laufen, deshalb wird die Zuordnung erst nach der zweiten Zuweisung geprüft.
+// `field` bezeichnet das vom Compiler erzeugte Feld der Eigenschaft.
+// https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/field
 public class FeatureResult
 {
     public required IAudioFeature.Enum ResultOfFeature

@@ -1,3 +1,4 @@
 namespace _3SK.CONTRACTS;
 
-public interface IDataControl2UI{}
+// Gemeinsamer Typ für die Nachrichten im Kanal von DataControl zur UI.
+public interface IDataControl2UI {}

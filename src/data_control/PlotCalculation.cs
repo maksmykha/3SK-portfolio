@@ -222,17 +222,15 @@ public static class PlotCalculation
         const int defaultNeighbors = 13;
         var numberOfNeighbors = Math.Min(defaultNeighbors, rows.Length - 1);
 
-        // Verwendet dieselbe Distanzmetrik wie NearestNeighbours.
-        // Fester Seed: Dieselben Daten ergeben immer dieselbe Karte. Sonst würfelt jede Neuberechnung
-        // (z. B. wenn DataControl nach einem Rescan von sich aus neue Plot-Daten schickt) die Anordnung neu.
+        // UMAP und Nachbarsuche verwenden euklidische Abstände. Der feste Seed hält bei gleichen
+        // Eingabedaten die Kartenpositionen auch nach einem erneuten Scan reproduzierbar.
         var umap = new Umap(
             distance: Umap.DistanceFunctions.Euclidean,
             random: new SeededRandom(UmapSeed),
             dimensions: 2,
             numberOfNeighbors: numberOfNeighbors);
 
-        // Schrittweise statt in einem Aufruf, damit zwischen den Optimierungsdurchläufen abgebrochen werden kann
-        // (z. B. wenn schon eine neuere Plot-Anfrage wartet)
+        // Zwischen den Optimierungsdurchläufen kann die Berechnung auf einen Abbruch reagieren.
         cancellationToken.ThrowIfCancellationRequested();
         var epochs = umap.InitializeFit(vectors);
 

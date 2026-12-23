@@ -137,7 +137,8 @@ public static class FileReader
         var audioData = new double[(int)frameCount];
         stream.Position = dataOffset;
 
-        // In Blöcken lesen statt Frame für Frame, das spart bei langen Dateien sehr viele kleine Lesezugriffe
+        // Ein wiederverwendeter Block mit ganzen Frames bündelt Stream-Zugriffe. AsSpan und Slice
+        // zeigen auf Ausschnitte desselben Puffers, sodass beim Dekodieren kein Array pro Frame oder Kanal entsteht.
         int blockAlign = format.Value.BlockAlign;
         int framesPerBlock = Math.Max(1, 64 * 1024 / blockAlign);
         var block = new byte[framesPerBlock * blockAlign];

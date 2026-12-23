@@ -1,8 +1,8 @@
 namespace _3SK.ANALYSIS;
 
-// Länge des Samples in Sekunden. Klingt banal, trennt aber Arten gut, die sich im Spektrum ähneln:
-// ein kurzer Kick und eine lang ausklingende 808, ein Hi-Hat und ein Crash-Becken, One-Shots und Loops.
-// Gemessen auf 1200 Samples: ohne dieses Feature landen etwa 3 Prozentpunkte weniger Nachbarn bei derselben Art.
+// Dauer des analysierten Ausschnitts in Sekunden. Sie unterscheidet etwa einen kurzen Kick
+// von einer ausklingenden 808 mit ähnlichem Spektrum. Der Längenfilter der Karte nutzt separat
+// die vollständige Dauer aus dem WAV-Header.
 public class SampleDuration : IAudioFeature
 {
     public static FeatureResult Analyze(FeatureResult input, IFeatureParameter parameter)
@@ -42,7 +42,6 @@ public class SampleDuration : IAudioFeature
     {
         public IAudioFeature.Enum GetFeature() => GetIdentity();
 
-        // ein Wert: die Länge in Sekunden
         public uint GetResultDimension() => 1;
     }
 }

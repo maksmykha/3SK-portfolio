@@ -126,7 +126,7 @@ public sealed class CenterArea2DPlot : Border
             }
         };
 
-        // A left drag that starts on a sample belongs to the file, not to ScottPlot's pan gesture.
+        // Beginnt die Ziehgeste auf einem Sample, übernimmt der Datei-Drag die Mausbewegung vor ScottPlot.
         AddHandler(PointerPressedEvent, OnSamplePointerPressed, RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, OnSamplePointerMoved, RoutingStrategies.Tunnel);
         AddHandler(PointerReleasedEvent, OnSamplePointerReleased, RoutingStrategies.Tunnel);

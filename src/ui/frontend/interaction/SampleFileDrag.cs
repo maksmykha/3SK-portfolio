@@ -7,7 +7,7 @@ internal static class SampleFileDrag
 {
     public static Task<DragDropEffects> StartAsync(PointerPressedEventArgs press, IStorageFile file)
     {
-        // A drop target may prefer plain text over a file if both formats are offered.
+        // Nur das Dateiformat anbieten, damit das Ziel die WAV-Datei erhält und nicht ihren Pfad als Text.
         var transfer = new DataTransfer();
         transfer.Add(DataTransferItem.CreateFile(file));
         return DragDrop.DoDragDropAsync(press, transfer, DragDropEffects.Copy);

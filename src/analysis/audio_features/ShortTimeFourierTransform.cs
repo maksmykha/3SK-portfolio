@@ -38,6 +38,8 @@ public class ShortTimeFourierTransform : IAudioFeature
         int segmentLengthBase = rawData.Length / temporalResolution;
         int remainder = rawData.Length % temporalResolution;
 
+        // Rest-Samples landen in den ersten Fenstern. Jedes Fenster schreibt über einen Span
+        // direkt in seinen eigenen Ergebnisbereich, sodass die parallelen Schleifen ohne Kopien und Locks auskommen.
         Parallel.For(0, temporalResolution, AnalysisParallelism.Options, timeSegmentIdx =>
         {
             int segmentLength = segmentLengthBase + (timeSegmentIdx < remainder ? 1 : 0);
@@ -54,6 +56,7 @@ public class ShortTimeFourierTransform : IAudioFeature
                 var bins = resultValues.AsSpan(timeSegmentIdx * frequencyResolution, frequencyResolution);
                 AddAudibleCoefficientsToBins(frequencies, sampleRate, bins, myParameter.FrequencyResolution);
 
+                // Mel-Bänder haben unterschiedliche Breiten in Hz. Die Division macht die Summen pro Hz vergleichbar.
                 for(int binIdx = 0; binIdx < frequencyResolution; binIdx++)
                 {
                     bins[binIdx] /= MelScaleHandler.HzSizeOfMelBin((uint)binIdx, myParameter.FrequencyResolution);
@@ -86,6 +89,8 @@ public class ShortTimeFourierTransform : IAudioFeature
                 continue;
             }
 
+            // Die positiven und negativen FFT-Anteile eines reellen Signals bilden ein Paar.
+            // Bei der Nyquist-Frequenz fällt dieses Paar zusammen. Ihr Kosinusanteil zählt einmal, der Sinusanteil entfällt.
             bool isNyquist = sampleCount % 2 == 0 && harmonic == sampleCount / 2;
             Complex fftValue = frequencies[harmonic];
             double cosineCoefficient = isNyquist
@@ -128,13 +133,10 @@ public class ShortTimeFourierTransform : IAudioFeature
 
     public class Parameter : IFeatureParameter
     {
-        // parameters this feature needs can be defined here and like this:
-
-        // specifies the amount of parts the sample will be divided into
+        // Anzahl der Zeitfenster im Amplitudenspektrum.
         public required uint TemporalResolution
         {
             get;
-            // this checks for a valid value of the TemporalResolution parameter
             init
             {
                 ArgumentOutOfRangeException.ThrowIfZero(value);
@@ -142,11 +144,10 @@ public class ShortTimeFourierTransform : IAudioFeature
             }
         }
 
-        // specifies the amount of frequency intervals the fft results for each part will be grouped into
+        // Anzahl der Mel-Bänder je Zeitfenster.
         public required uint FrequencyResolution
         {
             get;
-            // this checks for a valid value of the FrequencyResolution parameter
             init
             {
                 ArgumentOutOfRangeException.ThrowIfZero(value);

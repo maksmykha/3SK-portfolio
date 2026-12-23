@@ -42,6 +42,8 @@ public class DiscreteWaveletTransform : IAudioFeature
         ulong snippetsPerGroup = snippetCount / dwtParameter.AveragedSegmentsCount;
         ulong groupsWithExtraSnippet = snippetCount % dwtParameter.AveragedSegmentsCount;
 
+        // Die Abschnitte werden in chronologischen Gruppen gemittelt. Jede Gruppe addiert ihre Energien
+        // direkt in einen eigenen Ergebnisbereich, ohne Zwischenergebnis je Abschnitt oder gemeinsamen Lock.
         Parallel.For(0, averagedSegmentsCount, AnalysisParallelism.Options, groupIndex =>
         {
             ulong snippetsInGroup = snippetsPerGroup + ((ulong)groupIndex < groupsWithExtraSnippet ? 1UL : 0UL);
@@ -93,6 +95,7 @@ public class DiscreteWaveletTransform : IAudioFeature
         }
 
         ulong snippetRate = (ulong)AudioKnowledge.MinAudibleHz;
+        // Aufrunden schließt einen letzten unvollständigen Abschnitt ein. Seine fehlenden Werte bleiben beim Kopieren null.
         ulong scaledSampleCount = (ulong)sampleCount * snippetRate;
         return (scaledSampleCount + sampleRate - 1) / sampleRate;
     }
@@ -133,6 +136,8 @@ public class DiscreteWaveletTransform : IAudioFeature
             Array.Copy(inputSamples, availableStart, approximation, 0, availableSampleCount);
         }
 
+        // Die Haar-Zerlegung bildet je Paar Summe (grobe Form) und Differenz (Detail), geteilt durch √2.
+        // Nur die Summen werden erneut zerlegt. Quadrierte Koeffizienten ergeben die Energie beim Einsortieren.
         int stageCount = segmentResolution - 1;
         var detailCoefficients = new double[stageCount][];
         var assignedDetailCounts = new int[stageCount];
@@ -210,25 +215,22 @@ public class DiscreteWaveletTransform : IAudioFeature
     public class Parameter : IFeatureParameter
     {
 
-        // specifies the subdivision of a segment of 1/AudioKnowledge.MinAudibleHz seconds length
-        // each segment will be subdivided in (2^SegmentResolution)-1 cells
+        // Bestimmt die Anzahl der Zeit-Frequenz-Zellen je 50-ms-Abschnitt (2^Auflösung − 1).
         public required uint SegmentResolution
         {
             get;
-            // this checks for a valid value of the SegmentResolution parameter
             init
             {
                 ArgumentOutOfRangeException.ThrowIfZero(value);
-                ArgumentOutOfRangeException.ThrowIfGreaterThan(value, (uint)32 /*uint length in bits*/);
+                ArgumentOutOfRangeException.ThrowIfGreaterThan(value, (uint)32);
                 field = value;
             }
         }
 
-        // specifies the amount of averaged segments all segments will be combined into
+        // Anzahl aufeinanderfolgender Gruppen, deren Zellenergien getrennt gemittelt werden.
         public required uint AveragedSegmentsCount
         {
             get;
-            // this checks for a valid value of the AveragedSegmentsCount parameter
             init
             {
                 ArgumentOutOfRangeException.ThrowIfZero(value);

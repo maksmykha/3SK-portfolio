@@ -28,6 +28,8 @@
     <PackageReference Include="Avalonia.Themes.Simple" Version="12.1.6" />
     <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
     <PackageReference Include="NAudio" Version="3.3.0" />
+    <PackageReference Include="NAudio.MacOS" Version="3.3.0-preview.34" />
+    <PackageReference Include="NLayer.NAudioSupport" Version="3.1.1" />
     <PackageReference Include="Avalonia" Version="12.1.6" />
     <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
     <PackageReference Include="SukiUI" Version="7.0.1" />

@@ -23,6 +23,8 @@ public class AmplitudeProfileDiscretization : IAudioFeature
 
         var rawData = input.ResultValues;
         int temporalResolution = (int)resultDimension;
+        // Der Mittelwert der absoluten Amplituden beschreibt die Hüllkurve, die anschließend für
+        // die Transientenanalyse verwendet wird. Die ersten Abschnitte nehmen den Rest der ganzzahligen Teilung auf.
         int samplesPerSegment = rawData.Length / temporalResolution;
         int segmentsWithExtraSample = rawData.Length % temporalResolution;
         var resultValues = new double[temporalResolution];
@@ -61,13 +63,10 @@ public class AmplitudeProfileDiscretization : IAudioFeature
 
     public class Parameter : IFeatureParameter
     {
-        // parameters this feature needs can be defined here and like this:
-
-        // specifies the amount of parts the sample will be divided into
+        // Anzahl der Zeitabschnitte im Amplitudenprofil.
         public required uint TemporalResolution
         {
             get;
-            // this checks for a valid value of the TemporalResolution parameter
             init
             {
                 ArgumentOutOfRangeException.ThrowIfZero(value);

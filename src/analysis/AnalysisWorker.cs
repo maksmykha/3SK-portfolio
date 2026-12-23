@@ -4,9 +4,9 @@ using _3SK.DATA_CONTROL;
 
 namespace _3SK.ANALYSIS;
 
-// Ein Analyse-Worker nimmt Aufträge von DataControl aus dem gemeinsamen Channel, analysiert die Datei
-// und schickt das Ergebnis zurück. Program startet mehrere davon, damit mehrere Dateien gleichzeitig
-// analysiert werden. Jeder Auftrag wird nur von einem Worker gelesen.
+// Die Worker teilen sich den Auftragskanal. Jeder Auftrag wird genau einem Worker zugeteilt,
+// sodass 3SK Dateien gleichzeitig analysieren kann. Erfolg und Fehler tragen dieselbe RequestId,
+// damit DataControl Antworten einem Auftrag zuordnet und veraltete Ergebnisse verwirft.
 public static class AnalysisWorker
 {
     public static async Task Run(ChannelReader<AnalyseFileRequest> requests,

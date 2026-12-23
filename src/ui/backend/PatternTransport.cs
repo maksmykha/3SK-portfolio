@@ -46,8 +46,15 @@ internal sealed class PatternTransport
 
         if (!play)
         {
-            player.Stop();
             playheadTimer.Stop();
+            try
+            {
+                player.Stop();
+            }
+            catch (InvalidOperationException exception)
+            {
+                view.SetPatternStatus(exception.Message);
+            }
         }
 
         view.SetPatternPlaying(play);
