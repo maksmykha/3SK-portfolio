@@ -8,8 +8,8 @@ public partial class MainWindow
     private MainScreen CreateMainScreen()
     {
         Title = "SimpleSampleSeaKing";
-        // App-Icon in Titelleiste und Taskleiste
-        using (var iconStream = AssetLoader.Open(new Uri("avares://3SK/assets/logo/app-icon.png")))
+        // App-Icon in Titelleiste und Taskleiste (.ico enthält eigene, dickere Varianten für kleine Größen)
+        using (var iconStream = AssetLoader.Open(new Uri("avares://3SK/assets/logo/app-icon.ico")))
         {
             Icon = new WindowIcon(iconStream);
         }

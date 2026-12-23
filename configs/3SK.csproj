@@ -17,7 +17,7 @@
     <Compile Include="..\src\**\*.cs" />
     <AvaloniaResource Include="..\assets\logo\logo3SK-topbar.png" Link="assets\logo\logo3SK-topbar.png" />
     <!-- App-Icon für Titelleiste und Taskleiste -->
-    <AvaloniaResource Include="..\assets\logo\app-icon.png" Link="assets\logo\app-icon.png" />
+    <AvaloniaResource Include="..\assets\logo\app-icon.ico" Link="assets\logo\app-icon.ico" />
     <!-- Metronom-Sound des Patterns; fehlt er, erzeugt 3SK selbst einen Klick -->
     <AvaloniaResource Include="..\assets\sounds\*.wav" Link="assets\sounds\%(Filename)%(Extension)" />
   </ItemGroup>
