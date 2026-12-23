@@ -46,6 +46,19 @@ public sealed class CreditsOverlayTests
                     Assert.Contains(name, texts);
                 }
 
+                // Third-party notices ersetzen das Team an derselben Stelle; "Back to credits" holt es zurück
+                var noticesButton = Assert.Single(credits.GetLogicalDescendants().OfType<Button>(),
+                    button => Equals(button.Content, "Third-party notices"));
+                noticesButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var notices = credits.GetLogicalDescendants().OfType<TextBlock>()
+                    .Where(text => text.IsEffectivelyVisible).Select(text => text.Text).ToList();
+                Assert.Contains("THIRD-PARTY NOTICES", notices);
+                Assert.Contains("NLayer", notices);
+                Assert.DoesNotContain(CreditsOverlay.Team[0].Name, notices);
+                Assert.Equal("Back to credits", noticesButton.Content);
+                noticesButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal("Third-party notices", noticesButton.Content);
+
                 var closeButton = Assert.Single(credits.GetLogicalDescendants().OfType<Button>(),
                     button => Equals(button.Content, "Close"));
                 closeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

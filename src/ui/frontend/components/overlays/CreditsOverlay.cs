@@ -8,7 +8,7 @@ using Avalonia.Platform;
 
 namespace _3SK.UI;
 
-// About/Credits: Logo, Slogan und das Team mit Rollen. Wird über "About 3SK" in den Einstellungen geöffnet.
+// About/Credits: Logo, Slogan, das Team mit Rollen und die verwendeten Bibliotheken (Third-party notices). Wird über "About 3SK" in den Einstellungen geöffnet.
 // Liegt wie die Ladeanzeige über dem ganzen Bereich unter der TopBar; ein Klick daneben oder "Close" schließt es.
 public sealed class CreditsOverlay : Border
 {
@@ -24,6 +24,25 @@ public sealed class CreditsOverlay : Border
         ("Tim Bornemann", "Data Control & Producer Expertise ")
     ];
 
+    // Mitgelieferte Bibliotheken: Name, Lizenz, Urheber. Angaben aus den NuGet-Paketen (SukiUI: LICENSE im Repo).
+    // Neue Pakete in configs/3SK.csproj hier ergänzen.
+    public static readonly (string Name, string License, string Copyright)[] ThirdPartyNotices =
+    [
+        ("Avalonia", "MIT", "© 2013-2026 The AvaloniaUI Project"),
+        ("ANGLE (Avalonia.Angle.Windows.Natives)", "BSD-3-Clause", "© 2018 The ANGLE Project Authors"),
+        ("SkiaSharp, HarfBuzzSharp", "MIT", "© Microsoft Corporation"),
+        ("System.Numerics.Tensors", "MIT", "© Microsoft Corporation"),
+        ("MicroCom.Runtime", "MIT", "© 2021 Nikita Tsukanov"),
+        ("Tmds.DBus.Protocol", "MIT", "© Tom Deseyn"),
+        ("SukiUI", "MIT", "© 2022 kikipoulet"),
+        ("ScottPlot", "MIT", "© Scott Harden / Harden Technologies, LLC"),
+        ("NAudio", "MIT", "© Mark Heath & Contributors"),
+        ("NLayer", "MIT", "© Mark Heath, Andrew Ward"),
+        ("Math.NET Numerics", "MIT", "© Math.NET Project"),
+        ("UMAP (umap-sharp)", "MIT", "© 2025 Curiosity GmbH"),
+        ("System.Linq.Dynamic.Core", "Apache-2.0", "© ZZZ Projects")
+    ];
+
     private static readonly Uri LogoUri = new("avares://3SK/assets/logo/logo3SK-topbar.png");
 
     public CreditsOverlay()
@@ -35,6 +54,29 @@ public sealed class CreditsOverlay : Border
 
         var closeButton = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Center };
         closeButton.Click += (_, _) => IsVisible = false;
+
+        // Team und Bibliotheken wechseln sich an derselben Stelle ab, damit die Karte nicht höher wird
+        var sectionTitle = SectionTitle("CREDITS");
+        var teamList = CreateTeamList();
+        var notices = new ScrollViewer { MaxHeight = 300, IsVisible = false, Content = CreateNoticeList() };
+        var noticesButton = new Button { Content = "Third-party notices", HorizontalAlignment = HorizontalAlignment.Center };
+        noticesButton.Click += (_, _) => ShowNotices(!notices.IsVisible);
+        void ShowNotices(bool show)
+        {
+            notices.IsVisible = show;
+            teamList.IsVisible = !show;
+            sectionTitle.Text = show ? "THIRD-PARTY NOTICES" : "CREDITS";
+            noticesButton.Content = show ? "Back to credits" : "Third-party notices";
+        }
+
+        // Beim nächsten Öffnen wieder mit dem Team beginnen
+        PropertyChanged += (_, args) =>
+        {
+            if (args.Property == IsVisibleProperty && !IsVisible)
+            {
+                ShowNotices(false);
+            }
+        };
 
         var card = new Border
         {
@@ -70,17 +112,16 @@ public sealed class CreditsOverlay : Border
                         TextWrapping = TextWrapping.Wrap
                     },
                     new Border { Height = 1, Background = ThemeResources.Border, Margin = new Thickness(0, 4) },
-                    new TextBlock
+                    sectionTitle,
+                    teamList,
+                    notices,
+                    new StackPanel
                     {
-                        Text = "CREDITS",
-                        FontFamily = ThemeResources.DisplayFont,
-                        FontSize = 12,
-                        LetterSpacing = 3,
-                        Foreground = ThemeResources.SecondaryText,
-                        HorizontalAlignment = HorizontalAlignment.Center
-                    },
-                    CreateTeamList(),
-                    closeButton
+                        Orientation = Orientation.Horizontal,
+                        Spacing = 8,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        Children = { noticesButton, closeButton }
+                    }
                 }
             }
         };
@@ -91,6 +132,51 @@ public sealed class CreditsOverlay : Border
     }
 
     public void Show() => IsVisible = true;
+
+    private static TextBlock SectionTitle(string text) => new()
+    {
+        Text = text,
+        FontFamily = ThemeResources.DisplayFont,
+        FontSize = 12,
+        LetterSpacing = 3,
+        Foreground = ThemeResources.SecondaryText,
+        HorizontalAlignment = HorizontalAlignment.Center
+    };
+
+    // Name, darunter Lizenz und Urheber; am Ende der Hinweis auf die vollständigen Lizenztexte
+    private static StackPanel CreateNoticeList()
+    {
+        var list = new StackPanel { Spacing = 10 };
+        foreach (var (name, license, copyright) in ThirdPartyNotices)
+        {
+            list.Children.Add(new StackPanel
+            {
+                Spacing = 1,
+                Children =
+                {
+                    new TextBlock { Text = name, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
+                    new TextBlock
+                    {
+                        Text = $"{license} · {copyright}",
+                        FontSize = 12,
+                        Foreground = ThemeResources.SecondaryText,
+                        TextWrapping = TextWrapping.Wrap
+                    }
+                }
+            });
+        }
+
+        list.Children.Add(new TextBlock
+        {
+            Text = "The full license texts can be found on the projects' websites.",
+            FontSize = 12,
+            FontStyle = FontStyle.Italic,
+            Foreground = ThemeResources.SecondaryText,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 4, 0, 0)
+        });
+        return list;
+    }
 
     private static Control CreateLogo()
     {
