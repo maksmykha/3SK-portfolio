@@ -1,9 +1,8 @@
 namespace _3SK.ANALYSIS;
 
-// the mel-scale messures frequency so that the same difference in mel anywhere on the scale appears to be of equal size to the human ear
-// this is not true for requency messured in hz - in low hz differences appear much larger and they shrink the higher they lie on the hz scale
-// formulas usede to covert between mel and hz are from
-// https://en.wikipedia.org/wiki/Mel_scale
+// Gleich breite Mel-Bänder ergeben schmalere Hertz-Intervalle bei tiefen und breitere bei hohen Frequenzen.
+// Die STFT nutzt diese Einteilung, um Frequenzabstände näher an der Hörwahrnehmung abzubilden.
+// https://de.wikipedia.org/wiki/Mel-Skala
 
 public static class MelScaleHandler
 {
@@ -21,16 +20,13 @@ public static class MelScaleHandler
         return 700.0 * ( Math.Exp( mel / 1127.0 ) - 1 );
     }
 
-    // returns the difference in hz between two values in mel
     public static double HzDifferenceBetweenMel(double mel1, double mel2)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(mel1);
         ArgumentOutOfRangeException.ThrowIfNegative(mel2);
 
-        // if the difference is 0 in mel, it is also 0 in hz
         if(mel1 == mel2) return 0;
 
-        // sort the input in size
         var (mel_small, mel_big) = mel1 < mel2 ? (mel1, mel2) : (mel2, mel1);
 
         var (hz_small, hz_big) = (MelToHz(mel_small), MelToHz(mel_big));
@@ -45,8 +41,7 @@ public static class MelScaleHandler
         return MinAudibleMel + SizeAudibleMelSpectrum * binIdx / binCount;
     }
 
-    // returns the size in hz of a subsegement in the audible mel spectrum if it divided in binCount equally sized parts
-    // since those parts are not equal in hz the zero based index of the subsegement/bin has to be provided aswell
+    // Die Breite hängt vom Bandindex ab und dient als Normierung für die aufsummierten Frequenzanteile.
     public static double HzSizeOfMelBin(uint binIdx, uint binCount)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(binIdx, binCount);

@@ -88,7 +88,7 @@ public class PatternPanel : Border
         AutomationProperties.SetName(playButton, "Play pattern");
         ToolTip.SetTip(playButton, PatternPlayer.IsSupported
             ? "Play the pattern in a loop"
-            : "Pattern playback is currently available on Windows only.");
+            : "Pattern playback is currently supported on Windows and macOS.");
         playButton.Click += (_, _) => PlayRequested?.Invoke(playButton.IsChecked == true);
 
         bpmInput = new NumericUpDown

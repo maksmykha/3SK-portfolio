@@ -2,9 +2,11 @@ using System.Collections.ObjectModel;
 
 namespace _3SK.ANALYSIS;
 
+// Die gemeinsame Konfiguration legt Reihenfolge, Abhängigkeiten und Dimensionen der Merkmale fest.
+// Jede Datei hat ein eigenes Template für temporäre Ergebnisse. BuildResult gibt die Rohdaten frei
+// und behält die Vektoren für die Bibliothek. Bei inkompatiblen Änderungen ist die Analyseversion zu erhöhen.
 public class FeatureTemplate
 {
-    // Alle Analysen verwenden dieselbe Reihenfolge und dieselben Parameter.
     public static IReadOnlyList<(IAudioFeature.Enum Feature, IFeatureParameter Parameter)> AnalysisQueue { get; } =
         Array.AsReadOnly<(IAudioFeature.Enum, IFeatureParameter)>([
             (IAudioFeature.Enum.ShortTimeFourierTransform,

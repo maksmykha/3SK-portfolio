@@ -1,4 +1,3 @@
-using System.Runtime.Versioning;
 using Avalonia.Platform;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
@@ -6,7 +5,6 @@ using NAudio.Wave.SampleProviders;
 namespace _3SK.UI;
 
 // Spielt das Pattern über die Soundkarte ab und merkt sich die schon geladenen Samples.
-// Die Ausgabe läuft wie die Vorschau über WASAPI und damit nur unter Windows.
 public sealed class PatternPlayer : IDisposable
 {
     private readonly Dictionary<string, float[]> loadedSounds = new(StringComparer.OrdinalIgnoreCase);
@@ -14,13 +12,13 @@ public sealed class PatternPlayer : IDisposable
     private PatternState pattern = new();
     private float volume = 1f;
     private PatternEngine? engine;
-    private IDisposable? output;
+    private IWavePlayer? output;
 
     // Eigener Metronom-Sound; fehlt die Datei, klickt 3SK mit einem erzeugten Ton
     public static readonly Uri MetronomeUri = new("avares://3SK/assets/sounds/metronome.wav");
     private float[]? metronome;
 
-    public static bool IsSupported => OperatingSystem.IsWindows();
+    public static bool IsSupported => AudioOutput.Current is not null;
 
     public bool IsPlaying => output is not null;
 
@@ -125,38 +123,35 @@ public sealed class PatternPlayer : IDisposable
             return;
         }
 
-        if (!OperatingSystem.IsWindows())
-        {
-            throw new PlatformNotSupportedException("Pattern playback is currently available on Windows only.");
-        }
+        var audioOutput = AudioOutput.Current
+            ?? throw new PlatformNotSupportedException("Pattern playback is currently supported on Windows and macOS.");
 
-        // Jeder Start beginnt beim ersten Achtel
-        engine = new PatternEngine(sounds, Steps(), pattern.Bpm, volume, Metronome(), PatternMix.From(pattern));
-        output = StartOnWindows(engine);
-    }
-
-    [SupportedOSPlatform("windows")]
-    private static IDisposable StartOnWindows(PatternEngine source)
-    {
-        var player = new WasapiPlayerBuilder().Build();
+        // Jeder Start beginnt beim ersten Achtel.
+        var source = new PatternEngine(sounds, Steps(), pattern.Bpm, volume, Metronome(), PatternMix.From(pattern));
         try
         {
-            player.Init(new SampleToWaveProvider(source));
-            player.Play();
-            return player;
+            output = audioOutput.Start(new SampleToWaveProvider(source));
+            engine = source;
         }
         catch (Exception exception)
         {
-            player.Dispose();
-            throw new InvalidOperationException("Windows could not start the pattern playback.", exception);
+            throw new InvalidOperationException("Could not start pattern playback.", exception);
         }
     }
 
     public void Stop()
     {
-        output?.Dispose();
+        var previousOutput = output;
         output = null;
         engine = null;
+        try
+        {
+            previousOutput?.Dispose();
+        }
+        catch (Exception exception)
+        {
+            throw new InvalidOperationException("Could not stop pattern playback.", exception);
+        }
     }
 
     public void Dispose() => Stop();

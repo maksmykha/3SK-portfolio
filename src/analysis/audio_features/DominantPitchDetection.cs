@@ -35,14 +35,15 @@ public class DominantPitchDetection : IAudioFeature
 
         if(rawData.Length > 0)
         {
-            // Spektrum in Blöcken von höchstens MaxFrameLength Samples, die Beträge werden über alle Blöcke gemittelt.
-            // Bis MaxFrameLength ist das genau die DFT des ganzen Signals. Längere Signale in einem Stück zu transformieren
-            // wäre sehr langsam und brächte nichts: Bei 0,3 Hz Auflösung landen alle gefundenen Tonhöhen
-            // direkt nebeneinander auf derselben Spitze.
+            // Kurze Dateien werden am Stück transformiert. Bei längeren Dateien begrenzen gleich lange
+            // FFT-Blöcke den Aufwand und die Frequenzauflösung, damit die stärksten Einträge nicht
+            // fast ausschließlich aus benachbarten Bins derselben Spektralspitze stammen.
             int frameLength = Math.Min(rawData.Length, MaxFrameLength);
             var magnitudes = AveragedMagnitudes(rawData, frameLength);
 
             int highestPositiveHarmonic = frameLength / 2;
+            // Pro Schleifenpartition entsteht eine Kandidatenliste. Der Lock wird nur beim Zusammenführen
+            // benötigt und fällt deshalb nicht bei jeder einzelnen Frequenz an.
             Parallel.For(
                 1,
                 highestPositiveHarmonic + 1,
@@ -138,7 +139,6 @@ public class DominantPitchDetection : IAudioFeature
         public required uint NumberOfDominantPitches 
         {
             get;
-            // this checks for a valid value of the NumberOfDominantPitches parameter
             init
             {
                 ArgumentOutOfRangeException.ThrowIfZero(value);

@@ -2,10 +2,15 @@ using _3SK.DATA_CONTROL;
 
 namespace _3SK.ANALYSIS;
 
+// Orchestriert die Analyse einer WAV-Datei. Normalisierte Mono-Rohdaten bilden den ersten Eintrag
+// im Template. Die konfigurierten Verfahren können Rohdaten oder ein früheres Ergebnis verwenden,
+// etwa das Amplitudenprofil für die Transientenanalyse. Nur die Merkmalsvektoren gehen an DataControl.
 public static class FileAnalysis
 {
     public static FeatureTemplate AnalyzeFile(FileIdentifier file)
     {
+        // Der Reader begrenzt schon beim Lesen die Länge, damit lange Aufnahmen weder unnötig
+        // Arbeitsspeicher belegen noch die Kosten der nachfolgenden Transformationen erhöhen.
         var (rawAudioData, sampleRate) = FileReader.ReadRawAudioData(file, WavFileReader.MaxDuration);
 
         // Ohne Audiodaten lassen sich keine Features berechnen (z. B. leere oder abgeschnittene Datei)

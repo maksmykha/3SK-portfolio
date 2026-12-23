@@ -5,6 +5,7 @@ using System.Threading.Channels;
 using _3SK.ANALYSIS;
 using _3SK.CONTRACTS;
 using _3SK.DATA_CONTROL;
+using _3SK.UI;
 using Xunit;
 
 namespace TESTS._3SK.DATACONTROL;
@@ -110,6 +111,56 @@ public sealed class DataControlTests
         Assert.True(toUi.Reader.TryRead(out var finished));
         Assert.Equal(new SendLoadingProgress(LoadingPhase.Finished, 0, 0), finished);
         Assert.False(toUi.Reader.TryRead(out _));
+    }
+
+    [Fact]
+    public async Task RepeatedPlotRequestReusesResultAndCompletesLoading()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        var token = timeout.Token;
+        var fromUi = Channel.CreateUnbounded<IUI2DataControl>();
+        var toUi = Channel.CreateUnbounded<IDataControl2UI>();
+        var dataControl = new DataControl(fromUi.Reader, toUi.Writer);
+        var running = dataControl.ReactToCommunicationFromUI(token);
+
+        try
+        {
+            var first = await RequestPlot(new RequestPlotUpdate(new(), 1), expectCalculation: true);
+            var defaultWeight = new VisualisationWeights(new Dictionary<string, double> { ["Feature"] = 1 });
+            var repeated = await RequestPlot(new RequestPlotUpdate(defaultWeight, 5), expectCalculation: false);
+            Assert.Same(first, repeated);
+
+            var customWeight = new VisualisationWeights(new Dictionary<string, double> { ["Feature"] = 2 });
+            var changedWeights = await RequestPlot(new RequestPlotUpdate(customWeight, 5), expectCalculation: true);
+            Assert.NotSame(repeated, changedWeights);
+
+            var changedLength = await RequestPlot(new RequestPlotUpdate(customWeight, 5, MaxSampleLengthSeconds: 2),
+                expectCalculation: true);
+            Assert.NotSame(changedWeights, changedLength);
+
+            var moreNeighbours = await RequestPlot(new RequestPlotUpdate(customWeight, 101, MaxSampleLengthSeconds: 2),
+                expectCalculation: true);
+            Assert.NotSame(changedLength, moreNeighbours);
+        }
+        finally
+        {
+            fromUi.Writer.TryComplete();
+            await running;
+        }
+
+        async Task<UpdatePlotVariables> RequestPlot(RequestPlotUpdate request, bool expectCalculation)
+        {
+            await fromUi.Writer.WriteAsync(request, token);
+            if (expectCalculation)
+            {
+                Assert.Equal(new SendLoadingProgress(LoadingPhase.Plotting, 0, 0), await toUi.Reader.ReadAsync(token));
+            }
+
+            var plot = Assert.IsType<UpdatePlotVariables>(await toUi.Reader.ReadAsync(token));
+            Assert.Equal(new SendLoadingProgress(LoadingPhase.Finished, 0, 0), await toUi.Reader.ReadAsync(token));
+            return plot;
+        }
     }
 
     [Fact]

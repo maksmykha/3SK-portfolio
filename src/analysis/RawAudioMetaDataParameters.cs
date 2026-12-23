@@ -1,9 +1,8 @@
 namespace _3SK.ANALYSIS;
 
-// Created as dummy value for raw audio data as FeatureResult
+// Metadaten der Rohdaten im FeatureTemplate. Die Vektorlänge hängt hier von der Datei ab.
 public class RawAudioMetaDataParameters : IFeatureParameter
 {
-    // the sample rate of the recorded audio data in samples per second
     public required uint SampleRate {get; init;}
     
     public IAudioFeature.Enum GetFeature() => IAudioFeature.Enum.RawAudioData;

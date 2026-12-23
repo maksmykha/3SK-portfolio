@@ -100,6 +100,8 @@ public static class FastFourier
         var n = data.Length;
         var kernel = BluesteinKernel.For(n);
         var m = kernel.Spectrum.Length;
+        // Ein Pool-Array kann größer sein und alte Werte enthalten. Die FFT darf nur m Elemente sehen,
+        // und der unbenutzte Teil des Faltungsvektors muss für das Zero-Padding gelöscht werden.
         var a = ArrayPool<Complex>.Shared.Rent(m);
         try
         {
