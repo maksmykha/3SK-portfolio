@@ -20,6 +20,11 @@ internal abstract class AudioOutput
             return new MacAudioOutput();
         }
 
+        if (OperatingSystem.IsLinux())
+        {
+            return new LinuxAudioOutput();
+        }
+
         return null;
     }
 

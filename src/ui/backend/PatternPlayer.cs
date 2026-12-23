@@ -124,7 +124,7 @@ public sealed class PatternPlayer : IDisposable
         }
 
         var audioOutput = AudioOutput.Current
-            ?? throw new PlatformNotSupportedException("Pattern playback is currently supported on Windows and macOS.");
+            ?? throw new PlatformNotSupportedException("Pattern playback is currently supported on Windows, macOS and Linux.");
 
         // Jeder Start beginnt beim ersten Achtel.
         var source = new PatternEngine(sounds, Steps(), pattern.Bpm, volume, Metronome(), PatternMix.From(pattern));

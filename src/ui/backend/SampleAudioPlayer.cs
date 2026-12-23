@@ -12,7 +12,7 @@ internal sealed class SampleAudioPlayer
     public Task Play(FileIdentifier sample, int volumePercent)
     {
         var audioOutput = AudioOutput.Current
-            ?? throw new PlatformNotSupportedException("Sample playback is currently supported on Windows and macOS.");
+            ?? throw new PlatformNotSupportedException("Sample playback is currently supported on Windows, macOS and Linux.");
 
         if (!File.Exists(sample.FullPath))
         {
