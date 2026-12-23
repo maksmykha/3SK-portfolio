@@ -10,8 +10,6 @@ using _3SK.DATA_CONTROL;
 using _3SK.UI;
 using ScottPlot.Avalonia;
 using Xunit;
-using System.Threading.Channels;
-using _3SK.CONTRACTS;
 
 namespace TESTS._3SK.UI.BACKEND;
 

@@ -55,10 +55,7 @@ Das .NET 10 SDK muss installiert sein. Vom Repository-Hauptverzeichnis aus:
 ```powershell
 cd configs
 dotnet test --project .\3SK.Tests.csproj `
-  --filter-trait UserStory=SimilarityVisualization `
-  --results-directory ..\build\TestResults `
-  --report-xunit-trx `
-  --report-xunit-trx-filename similarity-visualization.trx
+  --filter-trait UserStory=SimilarityVisualization
 ```
 
 Das Testprojekt verwendet xUnit v3. Microsoft.Testing.Platform ist als
@@ -66,13 +63,13 @@ Test-Runner in `configs/global.json` festgelegt. Der Befehl stellt
 Abhängigkeiten wieder her und baut das gemeinsame Testprojekt. Ausgeführt werden
 ausschließlich Tests mit dem xUnit-Trait `UserStory=SimilarityVisualization`
 aus. Andere Testmethoden, insbesondere für Feature-Gewichtung und
-Nachbarsuche, werden nicht ausgeführt. Der Testreport wird unter
-`build/TestResults/similarity-visualization.trx` abgelegt.
+Nachbarsuche, werden nicht ausgeführt. Das Testergebnis und mögliche
+Fehlermeldungen werden direkt in der Konsolenausgabe angezeigt.
 
 ## GitHub Actions
 
 Der Workflow unter `.github/workflows/tests.yml` führt dieselbe markierte
-Testgruppe bei jedem Push und Pull Request aus. Der TRX-Report wird als
-GitHub-Actions-Artefakt `similarity-visualization-test-report` für 14 Tage
-bereitgestellt. Schlägt das Wiederherstellen der Abhängigkeiten, der Build
-oder ein Test fehl, schlägt auch der Workflow fehl.
+Testgruppe bei jedem Push und Pull Request aus. Status, Testzusammenfassung
+und mögliche Fehlermeldungen sind im GitHub-Actions-Lauf sichtbar. Schlägt das
+Wiederherstellen der Abhängigkeiten, der Build oder ein Test fehl, schlägt
+auch der Workflow fehl.
