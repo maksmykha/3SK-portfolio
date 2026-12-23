@@ -83,6 +83,10 @@ public partial class DataControl(ChannelReader<IUI2DataControl> ui2datacontrol,
 
         try
         {
+            // "x is { } wert" ist ein Eigenschaftsmuster ohne Eigenschaften: Es trifft zu, wenn x nicht null ist,
+            // und legt x dann als nicht-nullbare Variable "wert" ab (bei int? z. B. als int). Kurz für
+            // "x != null" plus Zuweisung; "is not { } wert" ist entsprechend die Prüfung auf null.
+            // Im ganzen Code verwendet. https://learn.microsoft.com/de-de/dotnet/csharp/language-reference/operators/patterns#property-pattern
             if (settings.LastSampleRoot is { } lastSampleRoot)
             {
                 progress.Begin();
