@@ -1,0 +1,55 @@
+This is an overview assesment on what has to be in order to improve the codes readability quality.
+We will start by explaining how comments should be and then work our way through every folder/subnamespace of this code base for more detailed suggestions.
+
+comments:
+The main purpose of commentary is to aid the reader in understanding what the code they are looking at does.
+For this code-base we assume the reader has multiple years of experience in programming in general and at least a mid-tier understanding of c# in particular.
+That means:
+ - comments should be written in german
+ - comments do not have to explain code line by line
+ - they should focus on explaining the general purpose of a file, a process or any broader non generic concept relevant to the SimpleSampleSeaking (3sk) application
+ - comments may assume the reader is familiar with the overall fuctionality of 3sk yet not with the required details in order to achieve those core behaviours
+ - comments shoud also explain syntax that is uinque to c# and not commonly known
+ - comments should explain any math or non trivial logic especially in the ANALYSIS sub-namespace
+ - comments should explain behaviour obfuscated by means of improving performance
+ - in every folder/subnamespace there are code files that function more as an entrypoint and distributer of control-flow and others implemeting a behavioural detail, comments should explain broader concepts for each namespace in those entrypoint files.
+ - comments should state relevant information only in code files more important for 3sk's behaviour
+ - comments should not duplicate code
+ - a comment should link to a explaining website if what it is trying to explain is general enough and the explanation longer than 4 lines
+
+subnamespaces:
+
+ANALYSIS:
+files eligible for comments explaining broader concepts:
+- AnalysisWorker.cs
+- FileAnalysis.cs
+- IAudioFeature.cs
+- FeatureTemplate.cs
+
+general notes:
+- to sparse commentary in concepts, syntax, and math
+- some commentary in english that has to be translated
+- espacially performance optimizations should be stated clearer and elaborated further
+
+CONTRACTS:
+no files here are more eligible for explaining broader concepts than others
+
+general notes:
+- consitancy, some contracts are better explained than others.
+- this does not mean that quatitativley every contract has to be explained the same amount, it means that all contracts should be commented in a way that appears consitent to the reader AND complies with  the rules for comments defined above
+
+DATA_CONTROL:
+files eligible for comments explaining broader concepts:
+- DataControl.cs
+
+general notes:
+- existing commentary has to be check for compliance with the rules above and edited/removed accordingly
+- DataControl.cs is to large a file to be readable and should be split up in a sensible way in at least 3 files.
+
+UI:
+files eligible for comments explaining broader concepts:
+- \backend\MainWindow.cs
+- \backend\UIState.cs
+
+general notes:
+- the file \backend\MainWindow.cs is to large.
