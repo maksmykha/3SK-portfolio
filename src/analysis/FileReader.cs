@@ -24,8 +24,8 @@ public static class FileReader
             throw new ArgumentException("The file identifier must contain an absolute path.", nameof(file));
         }
 
-        // MP3 hat einen eigenen Leser, alles andere wird als WAV gelesen
-        if (Mp3AudioReader.IsMp3(file.FullPath))
+        // MP3 (auch als .wav umbenannte) hat einen eigenen Leser, alles andere wird als WAV gelesen
+        if (Mp3AudioReader.HasMp3Content(file.FullPath))
         {
             return Mp3AudioReader.Read(file.FullPath, maxDuration);
         }

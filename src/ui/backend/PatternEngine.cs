@@ -1,3 +1,4 @@
+using _3SK.ANALYSIS;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using NLayer.NAudioSupport;
@@ -221,7 +222,7 @@ public sealed class PatternEngine : ISampleProvider
     public static float[] LoadSound(string path)
     {
         // MP3 mit dem verwalteten NLayer-Decoder, damit es auf allen Systemen gleich klingt
-        if (string.Equals(Path.GetExtension(path), ".mp3", StringComparison.OrdinalIgnoreCase))
+        if (Mp3AudioReader.HasMp3Content(path))
         {
             using var mp3 = new Mp3FileReaderBase(path, format => new Mp3FrameDecompressor(format));
             return LoadSound(mp3.ToSampleProvider());

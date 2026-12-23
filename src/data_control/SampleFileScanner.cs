@@ -57,7 +57,7 @@ internal static class SampleFileScanner
     {
         try
         {
-            return (Mp3AudioReader.IsMp3(path)
+            return (Mp3AudioReader.HasMp3Content(path)
                 ? Mp3AudioReader.ReadDuration(path)
                 : WavFileReader.ReadDuration(path)).TotalSeconds;
         }

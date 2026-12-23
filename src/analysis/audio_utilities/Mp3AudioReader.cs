@@ -10,8 +10,37 @@ public static class Mp3AudioReader
     // und gelesen wird höchstens so viel. Das Dekodieren kostet sonst bei langen Dateien viel Zeit.
     public static readonly TimeSpan MaxDuration = TimeSpan.FromSeconds(10);
 
+    // Nach der Endung: entscheidet, welche Regeln für die Bibliothek gelten (Längengrenze, Dateityp-Filter)
     public static bool IsMp3(string path) =>
         string.Equals(Path.GetExtension(path), ".mp3", StringComparison.OrdinalIgnoreCase);
+
+    // Nach dem Inhalt: entscheidet, mit welchem Decoder gelesen wird. Manche Kits enthalten MP3s, die in .wav
+    // umbenannt wurden; als WAV gelesen scheitern sie. Deshalb bei anderen Endungen kurz in den Dateianfang
+    // schauen: "ID3" (Tag vor den Audiodaten) oder ein MPEG-Frame-Kopf (die ersten 11 Bits gesetzt) heißt MP3.
+    public static bool HasMp3Content(string path)
+    {
+        if (IsMp3(path))
+        {
+            return true;
+        }
+
+        try
+        {
+            using var stream = File.OpenRead(path);
+            Span<byte> head = stackalloc byte[3];
+            if (stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) < head.Length)
+            {
+                return false;
+            }
+
+            return head.SequenceEqual("ID3"u8) || (head[0] == 0xFF && (head[1] & 0xE0) == 0xE0);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Der WAV-Leser meldet den Fehler dann wie gewohnt
+            return false;
+        }
+    }
 
     public static (double[] Samples, uint SampleRate) Read(string path, TimeSpan? maxDuration)
     {
@@ -64,8 +93,8 @@ public static class Mp3AudioReader
     }
 
     // NLayer wirft bei kaputten oder umbenannten Dateien verschiedene Ausnahmen; hier wird daraus einheitlich
-    // InvalidDataException, wie bei einer kaputten WAV-Datei
-    private static MpegFile Open(string path)
+    // InvalidDataException, wie bei einer kaputten WAV-Datei. Auch für die Wellenform der UI (WaveformReader).
+    internal static MpegFile Open(string path)
     {
         MpegFile? mpeg = null;
         try

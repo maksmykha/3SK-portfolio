@@ -1,3 +1,4 @@
+using _3SK.ANALYSIS;
 using System.Runtime.Versioning;
 using NAudio.Wave;
 using NAudio.Wave.Alsa;
@@ -14,8 +15,8 @@ internal sealed class LinuxAudioOutput : AudioOutput
     internal override WaveStream OpenSample(string path)
     {
         var extension = Path.GetExtension(path);
-        // MP3 wie auf dem Mac mit dem verwalteten NLayer-Decoder
-        if (string.Equals(extension, ".mp3", StringComparison.OrdinalIgnoreCase))
+        // MP3 (auch als .wav umbenannte) wie auf dem Mac mit dem verwalteten NLayer-Decoder
+        if (Mp3AudioReader.HasMp3Content(path))
         {
             return new Mp3FileReaderBase(path, format => new Mp3FrameDecompressor(format));
         }

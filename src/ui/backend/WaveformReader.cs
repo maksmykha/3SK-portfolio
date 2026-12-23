@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using _3SK.ANALYSIS;
 
 namespace _3SK.UI;
 
@@ -12,6 +13,11 @@ internal static class WaveformReader
 
     public static WaveformData Read(string path)
     {
+        if (Mp3AudioReader.HasMp3Content(path))
+        {
+            return ReadMp3(path);
+        }
+
         using var stream = File.OpenRead(path);
         using var reader = new BinaryReader(stream, Encoding.ASCII, leaveOpen: true);
 
@@ -75,6 +81,49 @@ internal static class WaveformReader
         var frameCount = dataSize / waveFormat.BlockAlign;
         var duration = TimeSpan.FromSeconds((double)frameCount / waveFormat.SampleRate);
         return new WaveformData(amplitudes, duration);
+    }
+
+    // Wie bei WAV der höchste Ausschlag aller Kanäle je Abschnitt. Die Länge aus den Frame-Köpfen verteilt die
+    // Werte schon beim Dekodieren auf die Abschnitte, so muss das Signal nicht ganz im Speicher liegen.
+    private static WaveformData ReadMp3(string path)
+    {
+        using var mpeg = Mp3AudioReader.Open(path);
+        var channels = mpeg.Channels;
+        var expectedFrames = Math.Max(1L, (long)(mpeg.Duration.TotalSeconds * mpeg.SampleRate));
+        var bucketCount = (int)Math.Min(BucketCount, expectedFrames);
+        var amplitudes = new float[bucketCount];
+        var buffer = new float[4096 * channels];
+        long frameIndex = 0;
+        try
+        {
+            int read;
+            while ((read = mpeg.ReadSamples(buffer, 0, buffer.Length)) > 0)
+            {
+                for (var offset = 0; offset + channels <= read; offset += channels, frameIndex++)
+                {
+                    var peak = 0f;
+                    for (var channel = 0; channel < channels; channel++)
+                    {
+                        peak = Math.Max(peak, Math.Abs(buffer[offset + channel]));
+                    }
+
+                    // Die Länge aus den Frame-Köpfen kann etwas zu kurz sein; Überhang landet im letzten Abschnitt
+                    var bucket = (int)Math.Min(bucketCount - 1, frameIndex * bucketCount / expectedFrames);
+                    amplitudes[bucket] = Math.Max(amplitudes[bucket], Math.Min(peak, 1f));
+                }
+            }
+        }
+        catch (Exception exception) when (exception is not (IOException or InvalidDataException))
+        {
+            throw new InvalidDataException("The MP3 sample could not be decoded.", exception);
+        }
+
+        if (frameIndex == 0)
+        {
+            throw new InvalidDataException("The MP3 sample contains no audio frames.");
+        }
+
+        return new WaveformData(amplitudes, TimeSpan.FromSeconds((double)frameIndex / mpeg.SampleRate));
     }
 
     private static float[] ReadAmplitudes(
