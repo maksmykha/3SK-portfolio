@@ -57,7 +57,8 @@ public sealed class PlotCalculationTests
         // 0 und 1 liegen dicht beieinander, 2 weit weg
         double[][] rows = [[0, 0], [1, 0], [10, 0]];
 
-        var neighbours = PlotCalculation.NearestNeighbours(rows, k: 1);
+        var neighbours = PlotCalculation.NearestNeighbours(
+            rows, k: 1, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal([(1, 1.0)], neighbours[0]);
         Assert.Equal([(0, 1.0)], neighbours[1]);
@@ -69,13 +70,15 @@ public sealed class PlotCalculationTests
     {
         double[][] rows = [[0], [1]];
 
-        var neighbours = PlotCalculation.NearestNeighbours(rows, k: 10);
+        var neighbours = PlotCalculation.NearestNeighbours(
+            rows, k: 10, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Single(neighbours[0]);
         Assert.Single(neighbours[1]);
     }
 
     [Fact]
+    [Trait("UserStory", "SimilarityVisualization")]
     public void ReduceTo2DReturnsValidCoordinatesForEverySample()
     {
         double[][] rows =
@@ -86,7 +89,8 @@ public sealed class PlotCalculationTests
             [0.9, 0.3, 0.1, 0.8, 0.9],
         ];
 
-        var coordinates = PlotCalculation.ReduceTo2D(rows);
+        var coordinates = PlotCalculation.ReduceTo2D(
+            rows, cancellationToken: TestContext.Current.CancellationToken);
 
         // Für jedes Sample muss eine gültige Koordinate vorliegen
         Assert.Equal(rows.Length, coordinates.Length);
@@ -103,7 +107,8 @@ public sealed class PlotCalculationTests
     {
         double[][] rows = [];
 
-        var coordinates = PlotCalculation.ReduceTo2D(rows);
+        var coordinates = PlotCalculation.ReduceTo2D(
+            rows, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Empty(coordinates);
     }
@@ -113,18 +118,21 @@ public sealed class PlotCalculationTests
     {
         double[][] rows = [[0.2, 0.5, 0.8]];
 
-        var coordinates = PlotCalculation.ReduceTo2D(rows);
+        var coordinates = PlotCalculation.ReduceTo2D(
+            rows, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Single(coordinates);
         Assert.Equal((0.0, 0.0), coordinates[0]);
     }
 
     [Fact]
+    [Trait("UserStory", "SimilarityVisualization")]
     public void ReduceTo2DPreservesDistanceBetweenTwoSamples()
     {
         double[][] rows = [[0, 0, 0], [3, 4, 0]];
 
-        var coordinates = PlotCalculation.ReduceTo2D(rows);
+        var coordinates = PlotCalculation.ReduceTo2D(
+            rows, cancellationToken: TestContext.Current.CancellationToken);
 
         // Bei zwei Samples wird der euklidische Abstand verwendet
         Assert.Equal([(0.0, 0.0), (5.0, 0.0)], coordinates);
@@ -135,7 +143,8 @@ public sealed class PlotCalculationTests
     {
         double[][] rows = [[], [], []];
 
-        var coordinates = PlotCalculation.ReduceTo2D(rows);
+        var coordinates = PlotCalculation.ReduceTo2D(
+            rows, cancellationToken: TestContext.Current.CancellationToken);
 
         // Ohne Features können die Samples nicht unterschieden werden
         Assert.Equal(rows.Length, coordinates.Length);
@@ -155,7 +164,8 @@ public sealed class PlotCalculationTests
 
         var originalRows = rows.Select(row => row.ToArray()).ToArray();
 
-        PlotCalculation.ReduceTo2D(rows);
+        PlotCalculation.ReduceTo2D(
+            rows, cancellationToken: TestContext.Current.CancellationToken);
 
         // Die Nachbarberechnung verwendet dieselbe Feature-Matrix
         for (var i = 0; i < rows.Length; i++)
@@ -217,7 +227,8 @@ public sealed class PlotCalculationTests
     {
         double[][] rows = [[0], [10], [3], [8], [1], [2]];
 
-        var neighbours = PlotCalculation.NearestNeighbours(rows, k: 3);
+        var neighbours = PlotCalculation.NearestNeighbours(
+            rows, k: 3, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(
             [(4, 1.0), (5, 2.0), (2, 3.0)],
@@ -229,7 +240,8 @@ public sealed class PlotCalculationTests
     {
         double[][] rows = [[0], [1], [2]];
 
-        var neighbours = PlotCalculation.NearestNeighbours(rows, k: 0);
+        var neighbours = PlotCalculation.NearestNeighbours(
+            rows, k: 0, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(rows.Length, neighbours.Length);
         Assert.All(neighbours, row => Assert.Empty(row));
@@ -240,7 +252,8 @@ public sealed class PlotCalculationTests
     {
         double[][] rows = [[0], [-1], [1], [2]];
 
-        var neighbours = PlotCalculation.NearestNeighbours(rows, k: 2);
+        var neighbours = PlotCalculation.NearestNeighbours(
+            rows, k: 2, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(
             [(1, 1.0), (2, 1.0)],
@@ -250,6 +263,7 @@ public sealed class PlotCalculationTests
     // Dieselben Daten müssen dieselbe Karte ergeben. Sonst ordnet jede automatische Neuberechnung
     // (z. B. nach einem Rescan) die Samples neu an, während der Nutzer gerade zoomt.
     [Fact]
+    [Trait("UserStory", "SimilarityVisualization")]
     public void ReduceTo2DIsReproducibleForTheSameData()
     {
         var random = new Random(7);
@@ -257,8 +271,9 @@ public sealed class PlotCalculationTests
             .Select(_ => Enumerable.Range(0, 8).Select(_ => random.NextDouble()).ToArray())
             .ToArray();
 
-        var first = PlotCalculation.ReduceTo2D(rows);
-        var second = PlotCalculation.ReduceTo2D(rows);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var first = PlotCalculation.ReduceTo2D(rows, cancellationToken);
+        var second = PlotCalculation.ReduceTo2D(rows, cancellationToken);
 
         Assert.Equal(first, second);
     }
