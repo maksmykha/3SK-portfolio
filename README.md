@@ -1,6 +1,6 @@
 # SimpleSampleSeaKing #
 
-> **University Project · DHBW** — Collaborative university group project. This is my personal portfolio copy of the [original team repository](https://github.com/Advanced-Software-Engineering-WiSe-2026/3SK). The team authorship and original project history are retained.
+> **University Project · DHBW** — Collaborative university group project. The team authorship and original project history are retained.
 
 SimpleSampleSeaKing (3SK) ist eine plattformunabhängige Desktopanwendung zur Analyse, Visualisierung und Exploration von Audiosamples. Die Anwendung ermöglicht es Musikproduzenten, ihre Sample-Bibliotheken anhand akustischer und musikalischer Eigenschaften zu untersuchen und ähnliche Sounds zu entdecken.
 
